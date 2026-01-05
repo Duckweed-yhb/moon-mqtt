@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.16
+moon add Duckweed/moon-mqtt@0.7.17
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 451/451，Wasm 377/377，JavaScript 与 Wasm-GC 各 366/366。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 468/468，Wasm 394/394，JavaScript 与 Wasm-GC 各 383/383。
 
 ## 验证本地 WebSocket 链路
 
@@ -127,6 +127,30 @@ CONNACK/DISCONNECT 之外的报文 MUST NOT 发 Reason String/User Property，�
 Property 不可观测，未宣称已覆盖；白盒 `protocol/request_problem_information_test.mbt`
 （6 条）覆盖 0/1/非法值/缺省默认 1。
 
+## 验证 MQTT 5.0 QoS 2（M5.3 第十一段，0.7.17）
+
+```sh
+python scripts/check_mqtt5_qos2.py
+```
+
+脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_qos2`：
+订阅方与发布方 5.0 CONNECT 协商 level 5，订阅方以 QoS 2 订阅 `moon/mqtt5/qos2/#`；
+第 1 次 QoS 2 往返（发布方 packet_id=1）走 PUBLISH→PUBREC→PUBREL→PUBCOMP，
+发布方在 PUBREL 后再发一帧重复 PUBREL，broker 回两帧 PUBCOMP（第二帧状态机幂等
+`Ignored`）；第 2 次往返复用 packet_id=1 再次完成四步握手（broker 向订阅方转发时按
+自身连接分配 `m1`→`m2`，示例按转发的 packet id 处理）；本机摘要行
+`MQTT5_QOS2 executed=37 passed=37 failed=0`，退出码 0，证据
+`docs/evidence/2026-01-05-mqtt5-qos2/`。协议与状态机按 §3.5/§3.6/§3.7 与 §4.3.3
+原文核对：编解码含 Reason Code 合法值表、RL=2/3 与属性长度、0x1F Reason String /
+0x26 User Property，越界/截断/重复/非法原因码精确错误文本；状态机覆盖出站/入站、
+重复 PUBREC/PUBREL 幂等、PUBREC 0x87/0x91 与 PUBCOMP 0x92 处理、入站只交付一次、
+DUP 重发与 packet id 复用；3.1.1 编码默认路径与既有公开签名不变。边界如实记录：
+真实链路只验证线上握手、重复 PUBREL 的 broker 响应与发布方 packet id 复用；broker
+内部去重表/packet id 生命周期/重传策略不可观测，示例打印
+`BOUNDARY broker_internal_qos2_dedup_and_packet_id_state=not-observable`，不宣称覆盖；
+白盒 `protocol/qos2_v5_test.mbt`（9 条）与 `session/qos2_v5_test.mbt`（8 条）覆盖
+编解码错误文本、状态机、重发去重与错误原因码。
+
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
 ```sh
@@ -153,8 +177,8 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
-库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.16 实测 Native
-451/451，Wasm 377/377，JavaScript 与 Wasm-GC 各 366/366）；CI 的
+库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.17 实测 Native
+468/468，Wasm 394/394，JavaScript 与 Wasm-GC 各 383/383）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

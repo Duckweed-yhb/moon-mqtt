@@ -1,0 +1,109 @@
+# command: python scripts/check_mqtt5_qos2.py
+# collected_at: 2026-01-05T10:00:00+08:00
+exit_code: 0
+--- stdout ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-qos2-eczez0ob\moon-mqtt5-qos2-18164.conf
+PASS broker-started :: port=61198 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-qos2-sub-1798686961063 host=127.0.0.1:61198 level=5
+CONNACK role=subscriber accepted=true props_bytes=11 props_hex=22000a27001e8480210014
+SUBSCRIBE filter=moon/mqtt5/qos2/# packet_id=1 qos=2 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-qos2-pub-1798686961063 host=127.0.0.1:61198 level=5
+CONNACK role=publisher accepted=true props_bytes=11 props_hex=22000a27001e8480210014
+PUBLISH_SENT seq=1 topic=moon/mqtt5/qos2/data payload=qos2-one qos=2 packet_id=1 dup=false
+PUBREC_RECV role=publisher packet_id=1 reason=0x00
+PUBREL_SENT role=publisher packet_id=1 retransmit=false
+PUBREL_DUP_SENT role=publisher packet_id=1 retransmit=true
+PUBCOMP_RECV role=publisher packet_id=1 reason=0x00 state=completed
+PUBCOMP_DUP_RECV role=publisher packet_id=1 reason=0x00 state=ignored present=true
+PUBLISH_RECV seq=1 topic=moon/mqtt5/qos2/data payload=qos2-one qos=2 packet_id=1 publisher_packet_id=1 delivered=true props_bytes=0
+PUBREC_SENT role=subscriber packet_id=1 reason=0x00 duplicate=false
+PUBREL_RECV role=subscriber packet_id=1 reason=0x00
+PUBCOMP_SENT role=subscriber packet_id=1 reason=0x00
+PUBLISH_SENT seq=2 topic=moon/mqtt5/qos2/data payload=qos2-two qos=2 packet_id=1 dup=false
+PUBREC_RECV role=publisher packet_id=1 reason=0x00
+PUBREL_SENT role=publisher packet_id=1 retransmit=false
+PUBCOMP_RECV role=publisher packet_id=1 reason=0x00 state=completed
+PUBLISH_RECV seq=2 topic=moon/mqtt5/qos2/data payload=qos2-two qos=2 packet_id=2 publisher_packet_id=1 delivered=true props_bytes=0
+PUBREC_SENT role=subscriber packet_id=2 reason=0x00 duplicate=false
+PUBREL_RECV role=subscriber packet_id=2 reason=0x00
+PUBCOMP_SENT role=subscriber packet_id=2 reason=0x00
+PACKET_ID_REUSED packet_id=1 seq=1_completed=true seq=2_completed=true completed_after_seq1=1
+QOS2_STATE pub_completed=2 pub_rejected=0 pub_duplicate_pubrec=0 sub_delivered=2 sub_duplicate_publish=0 sub_duplicate_pubrel=0
+DISCONNECT level=5 reason=0x00
+BOUNDARY broker_internal_qos2_dedup_and_packet_id_state=not-observable note=only_wire_qos2_handshakes_duplicate_pubrel_and_client_state_counters_verified
+DONE mqtt5_qos2
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connect-level5
+PASS publisher-connect-level5
+PASS subscriber-connack-accepted
+PASS publisher-connack-accepted
+PASS subscribe-qos2
+PASS seq1-publish-sent-qos2
+PASS seq1-publish-recv-delivered-once
+PASS seq1-subscriber-pubrec-sent
+PASS seq1-publisher-pubrec-recv
+PASS seq1-publisher-pubrel-sent
+PASS seq1-publisher-pubrel-duplicate-sent
+PASS seq1-subscriber-pubrel-recv
+PASS seq1-subscriber-pubcomp-sent
+PASS seq1-publisher-pubcomp-completed
+PASS seq1-duplicate-pubrel-pubcomp-handled :: PUBCOMP_DUP_RECV role=publisher packet_id=1 reason=0x00 state=ignored present=true
+PASS seq2-publish-sent-reused-packet-id
+PASS seq2-publish-recv-delivered-once
+PASS seq2-subscriber-pubrec-sent
+PASS seq2-publisher-pubrec-recv
+PASS seq2-publisher-pubrel-sent
+PASS seq2-subscriber-pubrel-recv
+PASS seq2-subscriber-pubcomp-sent
+PASS seq2-publisher-pubcomp-completed
+PASS packet-id-reuse-line
+PASS qos2-state-counters
+PASS disconnect-line
+PASS boundary-not-observable-declared
+PASS done-line
+---- broker log (last 30 lines) ----
+broker: 1798686961: Received SUBSCRIBE from moon-mqtt5-qos2-sub-1798686961063
+broker: 1798686961: 	moon/mqtt5/qos2/# (QoS 2)
+broker: 1798686961: moon-mqtt5-qos2-sub-1798686961063 2 moon/mqtt5/qos2/#
+broker: 1798686961: Sending SUBACK to moon-mqtt5-qos2-sub-1798686961063
+broker: 1798686961: New connection from 127.0.0.1:61200 on port 61198.
+broker: 1798686961: New client connected from 127.0.0.1:61200 as moon-mqtt5-qos2-pub-1798686961063 (p5, c1, k60).
+broker: 1798686961: No will message specified.
+broker: 1798686961: Sending CONNACK to moon-mqtt5-qos2-pub-1798686961063 (0, 0)
+broker: 1798686961: Received PUBLISH from moon-mqtt5-qos2-pub-1798686961063 (d0, q2, r0, m1, 'moon/mqtt5/qos2/data', ... (8 bytes))
+broker: 1798686961: Sending PUBREC to moon-mqtt5-qos2-pub-1798686961063 (m1, rc0)
+broker: 1798686961: Received PUBREL from moon-mqtt5-qos2-pub-1798686961063 (Mid: 1)
+broker: 1798686961: Sending PUBLISH to moon-mqtt5-qos2-sub-1798686961063 (d0, q2, r0, m1, 'moon/mqtt5/qos2/data', ... (8 bytes))
+broker: 1798686961: Sending PUBCOMP to moon-mqtt5-qos2-pub-1798686961063 (m1)
+broker: 1798686961: Received PUBREL from moon-mqtt5-qos2-pub-1798686961063 (Mid: 1)
+broker: 1798686961: Sending PUBCOMP to moon-mqtt5-qos2-pub-1798686961063 (m1)
+broker: 1798686961: Received PUBREC from moon-mqtt5-qos2-sub-1798686961063 (Mid: 1)
+broker: 1798686961: Sending PUBREL to moon-mqtt5-qos2-sub-1798686961063 (m1)
+broker: 1798686961: Received PUBCOMP from moon-mqtt5-qos2-sub-1798686961063 (Mid: 1, RC:0)
+broker: 1798686961: Received PUBLISH from moon-mqtt5-qos2-pub-1798686961063 (d0, q2, r0, m1, 'moon/mqtt5/qos2/data', ... (8 bytes))
+broker: 1798686961: Sending PUBREC to moon-mqtt5-qos2-pub-1798686961063 (m1, rc0)
+broker: 1798686961: Received PUBREL from moon-mqtt5-qos2-pub-1798686961063 (Mid: 1)
+broker: 1798686961: Sending PUBLISH to moon-mqtt5-qos2-sub-1798686961063 (d0, q2, r0, m2, 'moon/mqtt5/qos2/data', ... (8 bytes))
+broker: 1798686961: Sending PUBCOMP to moon-mqtt5-qos2-pub-1798686961063 (m1)
+broker: 1798686961: Received PUBREC from moon-mqtt5-qos2-sub-1798686961063 (Mid: 2)
+broker: 1798686961: Sending PUBREL to moon-mqtt5-qos2-sub-1798686961063 (m2)
+broker: 1798686961: Received PUBCOMP from moon-mqtt5-qos2-sub-1798686961063 (Mid: 2, RC:0)
+broker: 1798686961: Received DISCONNECT from moon-mqtt5-qos2-pub-1798686961063
+broker: 1798686961: Client moon-mqtt5-qos2-pub-1798686961063 [127.0.0.1:61200] disconnected.
+broker: 1798686961: Received DISCONNECT from moon-mqtt5-qos2-sub-1798686961063
+broker: 1798686961: Client moon-mqtt5-qos2-sub-1798686961063 [127.0.0.1:61199] disconnected.
+PASS broker-saw-subscriber-p5 :: moon-mqtt5-qos2-sub-1798686961063
+PASS broker-saw-publisher-p5 :: moon-mqtt5-qos2-pub-1798686961063
+PASS broker-saw-qos2-publish
+PASS broker-saw-duplicate-pubrel-from-publisher :: count=3
+PASS broker-saw-pubcomp-to-publisher
+PASS broker-saw-pubcomp-from-subscriber
+MQTT5_QOS2 executed=37 passed=37 failed=0
+
+--- stderr ---

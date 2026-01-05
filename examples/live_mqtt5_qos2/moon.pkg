@@ -1,0 +1,19 @@
+///|
+/// examples/live_mqtt5_qos2 — MQTT 5.0 QoS 2（PUBREC/PUBREL/PUBCOMP）真实
+/// Mosquitto 探针（M5.3 第十一段，0.7.17）。
+///
+/// 5.0 CONNECT 连真实 Mosquitto 2.1.4，订阅方以 QoS2 订阅，发布方用
+/// `@session.Qos2V5Session` 完成两次 QoS 2 往返：第 1 次带重复 PUBREL 重发
+/// 场景，第 2 次在 PUBCOMP 后复用同一 packet id；全程打印固定格式行。
+/// broker 内部去重/状态不可观测，末尾打印 BOUNDARY 如实声明。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/session",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

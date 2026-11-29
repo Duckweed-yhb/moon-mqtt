@@ -3,13 +3,11 @@
 
 from __future__ import annotations
 
-import os
 import pathlib
 import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -54,60 +52,57 @@ def wait_broker(port: int, server: subprocess.Popen[str]) -> None:
 def main() -> int:
     broker, pub, sub = map(require, ("mosquitto", "mosquitto_pub", "mosquitto_sub"))
     port = free_port()
-    with tempfile.TemporaryDirectory(prefix="moon-mqtt-") as directory:
-        # Ubuntu's Mosquitto drops privileges to the `mosquitto` user. Python's
-        # temporary directories default to 0700, so the daemon otherwise cannot
-        # traverse the directory to read its configuration.
-        os.chmod(directory, 0o755)
-        config = pathlib.Path(directory, "mosquitto.conf")
-        config.write_text(
-            f"listener {port} 127.0.0.1\nallow_anonymous true\npersistence false\n",
-            encoding="utf-8",
+    # With no config file Mosquitto 2.x enters local-only mode and accepts
+    # anonymous loopback clients. Passing only a random port avoids Ubuntu's
+    # Mosquitto/AppArmor policy, which blocks daemon access to config files in
+    # /tmp even when their Unix mode bits allow reading.
+    server = subprocess.Popen(
+        [broker, "-p", str(port), "-v"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        wait_broker(port, server)
+
+        # MoonBit publisher -> Mosquitto subscriber (QoS 1 and UTF-8 payload).
+        peer = subprocess.Popen([sub, "-h", "127.0.0.1", "-p", str(port), "-q", "1",
+                                 "-t", "interop/moon/out", "-C", "1"],
+                                stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        time.sleep(0.15)
+        sent = moon("pub", "127.0.0.1", str(port), "interop/moon/out", "温度=23.5")
+        received, _ = peer.communicate(timeout=10)
+        assert sent.returncode == 0 and "PUBACK interop/moon/out" in sent.stdout, sent.stdout
+        assert received.strip() == "温度=23.5", received
+        print("MoonBit -> Mosquitto: QoS1 UTF-8 PASS")
+
+        # Mosquitto publisher -> MoonBit subscriber, including wildcard match.
+        listener = subprocess.Popen(
+            ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--", "sub",
+             "127.0.0.1", str(port), "interop/+/value", "--once"],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
         )
-        config.chmod(0o644)
-        server = subprocess.Popen([broker, "-v", "-c", str(config)], stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, text=True)
+        time.sleep(0.4)
+        subprocess.run([pub, "-h", "127.0.0.1", "-p", str(port), "-q", "1",
+                        "-t", "interop/mosquitto/value", "-m", "42"], check=True)
+        output, error = listener.communicate(timeout=15)
+        assert listener.returncode == 0, (output, error)
+        assert "SUBACK interop/+/value" in output and "interop/mosquitto/value 42" in output, output
+        print("Mosquitto -> MoonBit: QoS1 wildcard PASS")
+
+        # Retained delivery is broker behaviour but exercises the client's retained PUBLISH path.
+        subprocess.run([pub, "-h", "127.0.0.1", "-p", str(port), "-q", "1", "-r",
+                        "-t", "interop/retained", "-m", "retained-value"], check=True)
+        retained = moon("sub", "127.0.0.1", str(port), "interop/retained", "--once")
+        assert retained.returncode == 0 and "interop/retained retained-value" in retained.stdout, retained.stdout
+        print("Mosquitto -> MoonBit: retained QoS1 PASS")
+    finally:
+        server.terminate()
         try:
-            wait_broker(port, server)
-
-            # MoonBit publisher -> Mosquitto subscriber (QoS 1 and UTF-8 payload).
-            peer = subprocess.Popen([sub, "-h", "127.0.0.1", "-p", str(port), "-q", "1",
-                                     "-t", "interop/moon/out", "-C", "1"],
-                                    stdout=subprocess.PIPE, text=True, encoding="utf-8")
-            time.sleep(0.15)
-            sent = moon("pub", "127.0.0.1", str(port), "interop/moon/out", "温度=23.5")
-            received, _ = peer.communicate(timeout=10)
-            assert sent.returncode == 0 and "PUBACK interop/moon/out" in sent.stdout, sent.stdout
-            assert received.strip() == "温度=23.5", received
-            print("MoonBit -> Mosquitto: QoS1 UTF-8 PASS")
-
-            # Mosquitto publisher -> MoonBit subscriber, including wildcard match.
-            listener = subprocess.Popen(
-                ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--", "sub",
-                 "127.0.0.1", str(port), "interop/+/value", "--once"],
-                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                text=True, encoding="utf-8",
-            )
-            time.sleep(0.4)
-            subprocess.run([pub, "-h", "127.0.0.1", "-p", str(port), "-q", "1",
-                            "-t", "interop/mosquitto/value", "-m", "42"], check=True)
-            output, error = listener.communicate(timeout=15)
-            assert listener.returncode == 0, (output, error)
-            assert "SUBACK interop/+/value" in output and "interop/mosquitto/value 42" in output, output
-            print("Mosquitto -> MoonBit: QoS1 wildcard PASS")
-
-            # Retained delivery is broker behaviour but exercises the client's retained PUBLISH path.
-            subprocess.run([pub, "-h", "127.0.0.1", "-p", str(port), "-q", "1", "-r",
-                            "-t", "interop/retained", "-m", "retained-value"], check=True)
-            retained = moon("sub", "127.0.0.1", str(port), "interop/retained", "--once")
-            assert retained.returncode == 0 and "interop/retained retained-value" in retained.stdout, retained.stdout
-            print("Mosquitto -> MoonBit: retained QoS1 PASS")
-        finally:
-            server.terminate()
-            try:
-                server.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                server.kill()
+            server.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
     print("Mosquitto interoperability: PASS (3 scenarios)")
     return 0
 

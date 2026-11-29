@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
 import shutil
 import socket
@@ -34,9 +35,14 @@ def moon(*args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     )
 
 
-def wait_broker(port: int) -> None:
+def wait_broker(port: int, server: subprocess.Popen[str]) -> None:
     deadline = time.monotonic() + 5.0
     while time.monotonic() < deadline:
+        if server.poll() is not None:
+            output = server.stdout.read() if server.stdout else ""
+            raise RuntimeError(
+                f"Mosquitto exited with code {server.returncode}:\n{output.strip()}"
+            )
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.2):
                 return
@@ -49,15 +55,20 @@ def main() -> int:
     broker, pub, sub = map(require, ("mosquitto", "mosquitto_pub", "mosquitto_sub"))
     port = free_port()
     with tempfile.TemporaryDirectory(prefix="moon-mqtt-") as directory:
+        # Ubuntu's Mosquitto drops privileges to the `mosquitto` user. Python's
+        # temporary directories default to 0700, so the daemon otherwise cannot
+        # traverse the directory to read its configuration.
+        os.chmod(directory, 0o755)
         config = pathlib.Path(directory, "mosquitto.conf")
         config.write_text(
             f"listener {port} 127.0.0.1\nallow_anonymous true\npersistence false\n",
             encoding="utf-8",
         )
-        server = subprocess.Popen([broker, "-c", str(config)], stdout=subprocess.PIPE,
+        config.chmod(0o644)
+        server = subprocess.Popen([broker, "-v", "-c", str(config)], stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True)
         try:
-            wait_broker(port)
+            wait_broker(port, server)
 
             # MoonBit publisher -> Mosquitto subscriber (QoS 1 and UTF-8 payload).
             peer = subprocess.Popen([sub, "-h", "127.0.0.1", "-p", str(port), "-q", "1",

@@ -6,6 +6,7 @@
 
 - 新增本地 Mosquitto 双向互操作 Harness 与兼容性矩阵：自动覆盖 QoS 1、UTF-8、主题通配符和 retained PUBLISH，并在独立 CI job 中使用临时本机 broker 复现。
 - 新增 20,000 次、1 KiB QoS 1 PUBLISH 编解码回归基线；CI 先构建再计时，以宽松阈值拦截意外的复杂度退化，并明确不把机器相关数字包装成跨语言性能结论。
+- 修复 Ubuntu CI 中 Mosquitto 降权后无法读取 `0700` 临时目录配置的问题；Harness 现在显式设置目录/配置权限，并在 broker 提前退出时输出完整启动日志。
 
 ### Fixed
 

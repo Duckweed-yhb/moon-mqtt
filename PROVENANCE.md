@@ -16,6 +16,8 @@ project), without copying code from it.
 
 ## Design and protocol references
 
+- `scripts/check_mosquitto_interop.py` invokes the system Mosquitto broker and command-line clients as independent EPL/EDL-licensed peer implementations. It exchanges only MQTT wire traffic and does not copy or import their source code.
+
 | Reference | License | What was taken |
 |---|---|---|
 | OASIS MQTT 3.1.1 specification | OASIS open standard | Protocol semantics: packet layout, QoS handshakes, session state, keep-alive. Implemented from the specification text. |

@@ -64,6 +64,9 @@ jobs:
       - name: Exercise native CLI over loopback TCP
         run: python scripts/check_cli_loopback.py
 
+      - name: Guard codec throughput baseline
+        run: python scripts/check_codec_baseline.py
+
       - name: Test (wasm)
         run: moon test --target wasm
 
@@ -116,3 +119,16 @@ jobs:
       # 连接公共 EMQX，覆盖连接、订阅、QoS1 收发、强制断开、重连和自动重订。
       - name: Run headless browser reconnect scenario
         run: python3 scripts/check_browser_e2e.py
+
+  mosquitto-interop:
+    name: local Mosquitto interoperability
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MoonBit
+        uses: hustcer/setup-moonbit@v1
+      - name: Install Mosquitto broker and clients
+        run: sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients
+      - name: Run bidirectional QoS1 interoperability matrix
+        run: python3 scripts/check_mosquitto_interop.py

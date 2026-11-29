@@ -16,6 +16,12 @@ QoS 2 在进程运行期间对入站消息去重。进程重启后的入站去�
 
 以下命令在仓库根目录运行。CLI 使用 MQTT 3.1.1、明文 TCP、匿名连接和 QoS 1。先启动允许本机匿名连接的 broker，例如在单独的终端运行 `mosquitto -p 1883`。
 
+仓库还提供完全本地的 Mosquitto 双向互操作 Harness，自动验证 MoonBit→Mosquitto、Mosquitto→MoonBit、QoS 1、`+` 通配符、UTF-8 与保留消息；完整矩阵见 [`docs/INTEROPERABILITY.md`](docs/INTEROPERABILITY.md)：
+
+```bash
+python scripts/check_mosquitto_interop.py
+```
+
 在第一个终端运行订阅命令，等待出现 `SUBACK sensors/#`：
 
 ```sh

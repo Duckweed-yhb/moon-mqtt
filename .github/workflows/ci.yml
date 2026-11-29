@@ -105,3 +105,14 @@ jobs:
       - name: Check version / CHANGELOG / README consistency
         shell: pwsh
         run: ./scripts/check-release.ps1
+
+  browser-e2e:
+    name: browser WebSocket E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      # ubuntu-latest 预装 Google Chrome。页面经本地 HTTP 提供，实际 WebSocket
+      # 连接公共 EMQX，覆盖连接、订阅、QoS1 收发、强制断开、重连和自动重订。
+      - name: Run headless browser reconnect scenario
+        run: python3 scripts/check_browser_e2e.py

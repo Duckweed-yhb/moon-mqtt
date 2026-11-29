@@ -56,7 +56,15 @@ demo：https://duckweed-yhb.github.io/moon-mqtt/docs/demo/
 
 页面连公共 EMQX `broker.emqx.io:8084`，订阅 `sensors/#` QoS1，收到 SUBACK 后发一条 QoS1 再收回自己的消息。点「强制断开（测试重连）」能走一次重连。完整 I/O 记录（首连、重连、QoS2）见 [docs/CASES.md](docs/CASES.md)。
 
-页面支持 `?autotest=1` 自检：打开 https://duckweed-yhb.github.io/moon-mqtt/docs/demo/?autotest=1 ，页面自动走「连接 → 订阅 → 收发 → 强制断开 → 重连 → 重连后重订」5 步。全部通过时页面出现 `AUTOTEST: PASS` 结果框，日志末尾是 `[autotest] finished: PASS`（失败则 FAIL）。这是页面内自检，不是完整自动化测试。
+页面支持 `?autotest=1` 自检：打开 https://duckweed-yhb.github.io/moon-mqtt/docs/demo/?autotest=1 ，页面自动走「连接 → 订阅 → 收发 → 强制断开 → 重连 → 重连后重订」5 步。全部通过时页面出现 `AUTOTEST: PASS` 结果框，日志末尾是 `[autotest] finished: PASS`（失败则 FAIL）。页面自检本身只负责执行和显示结果，下面的 Harness 负责自动启动浏览器并判定成败。
+
+仓库还提供无头浏览器 Harness，启动本地静态服务器并让 Chrome 打开同一页面，再检查最终渲染的 `AUTOTEST: PASS`：
+
+```bash
+python scripts/check_browser_e2e.py
+```
+
+这条检查已作为独立 CI job 运行，覆盖真实浏览器、WebSocket 和公共 EMQX 的连接、订阅、QoS1 收发、断线重连与自动重订。它依赖公网 broker，因此与不联网的协议和状态机单测分开显示。
 
 本地起服务：
 
@@ -351,7 +359,7 @@ mosquitto_sub -h 127.0.0.1 -t 'sensors/#' -v
 - **`client/` 层测试**：40 条白盒单测（`client/client_wbtest.mbt`），经 `Conn` 接缝注入脚本化假连接，覆盖 CONNECT/CONNACK 各分支、QoS0/1/2 发布握手、SUBACK、poll 派发与 QoS2 去重、自动心跳、断开、分帧上下限、握手等待期间（含 QoS2 等 PUBREC、等 PUBCOMP 两个等待点）的插帧派发（当前源码 wasm-gc 181 / native 230）。native + C FFI 无法在 wasm 后端实例化。
 - **首条订阅消息**：原生客户端可将早于 SUBACK 的首条 PUBLISH 交给新过滤器的回调；订阅遭拒时会撤销该注册。运行 `python scripts/check_cli_loopback.py` 可通过回环 TCP 复现这个时序，并核对客户端回送的 PUBACK。
 - **native 重连的入站 QoS2 去重**：`reconnect` 在 `session_present=1` 时保留旧客户端的 `inbound_qos2` 表，避免 broker 重发「已派发、PUBREL 尚未完成」的 PUBLISH 被重复派发；`session_present=0` 时清空。运行 `python scripts/check_cli_loopback.py` 可在真实 TCP 回环上验证两种 CONNACK：恢复旧会话时回调一次，新会话复用同一报文标识符时再次投递。
-- **`browser/` 层**：WebSocket 的 IO 仍然没有自动测试（依赖 `extern "js"`，只能靠 `docs/demo/` 手工验证与 `docs/CASES.md` 的 I/O 记录；改 `browser/` 后必须重跑 `scripts/build-demo.ps1` 并手工回归 demo 页）。但**决策层已有单测**：事件 → 动作的映射统一走 `core/plan_event`（`core/dispatch_wbtest.mbt` 8 条），拒绝 CONNACK 与畸形帧都必须走「关连接」分支，被拒的 SUBACK 必须走 `SubackRejected` 而不是「订阅成功」，不会再被 `_ => ()` 静默吞掉。
+- **`browser/` 层**：`scripts/check_browser_e2e.py` 已自动覆盖真实 Chrome + WebSocket + 公共 broker 的五步重连场景；公共服务不可用时，该独立 CI job 会明确失败。决策层另有单测：事件 → 动作的映射统一走 `core/plan_event`（`core/dispatch_wbtest.mbt` 8 条），拒绝 CONNACK 与畸形帧都必须走「关连接」分支，被拒的 SUBACK 必须走 `SubackRejected` 而不是「订阅成功」，不会再被 `_ => ()` 静默吞掉。
 - **畸形帧后的收尾（2026-11-10 补）**：`ClientCore::feed` 产出 `FramerError` 之后，`browser/` 现在会关 WebSocket 并回调 `on_error`，`async/` 会冻结实例并让 `AsyncClient::fatal()` 返回原因；此前两层都把它当普通事件忽略，与「调用方应断开」的约定不符。
 - **解码级协议错误的收尾（2026-11-17 补）**：`Framer` 能切出完整帧、但 `decode_packet` 报错（例如 PUBLISH 的主题为空、含通配符，或报文长度与内容对不上）时，`ClientCore::feed` 记一条 `MalformedFrame`，把核心状态退回 `Disconnected` 并立刻停止处理同一批里的后续帧 - 后面的字节不再当成新报文解析，`publish` 也不再往这条连接写包。回归用例：`malformed frame stops subsequent delivery in same batch`。
 - **MQTT 5.0 本期不做**：CONNECT/PUBLISH properties、CONNACK reason code 等基础字段列入 11–1 月维护计划；完整 5.0 与 native TLS 视工具链在 2027 评估（浏览器侧的 TLS 由浏览器负责，不属本项目范围）。

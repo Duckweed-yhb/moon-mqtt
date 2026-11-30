@@ -9,6 +9,8 @@ python scripts/check_mosquitto_interop.py
 | Peer / path | CONNECT | QoS 1 publish | QoS 1 subscribe | `+` wildcard | retained delivery | Automation |
 |---|---:|---:|---:|---:|---:|---|
 | Mosquitto CLI + local Mosquitto broker, native TCP | ✅ | ✅ MoonBit → Mosquitto | ✅ Mosquitto → MoonBit | ✅ | ✅ | CI, local and hermetic |
+| MQTT.js 5.16.1 + local Mosquitto broker, native TCP | ✅ | ✅ MoonBit → MQTT.js | ✅ MQTT.js → MoonBit | — | — | CI, local and hermetic |
+| Eclipse Paho 2.1.0 + local Mosquitto broker, native TCP | ✅ | ✅ MoonBit → Paho | ✅ Paho → MoonBit | — | — | CI, local and hermetic |
 | Scripted Python peer, native TCP | ✅ | ✅ | ✅ | protocol tests | n/a | CI, loopback; also checks EOF, IPv6 and QoS 2 reconnect |
 | EMQX public broker, browser WebSocket | ✅ | ✅ round trip | ✅ | topic used by test | n/a | CI; external-network evidence |
 

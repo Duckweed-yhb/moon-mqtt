@@ -2,6 +2,8 @@
 target/
 _build/
 .mooncakes/
+node_modules/
+__pycache__/
 *.mbti
 _probe_import/
 

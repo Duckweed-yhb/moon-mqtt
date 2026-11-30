@@ -1,0 +1,41 @@
+import mqtt from "mqtt";
+
+const [mode, portText, topic, payload = ""] = process.argv.slice(2);
+const port = Number(portText);
+if (!(["pub", "sub"].includes(mode)) || !Number.isInteger(port) || !topic) {
+  console.error("usage: node mqttjs_peer.mjs pub|sub PORT TOPIC [PAYLOAD]");
+  process.exit(2);
+}
+
+const client = mqtt.connect(`mqtt://127.0.0.1:${port}`, {
+  protocolVersion: 4,
+  clean: true,
+  reconnectPeriod: 0,
+  connectTimeout: 5000,
+});
+
+const fail = (error) => {
+  console.error(error instanceof Error ? error.stack : String(error));
+  client.end(true, () => process.exit(1));
+};
+
+client.on("error", fail);
+client.on("connect", () => {
+  if (mode === "pub") {
+    client.publish(topic, payload, { qos: 1 }, (error) => {
+      if (error) return fail(error);
+      console.log("PUBLISHED");
+      client.end(false);
+    });
+    return;
+  }
+  client.subscribe(topic, { qos: 1 }, (error) => {
+    if (error) return fail(error);
+    console.log("READY");
+  });
+});
+
+client.on("message", (receivedTopic, bytes) => {
+  console.log(`MESSAGE ${receivedTopic} ${bytes.toString("utf8")}`);
+  client.end(false);
+});

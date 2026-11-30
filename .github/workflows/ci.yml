@@ -130,5 +130,9 @@ jobs:
         uses: hustcer/setup-moonbit@v1
       - name: Install Mosquitto broker and clients
         run: sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients
+      - name: Install MQTT.js and Paho clients
+        run: |
+          npm install --prefix scripts/interop --ignore-scripts
+          python3 -m pip install paho-mqtt==2.1.0
       - name: Run bidirectional QoS1 interoperability matrix
         run: python3 scripts/check_mosquitto_interop.py

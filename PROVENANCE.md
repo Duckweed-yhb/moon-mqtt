@@ -16,16 +16,18 @@ project), without copying code from it.
 
 ## Design and protocol references
 
-- `scripts/check_mosquitto_interop.py` invokes the system Mosquitto broker and command-line clients as independent EPL/EDL-licensed peer implementations. It exchanges only MQTT wire traffic and does not copy or import their source code.
+- `scripts/check_mosquitto_interop.py` invokes the system Mosquitto broker and command-line clients as independent EPL/EDL-licensed peer implementations. The same Harness installs MQTT.js 5.16.1 (MIT) and Eclipse Paho Python 2.1.0 (EPL-2.0 / EDL-1.0) as test-only peer clients. They exchange MQTT wire traffic with the MoonBit executable; no third-party source is copied into the library or release package.
 
 | Reference | License | What was taken |
 |---|---|---|
 | OASIS MQTT 3.1.1 specification | OASIS open standard | Protocol semantics: packet layout, QoS handshakes, session state, keep-alive. Implemented from the specification text. |
 | MQTT.js | MIT | API naming and shape only (for example `connect` / `subscribe` / `publish` / `on_message`). No code copied. |
-| Eclipse Paho MQTT C | EPL-2.0 / EDL-1.0 | Behaviour cross-check (what a mature client does on the same packet sequence). No code copied. |
+| Eclipse Paho MQTT Python | EPL-2.0 / EDL-1.0 | Automated bidirectional QoS 1 interoperability peer. No code copied. |
 
-The project is MIT-licensed. It does not include or modify MQTT.js or Paho
-sources, so their licences do not flow into this repository.
+The project is MIT-licensed. `scripts/interop/package.json` only pins the
+test-time MQTT.js dependency; generated `node_modules` is ignored and is not
+redistributed. Paho is installed into the CI Python environment. Their licences
+therefore do not alter the MoonBit library's MIT licence.
 
 ## Test data
 

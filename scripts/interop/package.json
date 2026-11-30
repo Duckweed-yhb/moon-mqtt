@@ -1,0 +1,8 @@
+{
+  "name": "moon-mqtt-interop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mqtt": "5.16.1"
+  }
+}

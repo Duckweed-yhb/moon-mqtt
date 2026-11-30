@@ -81,10 +81,10 @@ def mqttjs(*args: str) -> subprocess.Popen[str]:
     )
 
 
-def moon_subscriber(port: int, topic: str) -> subprocess.Popen[str]:
+def moon_subscriber(port: int, topic: str, qos: int = 1) -> subprocess.Popen[str]:
     return subprocess.Popen(
         ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--", "sub",
-         "127.0.0.1", str(port), topic, "--once"],
+         "127.0.0.1", str(port), topic, "--once", "--qos", str(qos)],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8",
     )
@@ -121,7 +121,7 @@ def main() -> int:
         time.sleep(0.15)
         sent = moon("pub", "127.0.0.1", str(port), "interop/moon/out", "温度=23.5")
         received, _ = peer.communicate(timeout=10)
-        assert sent.returncode == 0 and "PUBACK interop/moon/out" in sent.stdout, sent.stdout
+        assert sent.returncode == 0 and "PUBLISHED interop/moon/out QoS 1" in sent.stdout, sent.stdout
         assert received.strip() == "温度=23.5", received
         print("MoonBit -> Mosquitto: QoS1 UTF-8 PASS")
 
@@ -137,7 +137,7 @@ def main() -> int:
                         "-t", "interop/mosquitto/value", "-m", "42"], check=True)
         output, error = listener.communicate(timeout=15)
         assert listener.returncode == 0, (output, error)
-        assert "SUBACK interop/+/value" in output and "interop/mosquitto/value 42" in output, output
+        assert "SUBACK interop/+/value QoS 1" in output and "interop/mosquitto/value 42" in output, output
         print("Mosquitto -> MoonBit: QoS1 wildcard PASS")
 
         # Retained delivery is broker behaviour but exercises the client's retained PUBLISH path.
@@ -213,13 +213,50 @@ def main() -> int:
         assert publish.is_published(), "Paho publish was not acknowledged"
         assert listener.returncode == 0 and "interop/paho/out paho-to-moon" in output, (output, error)
         print("Paho -> MoonBit: QoS1 PASS")
+
+        # MoonBit QoS 2 publisher -> MQTT.js QoS 2 subscriber. This exercises
+        # PUBREC/PUBREL/PUBCOMP across two independent client implementations.
+        js_sub = mqttjs("sub", str(port), "interop/mqttjs/qos2/in", "", "2")
+        wait_line(js_sub, "READY")
+        sent = moon("pub", "127.0.0.1", str(port), "interop/mqttjs/qos2/in",
+                    "moon-qos2-to-mqttjs", "--qos", "2")
+        js_output, js_error = js_sub.communicate(timeout=10)
+        assert sent.returncode == 0 and "PUBLISHED interop/mqttjs/qos2/in QoS 2" in sent.stdout, sent.stdout
+        assert "MESSAGE interop/mqttjs/qos2/in moon-qos2-to-mqttjs" in js_output, (js_output, js_error)
+        print("MoonBit -> MQTT.js: QoS2 PASS")
+
+        # MQTT.js QoS 2 publisher -> MoonBit QoS 2 subscriber.
+        listener = moon_subscriber(port, "interop/mqttjs/qos2/out", qos=2)
+        time.sleep(0.4)
+        js_pub = mqttjs("pub", str(port), "interop/mqttjs/qos2/out",
+                        "mqttjs-qos2-to-moon", "2")
+        js_output, js_error = js_pub.communicate(timeout=10)
+        output, error = listener.communicate(timeout=15)
+        assert js_pub.returncode == 0 and "PUBLISHED" in js_output, (js_output, js_error)
+        assert listener.returncode == 0 and "interop/mqttjs/qos2/out mqttjs-qos2-to-moon" in output, (output, error)
+        print("MQTT.js -> MoonBit: QoS2 PASS")
+
+        # Paho QoS 2 publisher -> MoonBit QoS 2 subscriber.
+        listener = moon_subscriber(port, "interop/paho/qos2/out", qos=2)
+        time.sleep(0.4)
+        paho_pub = paho_client("moon-interop-paho-qos2-pub")
+        paho_pub.connect("127.0.0.1", port, 10)
+        paho_pub.loop_start()
+        publish = paho_pub.publish("interop/paho/qos2/out", "paho-qos2-to-moon", qos=2)
+        publish.wait_for_publish(timeout=5)
+        paho_pub.disconnect()
+        paho_pub.loop_stop()
+        output, error = listener.communicate(timeout=15)
+        assert publish.is_published(), "Paho QoS2 publish was not completed"
+        assert listener.returncode == 0 and "interop/paho/qos2/out paho-qos2-to-moon" in output, (output, error)
+        print("Paho -> MoonBit: QoS2 PASS")
     finally:
         server.terminate()
         try:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
             server.kill()
-    print("Mosquitto interoperability: PASS (7 scenarios, Mosquitto CLI + MQTT.js + Paho)")
+    print("Mosquitto interoperability: PASS (10 scenarios, QoS1/2, Mosquitto CLI + MQTT.js + Paho)")
     return 0
 
 

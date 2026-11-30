@@ -1,9 +1,10 @@
 import mqtt from "mqtt";
 
-const [mode, portText, topic, payload = ""] = process.argv.slice(2);
+const [mode, portText, topic, payload = "", qosText = "1"] = process.argv.slice(2);
 const port = Number(portText);
-if (!(["pub", "sub"].includes(mode)) || !Number.isInteger(port) || !topic) {
-  console.error("usage: node mqttjs_peer.mjs pub|sub PORT TOPIC [PAYLOAD]");
+const qos = Number(qosText);
+if (!(["pub", "sub"].includes(mode)) || !Number.isInteger(port) || !topic || ![0, 1, 2].includes(qos)) {
+  console.error("usage: node mqttjs_peer.mjs pub|sub PORT TOPIC [PAYLOAD] [QOS]");
   process.exit(2);
 }
 
@@ -22,14 +23,14 @@ const fail = (error) => {
 client.on("error", fail);
 client.on("connect", () => {
   if (mode === "pub") {
-    client.publish(topic, payload, { qos: 1 }, (error) => {
+    client.publish(topic, payload, { qos }, (error) => {
       if (error) return fail(error);
       console.log("PUBLISHED");
       client.end(false);
     });
     return;
   }
-  client.subscribe(topic, { qos: 1 }, (error) => {
+  client.subscribe(topic, { qos }, (error) => {
     if (error) return fail(error);
     console.log("READY");
   });

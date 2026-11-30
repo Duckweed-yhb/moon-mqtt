@@ -89,13 +89,13 @@ QoS 2 的入站去重状态保存在当前进程内；进程重启后的入站�
 
 ### 本地 Mosquitto 双向互操作
 
-CI 会安装并启动 Mosquitto，并以 Mosquitto CLI、MQTT.js 5.16.1 和 Eclipse Paho 2.1.0 为独立对端，验证 `moon-mqtt` 的双向 QoS 1 发布和订阅：
+CI 会安装并启动 Mosquitto，并以 Mosquitto CLI、MQTT.js 5.16.1 和 Eclipse Paho 2.1.0 为独立对端，验证 `moon-mqtt` 的双向发布和订阅；MQTT.js 与 Paho 路径同时覆盖 QoS 2 四段握手：
 
 ```sh
 python scripts/check_mosquitto_interop.py
 ```
 
-Harness 使用临时端口与独立 broker 进程，覆盖 7 个场景；失败时输出 broker 日志，不依赖外部公共服务。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
+Harness 使用临时端口与独立 broker 进程，覆盖 10 个场景；失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1，也可在 `pub` / `sub` 命令末尾使用 `--qos 0|1|2`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
 
 ### 浏览器 WebSocket E2E
 

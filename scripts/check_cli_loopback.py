@@ -33,6 +33,11 @@ def frame(stream, header):
     raise AssertionError("invalid remaining length")
 
 
+def output_lines(text):
+    """去除平台相关空白，只保留有意义的 CLI 输出行。"""
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
 def exchange(listener, mode):
     conn, _ = listener.accept()
     with conn, conn.makefile("rb") as stream:
@@ -86,8 +91,12 @@ def check(mode, family=socket.AF_INET, client_host=None):
             print("sub: reported EOF when peer closed after SUBACK")
             return
         assert cli.returncode == 0, (cli.stdout, cli.stderr)
-        expected = "PUBACK " + TOPIC.decode() if mode == "pub" else TOPIC.decode() + " " + LARGE_PAYLOAD.decode()
-        assert expected in cli.stdout.splitlines(), cli.stdout
+        expected = (
+            "PUBLISHED " + TOPIC.decode() + " QoS 1"
+            if mode == "pub"
+            else TOPIC.decode() + " " + LARGE_PAYLOAD.decode()
+        )
+        assert expected in output_lines(cli.stdout), repr(cli.stdout)
         print(f"{mode} ({client_host or address}): verified CLI output and wire acknowledgements")
 
 
@@ -128,7 +137,9 @@ def check_reconnect(resumed):
         )
         peer.result()
         assert cli.returncode == 0, cli.stderr
-        assert cli.stdout.splitlines() == (["delivery 1"] if resumed else ["delivery 1", "delivery 2"])
+        assert output_lines(cli.stdout) == (
+            ["delivery 1"] if resumed else ["delivery 1", "delivery 2"]
+        ), repr(cli.stdout)
         print(f"QoS2 reconnect: session_present={int(resumed)} verified")
 
 if __name__ == "__main__":

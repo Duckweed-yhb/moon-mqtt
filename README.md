@@ -16,7 +16,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.3.17
+moon add Duckweed/moon-mqtt@0.3.18
 ```
 
 ## 快速开始

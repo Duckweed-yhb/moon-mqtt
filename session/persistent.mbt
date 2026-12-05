@@ -6,7 +6,8 @@
 ///
 /// 本模块只维护这份"在途清单"的纯计算状态，不触碰网络；实际落盘与
 /// 读盘由 client/transport 层在 native 后端完成。四后端可编译可测。
-/// 接收侧（入站 QoS2 未完成）的持久化留待后续。
+/// 接收侧（入站 QoS2 未完成）与订阅表由 `core.ClientSessionSnapshot`
+/// 一并保存；本包负责其中的出站在途部分。
 
 ///|
 /// 在途出站报文的发送阶段。
@@ -301,7 +302,27 @@ pub struct InflightWire {
 
 ///|
 pub fn InflightWire::new(stage : Int32, wire : Array[Int32]) -> InflightWire {
-  return { stage, wire, }
+  let owned : Array[Int32] = []
+  for byte in wire {
+    owned.push(byte)
+  }
+  return { stage, wire: owned, }
+}
+
+///|
+/// 稳定阶段编号。持久化适配器用它写入 JSON、数据库或其它介质。
+pub fn InflightWire::stage(self : InflightWire) -> Int32 {
+  return self.stage
+}
+
+///|
+/// 首次发送的完整 PUBLISH 报文字节（返回拷贝，避免调用方改坏快照）。
+pub fn InflightWire::wire(self : InflightWire) -> Array[Int32] {
+  let out : Array[Int32] = []
+  for byte in self.wire {
+    out.push(byte)
+  }
+  return out
 }
 
 ///|

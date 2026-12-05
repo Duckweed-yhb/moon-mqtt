@@ -106,6 +106,106 @@ pub struct ClientCore {
 }
 
 ///|
+/// 可序列化的订阅条目。QoS 使用稳定整数编码（0/1/2），便于写入任意存储。
+pub struct SubscriptionWire {
+  topic : String
+  qos : Int32
+}
+
+///|
+pub fn SubscriptionWire::new(topic : String, qos : Int32) -> SubscriptionWire {
+  return { topic, qos, }
+}
+
+///|
+pub fn SubscriptionWire::topic(self : SubscriptionWire) -> String {
+  return self.topic
+}
+
+///|
+pub fn SubscriptionWire::qos(self : SubscriptionWire) -> Int32 {
+  return self.qos
+}
+
+///|
+/// 完整客户端会话快照。它不绑定文件系统：应用可将四个组成部分写入
+/// JSON、SQLite、KV 或设备 NVRAM，再通过 `restore_session` 恢复。
+///
+/// 快照覆盖：packet-id 游标、出站 QoS1/2 握手、入站 QoS2 去重集合、
+/// 已确认订阅。挂起的 SUBSCRIBE 不保存，因为重启后旧连接的 SUBACK 不会再到达。
+pub struct ClientSessionSnapshot {
+  next_id : Int32
+  outbound : Array[@session.InflightWire]
+  inbound_qos2 : Array[Int32]
+  subscriptions : Array[SubscriptionWire]
+}
+
+///|
+pub fn ClientSessionSnapshot::new(
+  next_id : Int32,
+  outbound : Array[@session.InflightWire],
+  inbound_qos2 : Array[Int32],
+  subscriptions : Array[SubscriptionWire],
+) -> ClientSessionSnapshot {
+  let owned_outbound : Array[@session.InflightWire] = []
+  for item in outbound {
+    owned_outbound.push(@session.InflightWire::new(item.stage(), item.wire()))
+  }
+  let owned_inbound : Array[Int32] = []
+  for pid in inbound_qos2 {
+    owned_inbound.push(pid)
+  }
+  let owned_subscriptions : Array[SubscriptionWire] = []
+  for sub in subscriptions {
+    owned_subscriptions.push({ topic: sub.topic, qos: sub.qos, })
+  }
+  return {
+    next_id,
+    outbound: owned_outbound,
+    inbound_qos2: owned_inbound,
+    subscriptions: owned_subscriptions,
+  }
+}
+
+///|
+pub fn ClientSessionSnapshot::next_id(self : ClientSessionSnapshot) -> Int32 {
+  return self.next_id
+}
+
+///|
+pub fn ClientSessionSnapshot::outbound(
+  self : ClientSessionSnapshot,
+) -> Array[@session.InflightWire] {
+  let out : Array[@session.InflightWire] = []
+  for item in self.outbound {
+    out.push(item)
+  }
+  return out
+}
+
+///|
+pub fn ClientSessionSnapshot::inbound_qos2(
+  self : ClientSessionSnapshot,
+) -> Array[Int32] {
+  let out : Array[Int32] = []
+  for pid in self.inbound_qos2 {
+    out.push(pid)
+  }
+  return out
+}
+
+///|
+pub fn ClientSessionSnapshot::subscriptions(
+  self : ClientSessionSnapshot,
+) -> Array[SubscriptionWire] {
+  let out : Array[SubscriptionWire] = []
+  for sub in self.subscriptions {
+    out.push(sub)
+  }
+  return out
+}
+
+///|
 /// 构造核心：初始状态 = Connecting（等 CONNACK），SessionStore 为空。
 pub fn ClientCore::new(opts : @protocol.ConnectPacket) -> ClientCore {
   return {
@@ -156,6 +256,21 @@ pub fn ClientCore::pending_pings(self : ClientCore) -> Int32 {
 /// 出站在途会话存储（只读 getter，供测试 / 落盘层查询）。
 pub fn ClientCore::session(self : ClientCore) -> @session.SessionStore {
   return self.session
+}
+
+///|
+/// 导出完整、可落盘的会话快照。
+pub fn ClientCore::snapshot_session(self : ClientCore) -> ClientSessionSnapshot {
+  let (next_id, outbound) = self.session.snapshot()
+  let inbound : Array[Int32] = []
+  for pid in self.inbound_qos2 {
+    inbound.push(pid)
+  }
+  let subscriptions : Array[SubscriptionWire] = []
+  for sub in self.subscriptions {
+    subscriptions.push({ topic: sub.topic, qos: @protocol.qos_value(sub.qos), })
+  }
+  return { next_id, outbound, inbound_qos2: inbound, subscriptions, }
 }
 
 ///|
@@ -621,4 +736,59 @@ pub fn ClientCore::with_session(
     subscriptions: [],
     pending_subscribes: [],
   }
+}
+
+///|
+/// 从完整会话快照创建客户端核心。恢复是全有或全无的：任一出站报文、
+/// 入站 packet-id、主题过滤器或 QoS 非法时返回带位置的错误，不产生半恢复状态。
+pub fn ClientCore::restore_session(
+  opts : @protocol.ConnectPacket,
+  snapshot : ClientSessionSnapshot,
+) -> Result[ClientCore, String] {
+  let store = match
+    @session.SessionStore::restore(snapshot.next_id, snapshot.outbound) {
+    Ok(value) => value
+    Err(e) => return Err("outbound: " + e)
+  }
+  let seen : Map[Int32, Unit] = Map([])
+  let inbound : Array[Int32] = []
+  for i in 0..<snapshot.inbound_qos2.length() {
+    let pid = snapshot.inbound_qos2[i]
+    if pid <= 0 || pid > 0xFFFF {
+      return Err("inbound_qos2 item " + i.to_string() + ": bad packet id")
+    }
+    if seen.contains(pid) {
+      return Err("inbound_qos2 item " + i.to_string() + ": duplicate packet id")
+    }
+    seen[pid] = ()
+    inbound.push(pid)
+  }
+  let subscriptions : Array[@protocol.Subscription] = []
+  let topics : Map[String, Unit] = Map([])
+  for i in 0..<snapshot.subscriptions.length() {
+    let item = snapshot.subscriptions[i]
+    match @protocol.validate_topic_filter(item.topic) {
+      Err(e) => return Err("subscription item " + i.to_string() + ": " + e)
+      Ok(_) => ()
+    }
+    if topics.contains(item.topic) {
+      return Err("subscription item " + i.to_string() + ": duplicate topic")
+    }
+    let qos = match @protocol.qos_from_int(item.qos) {
+      Some(value) => value
+      None => return Err("subscription item " + i.to_string() + ": bad QoS")
+    }
+    topics[item.topic] = ()
+    subscriptions.push(@protocol.Subscription::new(item.topic, qos))
+  }
+  return Ok({
+    opts,
+    state: CoreState::Connecting,
+    framer: Framer::new(),
+    pending_pings: 0,
+    session: store,
+    inbound_qos2: inbound,
+    subscriptions,
+    pending_subscribes: [],
+  })
 }

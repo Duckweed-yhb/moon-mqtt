@@ -79,11 +79,18 @@ python -m http.server 8765
 - QoS 0、1、2 的发送与接收状态推进；
 - Clean Session 与持久会话；
 - 断线后的在途消息重放；
+- 可插拔的完整会话快照：出站 QoS、入站 QoS 2 去重、订阅表和 packet-id 游标；
 - Keep Alive、PINGREQ / PINGRESP 与连接超时；
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
 - 分片输入、粘包、畸形长度和非法标志检查。
 
-QoS 2 的入站去重状态保存在当前进程内；进程重启后的入站去重恢复尚未实现。
+### 进程重启后的会话恢复
+
+`core.ClientCore::snapshot_session()` 会导出不依赖平台 I/O 的完整快照；应用可把它写入 JSON、SQLite、KV 或设备 NVRAM。重启后用 `ClientCore::restore_session(opts, snapshot)` 恢复。恢复过程会校验出站报文、packet-id、主题过滤器、QoS 与重复项，任一条损坏都会整体失败，避免半恢复状态破坏 QoS 语义。
+
+快照包含出站 QoS 1/2 握手阶段、入站 QoS 2 尚待 PUBREL 的去重集合、已确认订阅和 packet-id 游标。存储介质由应用选择，因此同一套 API 可用于 Native、JavaScript、Wasm 和 Wasm-GC。
+
+字段说明、保存时机和恢复分支见 [`docs/SESSION_PERSISTENCE.md`](./docs/SESSION_PERSISTENCE.md)。
 
 ## 可复现验证
 
@@ -125,14 +132,14 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `231/231`，JS、Wasm-GC、Wasm 各 `182/182`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `234/234`，JS、Wasm-GC、Wasm 各 `185/185`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 
 - 仅实现 MQTT 3.1.1，尚不支持 MQTT 5.0；
 - 原生传输当前为普通 TCP，TLS 需要由调用方或后续传输适配提供；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
-- 入站 QoS 2 去重状态不会跨进程持久化；
+- 库提供跨进程会话快照，但具体 JSON/数据库/NVRAM 适配器由应用提供；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源

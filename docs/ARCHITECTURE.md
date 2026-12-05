@@ -44,6 +44,7 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 连接状态机，是 B 方案的核心：胶水层（JS WebSocket 或 C FFI）持有 socket，`core/` 只导出纯函数。
 
 - `ClientCore::new(opts)` / `with_session(opts, store)`：初始状态 = Connecting
+- `snapshot_session()` / `restore_session(opts, snapshot)`：完整会话快照，覆盖出站握手、入站 QoS2 去重、订阅表与 packet-id 游标；存储介质由应用注入
 - `start() -> Array[Int]`：socket 打开后调用，返回 CONNECT 帧字节
 - `feed(bytes) -> (Array[CoreEvent], Array[Int])`：喂入 broker 字节，返回事件列表 + 需要回发的出站字节
   - 收到 CONNACK → 状态切 Connected，抛 `ConnackReceived`
@@ -54,6 +55,8 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 - `Framer`：把 socket 推过来的字节流拆成完整 MQTT 帧，处理半包 / 粘包
 
 `core/` 不 import 任何 WebSocket / socket 依赖，同一份代码在四个后端下零改动编译。native 上 `core/` 供测试使用，`client/` 不走它；浏览器路径由 `core/` 驱动。
+
+完整快照恢复采用全有或全无校验。出站条目沿用 `SessionStore::restore` 的字节与阶段校验；入站 packet-id 必须位于 1..65535 且不重复；订阅过滤器、QoS 和重复 topic 同样会被拒绝。这样坏盘或不完整的外部数据不会生成一份看似可用、实际会重复投递的会话。
 
 ### `async/`（纯计算，四后端）
 

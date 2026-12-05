@@ -1,0 +1,14 @@
+///|
+/// Native 原子文件适配器：临时文件完整同步后 rename 覆盖正式快照。
+supported_targets = "native"
+
+import {
+  "moonbitlang/core/async/fs",
+  "Duckweed/moon-mqtt/core",
+  "Duckweed/moon-mqtt/persistence",
+}
+
+import {
+  "moonbitlang/core/async",
+  "Duckweed/moon-mqtt/protocol",
+} for "test"

@@ -23,6 +23,15 @@ let restored = @core.ClientCore::restore_session(connect_opts, snapshot).unwrap(
 
 JSON 顶层带 `format` 版本号；解析器拒绝重复键和未知版本，避免新旧程序静默误读状态。
 
+Native 应用还可使用官方原子文件适配器：
+
+```moonbit
+@native.save_atomic("device-a.session.json", core.snapshot_session())
+let snapshot = @native.load("device-a.session.json").unwrap()
+```
+
+适配器把新内容以 `Full` 同步级别写入同目录临时文件，完成后再 rename 替换正式文件。测试通过“留下截断临时文件但不 rename”模拟崩溃，确认旧正式快照仍能完整恢复。它保证文件内容替换的原子性；需要跨断电保证目录项持久化的部署，仍应按目标文件系统补充目录同步或使用事务数据库。
+
 ## 建议保存时机
 
 在这些状态变化之后覆盖写入同一个客户端会话记录：

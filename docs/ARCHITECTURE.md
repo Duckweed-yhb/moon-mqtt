@@ -62,6 +62,10 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 
 把 `ClientSessionSnapshot` 编码为带版本号的 JSON，或从 JSON 严格解码。该层拒绝重复键、错误类型与未知版本；`core/` 再负责 MQTT 状态语义校验。文件、数据库和浏览器存储可以共用此格式。
 
+### `persistence/native/`（Native）
+
+基于 MoonBit async fs 的原子文件适配器。新快照先 Full-sync 到同目录临时文件，再 rename 替换正式文件；崩溃故障注入验证 rename 前失败不会破坏上一份已提交快照。
+
 ### `async/`（纯计算，四后端）
 
 `core/ClientCore` 之上的非阻塞外观。不持有 socket，不做任何 I/O，也不自带定时器：调用方自己管理传输（TCP / WebSocket / 事件循环），把收到的字节交给 `feed_bytes`，再取走待发字节与事件。

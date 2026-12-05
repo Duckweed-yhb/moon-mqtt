@@ -1,8 +1,8 @@
 # moon-mqtt Roadmap
 
-> 更新：2026-11-09
-> 当前版本：0.3.4（mooncakes latest）
-> 状态：浏览器 demo 已上线
+> 更新：2026-12-05
+> 当前版本：0.3.18（Mooncakes latest）
+> 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵和跨进程会话持久化均已发布
 
 ## 总评
 
@@ -45,7 +45,7 @@
 - SUBACK 0x80 返回 Err；`UnknownPacketType` 报真实类型；通配符不匹配 `$SYS`
 - browser `disconnect` 不自动重连；发送前检查 `readyState`；subscribe packet_id 与 core 共享
 
-### 工程质量
+### 当时工程质量基线（0.3.2）
 
 - `moon test --target wasm-gc` 99/99
 - `moon test --target native` 124/124
@@ -64,23 +64,34 @@
 - `client/` 握手等待期不再丢弃插帧 PUBLISH；`protocol/` 收紧 PUBLISH 畸形帧（QoS0 禁 DUP、QoS1/2 packet_id 非零）
 - 测试数 wasm-gc 105/105、native 131/131；发布到 mooncakes `Duckweed/moon-mqtt@0.3.4`
 
-### 未发布维护（2026-11-09）
+### 当时未发布维护（2026-11-09，后续已发版）
 
 - `client/` 补 2 条 QoS2 握手插帧回归用例：等 PUBREC 期间消化入站 QoS1 PUBLISH 并回 PUBACK；等 PUBCOMP 期间消化入站 PUBREL 并回 PUBCOMP；`client_wbtest.mbt` 共 27 条
 - 本轮实测 wasm-gc 105/105、native 135/135；`moon check --target js --deny-warn` 0 警告；改动未发版，并入下一个版本号
 
-### 未发布维护（2026-11-10）
+### 当时未发布维护（2026-11-10，后续已发版）
 
 - `async/AsyncClient::on_transport_close` 清空未落网待发字节，避免重连后与 DUP 重放重复出站；SessionStore 权威重发职责不变
 - 补 2 条 `async/` 回归用例（Connected 出站 QoS1 排队；断线清队列且重连仅发新 CONNECT）
 - 本轮实测 wasm-gc 107/107、native 137/137；`moon check --target js --deny-warn` 0 警告；改动未发版，并入下一个版本号
 
-## 下一阶段（11 月–1 月）
+### 0.3.18（2026-12-05）
 
-- [ ] MQTT 5.0 基础字段（CONNECT/PUBLISH properties、CONNACK reason code）：11–1 月先做基础字段，完整 5.0 后续评估
+- 完整客户端会话快照覆盖出站 QoS 1/2、入站 QoS 2 去重、已确认订阅和 Packet ID 游标；坏快照按全有或全无语义拒绝。
+- `persistence/` 提供四后端通用的版本化 JSON 编解码；`persistence/native/` 提供 Full-sync 临时文件加 rename 的原子文件存储。
+- 故障注入验证 rename 前崩溃不会破坏上一份正式快照。
+- Native 239/239，JavaScript、Wasm、Wasm-GC 各 187/187；本地 Mosquitto、MQTT.js、Paho 和浏览器 WebSocket 场景继续由 CI 验证。
+- 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.18`。
+
+## 下一阶段（12 月起）
+
+- [ ] MQTT 5.0 基础字段（CONNECT/PUBLISH properties、CONNACK reason code）：完成 MQTT 3.1.1 的恢复 E2E 与可靠性基准后再启动，完整 5.0 后续评估
 - [ ] native TLS 接入：视工具链在 2027 评估
 - [ ] Will message 的端到端测试
-- [ ] 会话恢复（接近完成：`core/` 订阅记录 + CONNACK 自动重订 + SUBACK 自动落库 + 退订删除；`browser/` 胶水层在 subscribe 时登记待确认订阅；浏览器 `?autotest=1` 已实测重连后自动重订并收到第二次 SUBACK。差 native 侧快照落盘与 `session_present=1` 的在途重放实测）
+- [x] 会话快照、版本化 JSON 与 Native 原子文件落盘；恢复路径覆盖 QoS 1/2、入站去重、订阅和 Packet ID。
+- [ ] 真实 Broker 进程崩溃、重启后加载文件快照并继续 QoS 1/2 的端到端场景。
+- [ ] 完全本地的浏览器 WebSocket Broker Harness，移除浏览器 CI 对公共 EMQX 的依赖。
+- [ ] 会话保存、恢复、重放的延迟和内存基线，并与成熟客户端形成可复现对照。
 - [ ] 异步 / 回调封装（保持 native 阻塞式 API 不变，另起一层）：`async/` 非阻塞外观骨架已立（`AsyncClient` + 待发 / 事件队列），真实非阻塞 IO 运行时待接
 - [ ] 浏览器 demo 增加手动 publish 输入框（当前是 SUBACK 后自动发一条）
 

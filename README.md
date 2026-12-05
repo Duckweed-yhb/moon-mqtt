@@ -145,7 +145,7 @@ pwsh scripts/check-release.ps1
 - 仅实现 MQTT 3.1.1，尚不支持 MQTT 5.0；
 - 原生传输当前为普通 TCP，TLS 需要由调用方或后续传输适配提供；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
-- 库提供跨进程会话快照，但具体 JSON/数据库/NVRAM 适配器由应用提供；
+- 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源

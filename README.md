@@ -67,6 +67,7 @@ python -m http.server 8765
 | `protocol/` | MQTT 3.1.1 报文模型、编码与增量解码 |
 | `session/` | QoS 0/1/2、包标识符、持久会话与在途消息状态 |
 | `core/` | 与 I/O 无关的客户端状态机 |
+| `persistence/` | 版本化 JSON 会话快照编解码（四后端） |
 | `client/` | Native TCP、解析、超时、心跳与重连 |
 | `browser/` | JS WebSocket 适配与浏览器事件接口 |
 | `cmd/moon_mqtt/` | 发布、订阅和互操作验证 CLI |
@@ -91,6 +92,8 @@ python -m http.server 8765
 快照包含出站 QoS 1/2 握手阶段、入站 QoS 2 尚待 PUBREL 的去重集合、已确认订阅和 packet-id 游标。存储介质由应用选择，因此同一套 API 可用于 Native、JavaScript、Wasm 和 Wasm-GC。
 
 字段说明、保存时机和恢复分支见 [`docs/SESSION_PERSISTENCE.md`](./docs/SESSION_PERSISTENCE.md)。
+
+`persistence.encode_json(snapshot)` 生成带格式版本号的 JSON；`decode_json(text)` 会拒绝语法错误、重复键、字段类型错误和未知未来版本。解码后的快照仍须交给 `ClientCore::restore_session` 做 MQTT 语义校验。
 
 ## 可复现验证
 
@@ -132,7 +135,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `234/234`，JS、Wasm-GC、Wasm 各 `185/185`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `236/236`，JS、Wasm-GC、Wasm 各 `187/187`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 

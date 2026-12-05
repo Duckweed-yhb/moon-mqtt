@@ -1,0 +1,13 @@
+///|
+/// 稳定 JSON 会话快照编解码。只做纯计算，不绑定文件系统，四后端可用。
+supported_targets = "wasm+wasm-gc+js+native"
+
+import {
+  "moonbitlang/core/json",
+  "Duckweed/moon-mqtt/core",
+  "Duckweed/moon-mqtt/session",
+}
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+} for "test"

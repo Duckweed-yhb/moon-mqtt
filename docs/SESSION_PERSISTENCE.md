@@ -13,6 +13,16 @@
 
 `InflightWire` 的 `stage()` 与 `wire()`、`SubscriptionWire` 的 `topic()` 与 `qos()` 都是稳定的存储边界。数组 getter 返回防御性拷贝，外部序列化代码不会意外改写核心状态。
 
+官方 JSON 适配器位于 `persistence/`：
+
+```moonbit
+let text = @persistence.encode_json(core.snapshot_session())
+let snapshot = @persistence.decode_json(text).unwrap()
+let restored = @core.ClientCore::restore_session(connect_opts, snapshot).unwrap()
+```
+
+JSON 顶层带 `format` 版本号；解析器拒绝重复键和未知版本，避免新旧程序静默误读状态。
+
 ## 建议保存时机
 
 在这些状态变化之后覆盖写入同一个客户端会话记录：

@@ -58,6 +58,10 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 
 完整快照恢复采用全有或全无校验。出站条目沿用 `SessionStore::restore` 的字节与阶段校验；入站 packet-id 必须位于 1..65535 且不重复；订阅过滤器、QoS 和重复 topic 同样会被拒绝。这样坏盘或不完整的外部数据不会生成一份看似可用、实际会重复投递的会话。
 
+### `persistence/`（纯计算，四后端）
+
+把 `ClientSessionSnapshot` 编码为带版本号的 JSON，或从 JSON 严格解码。该层拒绝重复键、错误类型与未知版本；`core/` 再负责 MQTT 状态语义校验。文件、数据库和浏览器存储可以共用此格式。
+
 ### `async/`（纯计算，四后端）
 
 `core/ClientCore` 之上的非阻塞外观。不持有 socket，不做任何 I/O，也不自带定时器：调用方自己管理传输（TCP / WebSocket / 事件循环），把收到的字节交给 `feed_bytes`，再取走待发字节与事件。

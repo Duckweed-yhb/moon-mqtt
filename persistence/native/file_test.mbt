@@ -67,3 +67,39 @@ async test "load reports a corrupt committed snapshot" {
   @fs.write_text(path, "{\"format\":1}", sync=Full)
   assert_true(@native.load(path) is Err(_))
 }
+
+///|
+async test "load_client validates and restores a reconnectable core" {
+  let path = "_build/moon_mqtt_session_load_client_test.json"
+  defer @fs.remove(path, allow_missing=true)
+  defer @fs.remove(path + ".tmp", allow_missing=true)
+  let connect = @protocol.ConnectPacket::new("load-client")
+  let original = @core.ClientCore::new(connect)
+  let _ = original.feed([0x20, 0x02, 0x00, 0x00])
+  let _ = original.publish("plant/temperature", [23, 5], @protocol.qos1())
+  @native.save_atomic(path, original.snapshot_session())
+
+  match @native.load_client(path, @protocol.ConnectPacket::new("load-client")) {
+    Err(e) => fail(e)
+    Ok(restored) => {
+      assert_eq(restored.replay_bytes().length(), 1)
+      assert_eq(restored.reconnect_bytes()[0], 0x10)
+    }
+  }
+}
+
+///|
+async test "load_client rejects semantically corrupt state" {
+  let path = "_build/moon_mqtt_session_load_client_bad_test.json"
+  defer @fs.remove(path, allow_missing=true)
+  // JSON 结构有效，但入站 QoS 2 packet-id 0 不满足 MQTT 语义。
+  @fs.write_text(
+    path,
+    "{\"format\":1,\"next_id\":1,\"outbound\":[],\"inbound_qos2\":[0],\"subscriptions\":[]}",
+    sync=Full,
+  )
+  assert_true(
+    @native.load_client(path, @protocol.ConnectPacket::new("load-client-bad"))
+    is Err(_),
+  )
+}

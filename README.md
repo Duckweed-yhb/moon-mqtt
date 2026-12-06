@@ -98,6 +98,8 @@ python -m http.server 8765
 
 Native 应用可直接调用异步的 `persistence/native.save_atomic(path, snapshot)` 与 `load(path)`。保存先完整同步 `<path>.tmp`，再 rename 覆盖正式文件；若进程在 rename 前崩溃，旧正式快照仍可恢复。
 
+需要在进程重启后直接恢复客户端时，可使用 `persistence/native.load_client(path, connect)`；它会把文件解码和完整 MQTT 会话语义校验合并为一次操作，只有快照整体有效时才返回可重连、可重放在途 QoS 报文的 `ClientCore`。
+
 ## 可复现验证
 
 ### 本地 Mosquitto 双向互操作

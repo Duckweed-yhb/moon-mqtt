@@ -6,9 +6,9 @@ import {
   "moonbitlang/core/async/fs",
   "Duckweed/moon-mqtt/core",
   "Duckweed/moon-mqtt/persistence",
+  "Duckweed/moon-mqtt/protocol",
 }
 
 import {
   "moonbitlang/core/async",
-  "Duckweed/moon-mqtt/protocol",
 } for "test"

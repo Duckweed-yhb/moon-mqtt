@@ -21,3 +21,20 @@ pub async fn load(path : String) -> Result[@core.ClientSessionSnapshot, String] 
   let text = @fs.read_text(path)
   return @persistence.decode_json(text)
 }
+
+///|
+/// 从原子快照直接恢复一个可继续重连的客户端核心。
+///
+/// 该入口把文件解码与 MQTT 会话语义校验合并为一次原子恢复：只有 JSON
+/// 格式、packet-id、在途 QoS 状态和订阅记录全部有效时才返回客户端，避免应用
+/// 忘记调用 `ClientCore::restore_session` 而误用未经校验的快照。
+pub async fn load_client(
+  path : String,
+  connect : @protocol.ConnectPacket,
+) -> Result[@core.ClientCore, String] {
+  let snapshot = match load(path) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  @core.ClientCore::restore_session(connect, snapshot)
+}

@@ -2,6 +2,8 @@
 
 `moon-mqtt` 把 MQTT 会话状态与存储介质分开：核心只生成和校验快照，应用决定写入 JSON、SQLite、KV 或设备 NVRAM。这样 Native、JavaScript、Wasm 与 Wasm-GC 共用相同的 QoS 恢复语义。
 
+需要记录恢复证据时，可调用 `@persistence.summarize(snapshot).to_log_line()`。日志只包含 packet-id 游标和出站在途、入站 QoS 2、订阅数量，不包含主题、过滤器或 payload，适合设备启动日志与监控面板。
+
 ## 快照内容
 
 `ClientCore::snapshot_session()` 返回 `ClientSessionSnapshot`，包含：

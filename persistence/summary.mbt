@@ -1,0 +1,50 @@
+///|
+/// Payload-free recovery summary for logs and monitoring.
+pub struct SnapshotSummary {
+  next_packet_id : Int32
+  outbound_inflight : Int32
+  inbound_qos2 : Int32
+  subscriptions : Int32
+}
+
+///|
+pub fn summarize(snapshot : @core.ClientSessionSnapshot) -> SnapshotSummary {
+  {
+    next_packet_id: snapshot.next_id(),
+    outbound_inflight: snapshot.outbound().length(),
+    inbound_qos2: snapshot.inbound_qos2().length(),
+    subscriptions: snapshot.subscriptions().length(),
+  }
+}
+
+///|
+pub fn SnapshotSummary::next_packet_id(self : SnapshotSummary) -> Int32 {
+  self.next_packet_id
+}
+
+///|
+pub fn SnapshotSummary::outbound_inflight(self : SnapshotSummary) -> Int32 {
+  self.outbound_inflight
+}
+
+///|
+pub fn SnapshotSummary::inbound_qos2(self : SnapshotSummary) -> Int32 {
+  self.inbound_qos2
+}
+
+///|
+pub fn SnapshotSummary::subscriptions(self : SnapshotSummary) -> Int32 {
+  self.subscriptions
+}
+
+///|
+pub fn SnapshotSummary::to_log_line(self : SnapshotSummary) -> String {
+  "next_packet_id=" +
+  self.next_packet_id.to_string() +
+  " outbound_inflight=" +
+  self.outbound_inflight.to_string() +
+  " inbound_qos2=" +
+  self.inbound_qos2.to_string() +
+  " subscriptions=" +
+  self.subscriptions.to_string()
+}

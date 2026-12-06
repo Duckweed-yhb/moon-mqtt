@@ -100,6 +100,8 @@ Native 应用可直接调用异步的 `persistence/native.save_atomic(path, snap
 
 需要在进程重启后直接恢复客户端时，可使用 `persistence/native.load_client(path, connect)`；它会把文件解码和完整 MQTT 会话语义校验合并为一次操作，只有快照整体有效时才返回可重连、可重放在途 QoS 报文的 `ClientCore`。
 
+进程启动入口可进一步使用 `persistence/native.load_or_new(path, connect)`：文件不存在时创建新客户端，存在时严格恢复，并通过返回的布尔值区分首次启动和会话恢复。损坏文件不会被当成“首次启动”静默跳过，从而避免未完成的 QoS 1/2 消息被意外丢弃。
+
 ## 可复现验证
 
 ### 本地 Mosquitto 双向互操作
@@ -140,7 +142,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `239/239`，JS、Wasm-GC、Wasm 各 `187/187`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `243/243`，JS、Wasm-GC、Wasm 各 `187/187`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 

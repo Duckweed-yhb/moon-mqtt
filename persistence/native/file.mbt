@@ -38,3 +38,22 @@ pub async fn load_client(
   }
   @core.ClientCore::restore_session(connect, snapshot)
 }
+
+///|
+/// 启动时恢复已有会话；快照文件不存在时创建全新客户端。
+///
+/// 返回值中的 `Bool` 为 `true` 表示成功恢复了持久会话，为 `false` 表示首次
+/// 启动。只有“文件不存在”会回退为新会话；文件存在但内容损坏时仍返回错误，
+/// 防止静默丢弃尚未完成的 QoS 1/2 交付状态。
+pub async fn load_or_new(
+  path : String,
+  connect : @protocol.ConnectPacket,
+) -> Result[(@core.ClientCore, Bool), String] {
+  if !@fs.exists(path) {
+    return Ok((@core.ClientCore::new(connect), false))
+  }
+  match load_client(path, connect) {
+    Err(e) => Err(e)
+    Ok(client) => Ok((client, true))
+  }
+}

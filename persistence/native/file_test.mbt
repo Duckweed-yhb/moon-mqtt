@@ -103,3 +103,37 @@ async test "load_client rejects semantically corrupt state" {
     is Err(_),
   )
 }
+
+///|
+async test "load_or_new distinguishes first boot from recovered session" {
+  let path = "_build/moon_mqtt_session_bootstrap_test.json"
+  defer @fs.remove(path, allow_missing=true)
+  defer @fs.remove(path + ".tmp", allow_missing=true)
+  @fs.remove(path, allow_missing=true)
+  let (fresh, recovered_fresh) = @native.load_or_new(
+    path,
+    @protocol.ConnectPacket::new("bootstrap"),
+  ).unwrap()
+  assert_false(recovered_fresh)
+  let _ = fresh.feed([0x20, 0x02, 0x00, 0x00])
+  let _ = fresh.publish("factory/alarm", [1], @protocol.qos2())
+  @native.save_atomic(path, fresh.snapshot_session())
+
+  let (restored, recovered) = @native.load_or_new(
+    path,
+    @protocol.ConnectPacket::new("bootstrap"),
+  ).unwrap()
+  assert_true(recovered)
+  assert_eq(restored.replay_bytes().length(), 1)
+}
+
+///|
+async test "load_or_new never hides a corrupt committed snapshot" {
+  let path = "_build/moon_mqtt_session_bootstrap_bad_test.json"
+  defer @fs.remove(path, allow_missing=true)
+  @fs.write_text(path, "{broken", sync=Full)
+  assert_true(
+    @native.load_or_new(path, @protocol.ConnectPacket::new("bootstrap-bad"))
+    is Err(_),
+  )
+}

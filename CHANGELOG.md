@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 新增独立本机 WebSocket 互操作脚本 `scripts/check_websocket_interop.py`：独立临时目录与随机端口起 Mosquitto `protocol websockets` listener，MQTT.js 双对端经 `ws://` 走完 CONNECT → SUBSCRIBE → PUBLISH → 收包 → 断开，摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`。脚本不并入主 Mosquitto 19 场景计数契约；MQTT.js 对端经 `MOON_MQTT_URL_SCHEME` 选 scheme（默认 `mqtt`，WS 脚本用 `ws`），原生 TCP 路径不变。本机实跑 PASS；未接入 CI，Ubuntu runner 的 mosquitto websocket 构建待确认。
+- TLS 设计稿 `docs/TLS_SCOPE.md` 与最小骨架 `transport/tls.mbt`：固定 `TlsConfig` / `TlsClient` 配置结构与 `write` / `read_some` / `wait_read` / `close` 字节接缝形状，对齐现有 `client.Conn` 接缝；握手与加解密后端未接入，所有入口返回未实现错误，不声明新的 extern C 符号，native 链接仍只走现有 TCP 存根。补 3 条骨架白盒回归（连接入口返回未实现、默认配置语义、字节接缝返回未实现），Native 282→285，其余三后端仍 223。真实握手未在本机跑通验证；证书链校验、SNI/主机名校验、OCSP、双向 TLS 均未做。
 - 阻塞式 `MqttClient` 接通会话快照跨进程恢复：新增 `session_snapshot()` / `restore_session_snapshot(snapshot)` / `attach_handler_local(filter, qos, handler)`，复用 core 同一套 packet-id、在途报文、过滤器与 QoS 校验；`persistence/native` 新增 `load_if_exists(path)`（文件不存在返回 `None`，坏文件仍 `Err`）。CLI `sub` 增加 `--snapshot <path>`：启动时加载恢复快照、不重发 SUBSCRIBE，服务循环每轮与退出前原子落盘。Harness 新增 R3-A 真实 broker 场景：同 client id、`clean_session=false`，收到入站 QoS2 PUBLISH 回 PUBREC 后退出，重启加载快照后 broker 重发 DUP PUBLISH，断言不二次投递、握手收敛且去重集清空。补 3 条快照往返白盒回归，Native 279→282，其余三后端仍 223。
 - Mosquitto `persistence true` 落盘恢复 Harness：独立临时目录与随机端口起带持久化配置的 broker（`autosave_on_changes true`、`autosave_interval 1`，覆盖 Windows 硬终止不走优雅退出落盘的情形），持久客户端离线后发 QoS1/QoS2，重启 broker，同 id 重连断言 `session_present=1` 且排队消息送达；与 R2-B（无持久化、`session_present=0` 降级重订）并存并明确区分。
 - Harness 新增 QoS2 Will 端到端场景：异常断链的 QoS2 Will 由 QoS2 订阅者收到，QoS 端到端保持。场景计数基线同步为 19（core 10 / will 5 / recovery 4），CI grep 摘要行改为 `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`，脚本与 workflow 同提交改动。本机实跑 19 场景全过。

@@ -93,14 +93,20 @@
 - Native 275/275，JavaScript、Wasm、Wasm-GC 各 219/219。
 - 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.19`。
 
+### 未发布维护（2026-12-08，并入下一个版本号）
+
+- 独立本机 WebSocket 互操作脚本：随机端口 + 临时目录起 Mosquitto WS listener，MQTT.js 双对端 `ws://` 往返；本机实跑 `WEBSOCKET_INTEROP executed=1 ws=1`，未进 CI。
+- TLS 设计稿 `docs/TLS_SCOPE.md` 与 `transport/` 最小骨架：配置结构与字节接缝就位，握手未验证；补 3 条骨架白盒回归，Native 282→285，JS/Wasm/Wasm-GC 各 223。
+
 ## 下一阶段（12 月起）
 
 - [ ] MQTT 5.0 基础字段（CONNECT/PUBLISH properties、CONNACK reason code）：完成 MQTT 3.1.1 的恢复 E2E 与可靠性基准后再启动，完整 5.0 后续评估；扩展边界与分期判据见 [`docs/MQTT5_SCOPE.md`](docs/MQTT5_SCOPE.md)
-- [ ] native TLS 接入：视工具链在 2027 评估
+- [ ] native TLS 接入：设计稿与最小握手骨架已立（`docs/TLS_SCOPE.md`、`transport/tls.mbt`），真实握手、证书链/SNI/OCSP 与双向 TLS 未做，后端（Schannel / OpenSSL）视工具链在 2027 评估
 - [x] Will message 的端到端测试（异常断链 QoS1/QoS0 retained/QoS2 均由真实 broker 投递给独立订阅者）。
 - [x] 会话快照、版本化 JSON 与 Native 原子文件落盘；恢复路径覆盖 QoS 1/2、入站去重、订阅和 Packet ID。
 - [x] 真实 broker 崩溃/重启的端到端场景：客户端进程在 QoS2 PUBREC 后退出、重启加载文件快照对重发 DUP PUBLISH 去重（R3-A）；`persistence true` broker 重启后从落盘会话恢复并送达排队 QoS1/QoS2（R2-C）。
-- [ ] 完全本地的浏览器 WebSocket Broker Harness，移除浏览器 CI 对公共 EMQX 的依赖。
+- [x] 本机独立 WebSocket broker harness：Mosquitto `protocol websockets` listener + MQTT.js 双对端 `ws://` 往返（`scripts/check_websocket_interop.py`），本机已验证，尚未接入 CI。
+- [ ] 浏览器 E2E 改走本地 WS 端点、移除浏览器 CI 对公共 EMQX 的依赖（当前本地脚本覆盖的是 broker ws 往返，不是无头浏览器页面链路）。
 - [ ] 会话保存、恢复、重放的延迟和内存基线，并与成熟客户端形成可复现对照。
 - [ ] 异步 / 回调封装（保持 native 阻塞式 API 不变，另起一层）：`async/` 非阻塞外观骨架已立（`AsyncClient` + 待发 / 事件队列），真实非阻塞 IO 运行时待接
 - [ ] 浏览器 demo 增加手动 publish 输入框（当前是 SUBACK 后自动发一条）

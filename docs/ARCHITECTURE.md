@@ -101,7 +101,7 @@ C FFI 原生 socket。Windows 用 winsock2，Linux/macOS 用 POSIX socket。
 - `wait_read(timeout_ms)`：select 等待可读，用于 poll_once 超时
 - `close()`：关闭 socket
 
-字节经 MoonBit `String` 的 UTF-16 单元承载（每个单元存一个 0-255 字节值），避免 C 侧构造/返回数组。
+字节经 MoonBit `String` 的 UTF-16 单元承载（每个单元存一个 0-255 字节值），避免 C 侧构造/返回数组。`tls.mbt` 是 TLS 配置与字节接缝的占位骨架，握手与加解密后端未接入，见 `docs/TLS_SCOPE.md`。
 
 ### `client/`（native only）
 
@@ -169,4 +169,4 @@ broker ──WebSocket──► JS onmessage
 | `examples/browser-demo` | - | - | ✅ | - |
 | `examples/ws-spike` | - | - | ✅ | - |
 
-四后端测试全绿（2026-12-06）：wasm 187/187、wasm-gc 187/187、js 187/187、native 243/243；`moon check --deny-warn` 四个后端 0 警告，CI 同口径。纯计算层和 JSON 快照编解码四后端可测，`browser/` 与两个浏览器示例只编 js，`transport/`、`client/` 与原子文件存储只编 native。
+四后端测试全绿（2026-12-08）：wasm 223/223、wasm-gc 223/223、js 223/223、native 285/285；`moon check --deny-warn` 四个后端 0 警告，CI 同口径。纯计算层和 JSON 快照编解码四后端可测，`browser/` 与两个浏览器示例只编 js，`transport/`、`client/` 与原子文件存储只编 native。

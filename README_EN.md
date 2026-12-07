@@ -89,6 +89,7 @@ The core protocol can be tested without any network API, which also makes it eas
 - Fragmented input, packet coalescing, malformed remaining length, illegal fixed-header flags, UTF-8 forbidden characters (NUL, surrogate range, noncharacters), and topic name/filter boundary checks; trailing bytes after a frame are rejected as a bad frame.
 - Fault-injection and long-running regressions: packet-id wrap-around at 65535, duplicate PUBACK/PUBREC/PUBREL/PUBCOMP idempotency, wrong-stage acknowledgments, disconnect at different handshake phases, and the `session_present` true/false difference.
 - The MQTT 5.0 extension boundary is documented in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md). This cycle only pins the 3.1.1 version anchor; 5.0 properties and dedicated 5.0 packets are not parsed.
+- The TLS transport boundary is documented in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). The native transport is plain TCP today; the skeleton fixes the config shape and byte seam, but the real handshake is neither implemented nor verified.
 
 ### Session recovery across process restarts
 
@@ -122,13 +123,23 @@ python scripts/check_mosquitto_interop.py
 
 The harness uses temporary ports and a standalone broker process and covers 19 scenarios: 5 Will cases (delivery on abnormal drop, a retained Will replayed with `retain=1` to a new subscription, suppression on clean DISCONNECT, no Will from a client without one configured, and an end-to-end QoS 2 Will delivery) and 4 persistent-session recovery cases (abnormal drop against a live broker, reconnect reports `session_present=1` and receives queued QoS1/QoS2; after a broker restart without disk persistence, the client degrades to `session_present=0`, resubscribes, and receives a fresh probe; the client process crashes after replying PUBREC for an inbound QoS2, reloads the snapshot on restart, and delivers the broker's redelivered DUP PUBLISH only once before converging the handshake; a separate `persistence true` broker restarts and restores its on-disk session with `session_present=1`, delivering queued messages). Note: a broker without persistence keeps sessions in memory and does not retain them across restart; that case verifies the degraded reconnect path only, while on-disk recovery is covered by the persistence-on case. Failures print broker logs and do not depend on external public services. The CLI defaults to QoS 1; `sub` / `will` support `--no-clean`, `--hold`, and `--client-id`, `sub` additionally accepts `--snapshot PATH` to load a session snapshot at start and save it on exit, and `--qos 0|1|2` can be appended to `pub` / `sub`. The full matrix is in [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md).
 
+### Local WebSocket interop
+
+Besides the browser demo against the public EMQX, a fully local WebSocket link exists: an independent Mosquitto `protocol websockets` listener on a random loopback port in a temp directory, with an MQTT.js peer completing CONNECT → SUBSCRIBE → PUBLISH → receive → disconnect over `ws://`:
+
+```sh
+python scripts/check_websocket_interop.py
+```
+
+The script prints the summary `WEBSOCKET_INTEROP executed=1 ws=1`. It is a standalone harness and does not share the main Mosquitto 19-scenario count contract. It has been verified locally only and is not wired into CI yet (the Ubuntu runner's mosquitto websocket build is pending confirmation). It covers local broker ws routing, not a headless browser page over a local WS endpoint.
+
 ### Browser WebSocket E2E
 
 ```sh
 python scripts/check_browser_e2e.py
 ```
 
-The test starts the demo page and a headless browser locally, defaults to the public EMQX WebSocket endpoint, and automatically verifies connect, subscribe, publish, message receipt, disconnect, and reconnect. The page endpoint can be overridden with URL parameters `host`/`port`, and the E2E script can inject a local endpoint via `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT`. This job provides real-browser evidence, but a fully local WebSocket broker harness is not finished yet and the run may still depend on the external network.
+The test starts the demo page and a headless browser locally, defaults to the public EMQX WebSocket endpoint, and automatically verifies connect, subscribe, publish, message receipt, disconnect, and reconnect. The page endpoint can be overridden with URL parameters `host`/`port`, and the E2E script can inject a local endpoint via `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT`. This job provides real-browser evidence; the local WS script above verifies local broker ws round trips, but the browser E2E page itself still defaults to the public EMQX endpoint and has not been switched to a local endpoint.
 
 ### Codec baseline
 
@@ -150,15 +161,15 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `282/282`; JS, Wasm-GC, and Wasm each `223/223`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
+Current test scale: Native `285/285`; JS, Wasm-GC, and Wasm each `223/223`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
 
 ## Known boundaries
 
 - Only MQTT 3.1.1 is implemented; MQTT 5.0 is not supported yet;
-- The native transport is plain TCP today; TLS must be provided by the caller or a later transport adapter;
+- The native transport is plain TCP today; TLS has a design draft and a minimal handshake skeleton only — the handshake is not verified, and certificate chain validation, hostname/SNI validation, OCSP, and mutual TLS are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
-- A fully local WebSocket broker harness is not finished yet, so the browser E2E may still depend on the external network;
+- A standalone local WebSocket broker harness verifies ws round trips (not in CI); the browser E2E page itself still defaults to the public EMQX endpoint and has not been switched local;
 - The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet.
 
 ## Open source and provenance

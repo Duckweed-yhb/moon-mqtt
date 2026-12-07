@@ -88,6 +88,7 @@ python -m http.server 8765
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
 - 分片输入、粘包、畸形剩余长度、非法固定头标志、UTF-8 禁止字符（NUL、代理区、非字符）与主题名/过滤器边界检查；帧尾多余字节按坏帧拒绝。
 - MQTT 5.0 扩展边界见 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)：本周期只固化 3.1.1 版本锚点，不解析 5.0 Properties 与专属报文。
+- TLS 传输设计边界见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)：现状为普通 TCP，骨架固定配置结构与字节接缝形状，真实握手未接入、未验证。
 
 ### 进程重启后的会话恢复
 
@@ -121,13 +122,23 @@ python scripts/check_mosquitto_interop.py
 
 Harness 使用临时端口与独立 broker 进程，覆盖 19 个场景：5 组 Will（异常断链投递、retained Will 被 broker 留存并在新订阅时以 retain=1 重放、正常 DISCONNECT 不触发、未配置 Will 不产生遗嘱、QoS2 Will 端到端投递）与 4 组持久会话恢复（在线 broker 上异常掉线后重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后，按 `session_present=0` 降级重订并收到新探针；客户端进程在 QoS2 回 PUBREC 之后崩溃、重启加载快照，对 broker 重发的 DUP PUBLISH 不二次投递并收敛握手；独立 `persistence true` broker 重启后从落盘会话恢复 `session_present=1` 并送达排队消息）。注意：未开持久化的 broker 会话只存内存，重启不保留，对应场景只验证降级重连路径，不宣称 broker 侧跨重启恢复；落盘持久化恢复由 `persistence true` 场景单独覆盖。失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1；`sub` / `will` 支持 `--no-clean`、`--hold`、`--client-id`，`sub` 另支持 `--snapshot PATH` 在启动时加载、退出时保存会话快照，`pub` / `sub` 末尾可用 `--qos 0|1|2`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
 
+### 本机 WebSocket 互操作
+
+除浏览器 demo 直连公共 EMQX 外，另有一条完全本地的 WebSocket 链路：在独立临时目录、随机端口起一个带 `protocol websockets` listener 的 Mosquitto，MQTT.js 对端经 `ws://` 走完 CONNECT → SUBSCRIBE → PUBLISH → 收包 → 断开：
+
+```sh
+python scripts/check_websocket_interop.py
+```
+
+脚本输出摘要 `WEBSOCKET_INTEROP executed=1 ws=1`。它是独立 harness，不并入主 Mosquitto 的 19 场景计数契约。当前只在本机验证，未接入 CI（Ubuntu runner 的 mosquitto websocket 构建待确认）；脚本覆盖本地 broker 的 ws 路由往返，不等同于无头浏览器页面走本地 WS。
+
 ### 浏览器 WebSocket E2E
 
 ```sh
 python scripts/check_browser_e2e.py
 ```
 
-测试会在本地启动演示页面和无头浏览器，默认连接公共 EMQX WebSocket 端点，自动验证连接、订阅、发布、消息接收、断开与重连。页面端点可经 URL 参数 `host`/`port` 覆盖，E2E 脚本也可用 `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 注入本地端点。该任务提供真实浏览器证据，但完全本地的 WebSocket broker Harness 尚未完成，当前仍可能依赖外部网络。
+测试会在本地启动演示页面和无头浏览器，默认连接公共 EMQX WebSocket 端点，自动验证连接、订阅、发布、消息接收、断开与重连。页面端点可经 URL 参数 `host`/`port` 覆盖，E2E 脚本也可用 `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 注入本地端点。该任务提供真实浏览器证据；本机已有独立 WS 链路脚本验证本地 broker 的 ws 往返（见上节），但浏览器 E2E 页面本身仍默认连公共 EMQX，尚未改走本地端点。
 
 ### 编解码性能基线
 
@@ -149,15 +160,15 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `282/282`，JS、Wasm-GC、Wasm 各 `223/223`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `285/285`，JS、Wasm-GC、Wasm 各 `223/223`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 
 - 仅实现 MQTT 3.1.1，尚不支持 MQTT 5.0；
-- 原生传输当前为普通 TCP，TLS 需要由调用方或后续传输适配提供；
+- 原生传输当前为普通 TCP；TLS 仅有设计稿与最小握手骨架，握手未验证，证书链校验、SNI/主机名校验、OCSP、双向 TLS 均未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
-- 完全本地的 WebSocket broker harness 尚未完成，浏览器 E2E 当前仍可能依赖外部网络；
+- 本机已有独立 WebSocket broker harness 验证 ws 往返（未接入 CI）；浏览器 E2E 页面本身仍默认连公共 EMQX，尚未改走本地端点；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源

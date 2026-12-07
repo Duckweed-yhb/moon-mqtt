@@ -85,7 +85,7 @@
 
 ## 下一阶段（12 月起）
 
-- [ ] MQTT 5.0 基础字段（CONNECT/PUBLISH properties、CONNACK reason code）：完成 MQTT 3.1.1 的恢复 E2E 与可靠性基准后再启动，完整 5.0 后续评估
+- [ ] MQTT 5.0 基础字段（CONNECT/PUBLISH properties、CONNACK reason code）：完成 MQTT 3.1.1 的恢复 E2E 与可靠性基准后再启动，完整 5.0 后续评估；扩展边界与分期判据见 [`docs/MQTT5_SCOPE.md`](docs/MQTT5_SCOPE.md)
 - [ ] native TLS 接入：视工具链在 2027 评估
 - [ ] Will message 的端到端测试
 - [x] 会话快照、版本化 JSON 与 Native 原子文件落盘；恢复路径覆盖 QoS 1/2、入站去重、订阅和 Packet ID。

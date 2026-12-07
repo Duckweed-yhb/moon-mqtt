@@ -113,7 +113,7 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
   // 可变头：协议名 + 级别 + 连接标志 + 保持连接
   let vh = ByteWriter::new()
   vh.push_string("MQTT")
-  vh.push_byte(4) // protocol level 3.1.1
+  vh.push_byte(MQTT_311_LEVEL) // protocol level 3.1.1
   let mut flags = 0
   if pkt.clean_session {
     flags = flags | 0x02

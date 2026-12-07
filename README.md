@@ -85,6 +85,7 @@ python -m http.server 8765
 - Keep Alive、PINGREQ / PINGRESP 与连接超时；
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
 - 分片输入、粘包、畸形剩余长度、非法固定头标志、UTF-8 禁止字符（NUL、代理区、非字符）与主题名/过滤器边界检查；帧尾多余字节按坏帧拒绝。
+- MQTT 5.0 扩展边界见 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)：本周期只固化 3.1.1 版本锚点，不解析 5.0 Properties 与专属报文。
 
 ### 进程重启后的会话恢复
 
@@ -144,7 +145,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `273/273`，JS、Wasm-GC、Wasm 各 `217/217`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `275/275`，JS、Wasm-GC、Wasm 各 `219/219`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 

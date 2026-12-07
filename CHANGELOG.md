@@ -12,6 +12,7 @@
 - 会话恢复指标补齐稳定的 HELP/TYPE：摘要 gauge 逐条带 HELP 行；新增 `RecoveryMetrics` 累加器，按结果统计恢复成功/失败次数，并把失败归入快照解码、出站在途、入站 QoS2、订阅、其它五类；标签只使用固定枚举 token，不含 client id、主题、过滤器或消息载荷。配套分类器把解码与恢复错误的稳定前缀映射到上述类别，四后端新增 3 条格式与隐私断言回归。
 - 故障注入与长时间边界回归：覆盖 packet-id 在 65535 处回绕及控制报文同游标分配；重复 PUBACK/PUBREC/PUBREL/PUBCOMP 的幂等落点；错阶段 PUBACK 不误清 QoS2 在途；WaitPubcomp 阶段断线重放 PUBREL；握手完成前断线不留旧在途；`session_present=1` 保留在途与入站去重、`session_present=0` 一并作废。四后端新增 11 条纯计算回归。
 - MQTT 3.1.1 合规性加固：PUBLISH 解码改为严格帧长校验，帧尾多余字节按坏帧拒绝；UTF-8 字符串解码拒绝 U+0000 与非字符 U+FDD0–U+FDEF、U+FFFE、U+FFFF。新增畸形剩余长度、非法固定头 flags、保留报文类型、QoS3、主题名/过滤器 65535/65536 字节边界等字节流回归，四后端共 14 条。
+- 固化 MQTT 版本锚点：`protocol/version.mbt` 提供 3.1.1 级别常量与级别探测接口，未实现级别（含 MQTT 5.0 = 5）返回 `None`，不对外宣称支持；CONNECT 编码改用该常量。新增 5.0 扩展边界设计稿 `docs/MQTT5_SCOPE.md`，明确本周期不解析 5.0 Properties 与专属报文，四后端新增 2 条版本锚点回归。
 
 ## [0.3.18] - 2026-12-05
 

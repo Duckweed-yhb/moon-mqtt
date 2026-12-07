@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
 import shutil
 import socket
@@ -16,6 +17,40 @@ import paho.mqtt.client as paho
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MQTTJS = ROOT / "scripts" / "interop" / "mqttjs_peer.mjs"
 
+# Broker endpoint is configurable so the same harness can target a Mosquitto
+# instance outside the loopback interface (e.g. a CI sidecar). Defaults keep
+# the hermetic local setup: loopback host plus a random free port.
+BROKER_HOST = os.environ.get("MOON_MQTT_BROKER_HOST", "127.0.0.1")
+BROKER_PORT_ENV = os.environ.get("MOON_MQTT_BROKER_PORT")
+
+# Expected scenario counts by category. Adding a scenario without bumping
+# these numbers makes the final coverage assertion fail instead of passing
+# silently.
+EXPECTED_TOTAL = 16
+EXPECTED_CATEGORIES = {"core": 10, "will": 4, "recovery": 2}
+
+
+class ScenarioRegistry:
+    """Records every executed scenario once and produces a grepable summary."""
+
+    def __init__(self) -> None:
+        self.labels: list[str] = []
+        self.categories: dict[str, int] = {}
+
+    def record(self, category: str, label: str) -> None:
+        if label in self.labels:
+            raise RuntimeError(f"scenario recorded twice: {label}")
+        self.labels.append(label)
+        self.categories[category] = self.categories.get(category, 0) + 1
+
+    def summary(self) -> str:
+        return (
+            f"MOSQUITTO_INTEROP executed={len(self.labels)} "
+            f"core={self.categories.get('core', 0)} "
+            f"will={self.categories.get('will', 0)} "
+            f"recovery={self.categories.get('recovery', 0)}"
+        )
+
 
 def require(name: str) -> str:
     path = shutil.which(name)
@@ -26,13 +61,26 @@ def require(name: str) -> str:
 
 def free_port() -> int:
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
+        sock.bind((BROKER_HOST, 0))
         return sock.getsockname()[1]
 
 
-def moon(*args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+def resolve_port() -> int:
+    if not BROKER_PORT_ENV:
+        return free_port()
+    try:
+        port = int(BROKER_PORT_ENV)
+    except ValueError as error:
+        raise SystemExit(f"MOON_MQTT_BROKER_PORT must be an integer: {error}")
+    if not 1 <= port <= 65535:
+        raise SystemExit("MOON_MQTT_BROKER_PORT must be in 1..65535")
+    return port
+
+
+def moon(cmd: str, *rest: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--", *args],
+        ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--",
+         cmd, BROKER_HOST, *rest],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=timeout,
     )
 
@@ -46,7 +94,7 @@ def wait_broker(port: int, server: subprocess.Popen[str]) -> None:
                 f"Mosquitto exited with code {server.returncode}:\n{output.strip()}"
             )
         try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+            with socket.create_connection((BROKER_HOST, port), timeout=0.2):
                 return
         except OSError:
             time.sleep(0.05)
@@ -84,7 +132,7 @@ def mqttjs(*args: str) -> subprocess.Popen[str]:
 def moon_subscriber(port: int, topic: str, qos: int = 1) -> subprocess.Popen[str]:
     return subprocess.Popen(
         ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--", "sub",
-         "127.0.0.1", str(port), topic, "--once", "--qos", str(qos)],
+         BROKER_HOST, str(port), topic, "--once", "--qos", str(qos)],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8",
     )
@@ -147,7 +195,8 @@ def paho_client(client_id: str) -> paho.Client:
 
 def main() -> int:
     broker, pub, sub = map(require, ("mosquitto", "mosquitto_pub", "mosquitto_sub"))
-    port = free_port()
+    port = resolve_port()
+    registry = ScenarioRegistry()
     # With no config file Mosquitto 2.x enters local-only mode and accepts
     # anonymous loopback clients. Passing only a random port avoids Ubuntu's
     # Mosquitto/AppArmor policy, which blocks daemon access to config files in
@@ -162,45 +211,49 @@ def main() -> int:
         wait_broker(port, server)
 
         # MoonBit publisher -> Mosquitto subscriber (QoS 1 and UTF-8 payload).
-        peer = subprocess.Popen([sub, "-h", "127.0.0.1", "-p", str(port), "-q", "1",
+        peer = subprocess.Popen([sub, "-h", BROKER_HOST, "-p", str(port), "-q", "1",
                                  "-t", "interop/moon/out", "-C", "1"],
                                 stdout=subprocess.PIPE, text=True, encoding="utf-8")
         time.sleep(0.15)
-        sent = moon("pub", "127.0.0.1", str(port), "interop/moon/out", "温度=23.5")
+        sent = moon("pub", str(port), "interop/moon/out", "温度=23.5")
         received, _ = peer.communicate(timeout=10)
         assert sent.returncode == 0 and "PUBLISHED interop/moon/out QoS 1" in sent.stdout, sent.stdout
         assert received.strip() == "温度=23.5", received
+        registry.record("core", "moon->mosquitto qos1 utf8")
         print("MoonBit -> Mosquitto: QoS1 UTF-8 PASS")
 
         # Mosquitto publisher -> MoonBit subscriber, including wildcard match.
         listener = subprocess.Popen(
             ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--", "sub",
-             "127.0.0.1", str(port), "interop/+/value", "--once"],
+             BROKER_HOST, str(port), "interop/+/value", "--once"],
             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8",
         )
         time.sleep(0.4)
-        subprocess.run([pub, "-h", "127.0.0.1", "-p", str(port), "-q", "1",
+        subprocess.run([pub, "-h", BROKER_HOST, "-p", str(port), "-q", "1",
                         "-t", "interop/mosquitto/value", "-m", "42"], check=True)
         output, error = listener.communicate(timeout=15)
         assert listener.returncode == 0, (output, error)
         assert "SUBACK interop/+/value QoS 1" in output and "interop/mosquitto/value 42" in output, output
+        registry.record("core", "mosquitto->moon wildcard qos1")
         print("Mosquitto -> MoonBit: QoS1 wildcard PASS")
 
         # Retained delivery is broker behaviour but exercises the client's retained PUBLISH path.
-        subprocess.run([pub, "-h", "127.0.0.1", "-p", str(port), "-q", "1", "-r",
+        subprocess.run([pub, "-h", BROKER_HOST, "-p", str(port), "-q", "1", "-r",
                         "-t", "interop/retained", "-m", "retained-value"], check=True)
-        retained = moon("sub", "127.0.0.1", str(port), "interop/retained", "--once")
+        retained = moon("sub", str(port), "interop/retained", "--once")
         assert retained.returncode == 0 and "interop/retained retained-value" in retained.stdout, retained.stdout
+        registry.record("core", "mosquitto->moon retained qos1")
         print("Mosquitto -> MoonBit: retained QoS1 PASS")
 
         # MoonBit publisher -> MQTT.js subscriber.
         js_sub = mqttjs("sub", str(port), "interop/mqttjs/in")
         wait_line(js_sub, "READY")
-        sent = moon("pub", "127.0.0.1", str(port), "interop/mqttjs/in", "moon-to-mqttjs")
+        sent = moon("pub", str(port), "interop/mqttjs/in", "moon-to-mqttjs")
         js_output, js_error = js_sub.communicate(timeout=10)
         assert sent.returncode == 0, sent.stdout
         assert "MESSAGE interop/mqttjs/in moon-to-mqttjs" in js_output, (js_output, js_error)
+        registry.record("core", "moon->mqttjs qos1")
         print("MoonBit -> MQTT.js: QoS1 PASS")
 
         # MQTT.js publisher -> MoonBit subscriber.
@@ -211,6 +264,7 @@ def main() -> int:
         output, error = listener.communicate(timeout=15)
         assert js_pub.returncode == 0 and "PUBLISHED" in js_output, (js_output, js_error)
         assert listener.returncode == 0 and "interop/mqttjs/out mqttjs-to-moon" in output, (output, error)
+        registry.record("core", "mqttjs->moon qos1")
         print("MQTT.js -> MoonBit: QoS1 PASS")
 
         # MoonBit publisher -> Eclipse Paho subscriber.
@@ -234,23 +288,24 @@ def main() -> int:
         paho_sub.on_connect = on_connect
         paho_sub.on_subscribe = on_subscribe
         paho_sub.on_message = on_message
-        paho_sub.connect("127.0.0.1", port, 10)
+        paho_sub.connect(BROKER_HOST, port, 10)
         paho_sub.loop_start()
         assert ready.wait(5), "Paho subscriber did not become ready"
-        sent = moon("pub", "127.0.0.1", str(port), "interop/paho/in", "moon-to-paho")
+        sent = moon("pub", str(port), "interop/paho/in", "moon-to-paho")
         deadline = time.monotonic() + 5
         while not received and time.monotonic() < deadline:
             time.sleep(0.05)
         paho_sub.disconnect()
         paho_sub.loop_stop()
         assert sent.returncode == 0 and received == [("interop/paho/in", "moon-to-paho")], received
+        registry.record("core", "moon->paho qos1")
         print("MoonBit -> Paho: QoS1 PASS")
 
         # Eclipse Paho publisher -> MoonBit subscriber.
         listener = moon_subscriber(port, "interop/paho/out")
         time.sleep(0.4)
         paho_pub = paho_client("moon-interop-paho-pub")
-        paho_pub.connect("127.0.0.1", port, 10)
+        paho_pub.connect(BROKER_HOST, port, 10)
         paho_pub.loop_start()
         publish = paho_pub.publish("interop/paho/out", "paho-to-moon", qos=1)
         publish.wait_for_publish(timeout=5)
@@ -259,17 +314,19 @@ def main() -> int:
         output, error = listener.communicate(timeout=15)
         assert publish.is_published(), "Paho publish was not acknowledged"
         assert listener.returncode == 0 and "interop/paho/out paho-to-moon" in output, (output, error)
+        registry.record("core", "paho->moon qos1")
         print("Paho -> MoonBit: QoS1 PASS")
 
         # MoonBit QoS 2 publisher -> MQTT.js QoS 2 subscriber. This exercises
         # PUBREC/PUBREL/PUBCOMP across two independent client implementations.
         js_sub = mqttjs("sub", str(port), "interop/mqttjs/qos2/in", "", "2")
         wait_line(js_sub, "READY")
-        sent = moon("pub", "127.0.0.1", str(port), "interop/mqttjs/qos2/in",
+        sent = moon("pub", str(port), "interop/mqttjs/qos2/in",
                     "moon-qos2-to-mqttjs", "--qos", "2")
         js_output, js_error = js_sub.communicate(timeout=10)
         assert sent.returncode == 0 and "PUBLISHED interop/mqttjs/qos2/in QoS 2" in sent.stdout, sent.stdout
         assert "MESSAGE interop/mqttjs/qos2/in moon-qos2-to-mqttjs" in js_output, (js_output, js_error)
+        registry.record("core", "moon->mqttjs qos2")
         print("MoonBit -> MQTT.js: QoS2 PASS")
 
         # MQTT.js QoS 2 publisher -> MoonBit QoS 2 subscriber.
@@ -281,13 +338,14 @@ def main() -> int:
         output, error = listener.communicate(timeout=15)
         assert js_pub.returncode == 0 and "PUBLISHED" in js_output, (js_output, js_error)
         assert listener.returncode == 0 and "interop/mqttjs/qos2/out mqttjs-qos2-to-moon" in output, (output, error)
+        registry.record("core", "mqttjs->moon qos2")
         print("MQTT.js -> MoonBit: QoS2 PASS")
 
         # Paho QoS 2 publisher -> MoonBit QoS 2 subscriber.
         listener = moon_subscriber(port, "interop/paho/qos2/out", qos=2)
         time.sleep(0.4)
         paho_pub = paho_client("moon-interop-paho-qos2-pub")
-        paho_pub.connect("127.0.0.1", port, 10)
+        paho_pub.connect(BROKER_HOST, port, 10)
         paho_pub.loop_start()
         publish = paho_pub.publish("interop/paho/qos2/out", "paho-qos2-to-moon", qos=2)
         publish.wait_for_publish(timeout=5)
@@ -296,6 +354,7 @@ def main() -> int:
         output, error = listener.communicate(timeout=15)
         assert publish.is_published(), "Paho QoS2 publish was not completed"
         assert listener.returncode == 0 and "interop/paho/qos2/out paho-qos2-to-moon" in output, (output, error)
+        registry.record("core", "paho->moon qos2")
         print("Paho -> MoonBit: QoS2 PASS")
 
         # --- Will message (3.1.1 §3.1.2.8) ---
@@ -307,14 +366,14 @@ def main() -> int:
             "interop/will/absent",
         ]
         will_sub, will_received, will_ready = paho_will_subscriber(will_topics, qos=1)
-        will_sub.connect("127.0.0.1", port, 10)
+        will_sub.connect(BROKER_HOST, port, 10)
         will_sub.loop_start()
         assert will_ready.wait(5), "Paho will subscriber did not become ready"
 
         # (a1) Abnormal drop: the process is killed without DISCONNECT; the
         # broker publishes the Will with topic/QoS/payload/retain unchanged.
         abn = subprocess.Popen(
-            [exe, "will", "127.0.0.1", str(port),
+            [exe, "will", BROKER_HOST, str(port),
              "--will-topic", "interop/will/abn",
              "--will-message", "will-abnormal",
              "--will-qos", "1", "--hold",
@@ -330,11 +389,12 @@ def main() -> int:
             time.sleep(0.05)
         abn_records = [r for r in will_received if r[0] == "interop/will/abn"]
         assert abn_records == [("interop/will/abn", 1, "will-abnormal", False)], abn_records
+        registry.record("will", "will abnormal drop")
         print("Will: abnormal drop publishes Will (topic/QoS/payload/retain) PASS")
 
         # (a2) Retained Will: the retain flag reaches the subscriber unchanged.
         ret = subprocess.Popen(
-            [exe, "will", "127.0.0.1", str(port),
+            [exe, "will", BROKER_HOST, str(port),
              "--will-topic", "interop/will/ret",
              "--will-message", "will-retained",
              "--will-qos", "0", "--will-retain", "--hold",
@@ -350,11 +410,12 @@ def main() -> int:
             time.sleep(0.05)
         ret_records = [r for r in will_received if r[0] == "interop/will/ret"]
         assert ret_records == [("interop/will/ret", 0, "will-retained", True)], ret_records
+        registry.record("will", "will retained")
         print("Will: retained Will keeps retain flag PASS")
 
         # (b) Clean DISCONNECT: the broker must not publish the Will.
         clean = subprocess.Popen(
-            [exe, "will", "127.0.0.1", str(port),
+            [exe, "will", BROKER_HOST, str(port),
              "--will-topic", "interop/will/clean",
              "--will-message", "should-not-arrive",
              "--client-id", "moon-will-clean"],
@@ -366,14 +427,16 @@ def main() -> int:
         time.sleep(1.5)
         clean_records = [r for r in will_received if r[0] == "interop/will/clean"]
         assert clean_records == [], clean_records
+        registry.record("will", "will clean disconnect suppressed")
         print("Will: clean DISCONNECT suppresses Will PASS")
 
         # (c) Client without a Will configured: no Will appears on the watched topic.
-        probe = moon("pub", "127.0.0.1", str(port), "interop/absent-probe", "probe")
+        probe = moon("pub", str(port), "interop/absent-probe", "probe")
         assert probe.returncode == 0, probe.stdout
         time.sleep(1.0)
         absent_records = [r for r in will_received if r[0] == "interop/will/absent"]
         assert absent_records == [], absent_records
+        registry.record("will", "will absent")
         print("Will: client without configured Will sends nothing PASS")
 
         will_sub.disconnect()
@@ -386,7 +449,7 @@ def main() -> int:
         # with the same client id must report session_present=1 and redeliver
         # the queued messages.
         resume_sub = subprocess.Popen(
-            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+            [exe, "sub", BROKER_HOST, str(port), "interop/resume/#",
              "--no-clean", "--client-id", "moon-resume-sub", "--hold", "--qos", "1"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8",
@@ -396,7 +459,7 @@ def main() -> int:
         resume_sub.wait(timeout=5)
 
         resume_pub = paho_client("moon-interop-resume-pub")
-        resume_pub.connect("127.0.0.1", port, 10)
+        resume_pub.connect(BROKER_HOST, port, 10)
         resume_pub.loop_start()
         for topic, payload, qos in (
             ("interop/resume/a", "queued-one", 1),
@@ -409,7 +472,7 @@ def main() -> int:
         resume_pub.loop_stop()
 
         resumed = subprocess.Popen(
-            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+            [exe, "sub", BROKER_HOST, str(port), "interop/resume/#",
              "--no-clean", "--client-id", "moon-resume-sub", "--hold", "--qos", "1"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8",
@@ -424,6 +487,7 @@ def main() -> int:
             "interop/resume/c queued-qos2",
         ):
             assert expected in resumed_out, resumed_out + resumed_err
+        registry.record("recovery", "persistent session queued redelivery")
         print("Persistent session: queued QoS1/QoS2 redelivered after reconnect PASS")
 
         # R2-B: broker restart without disk persistence. Mosquitto keeps
@@ -433,7 +497,7 @@ def main() -> int:
         # This case evidences the degraded reconnect path only; it does not
         # claim broker-side session recovery across a restart.
         broker_sub = subprocess.Popen(
-            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+            [exe, "sub", BROKER_HOST, str(port), "interop/resume/#",
              "--no-clean", "--client-id", "moon-resume-broker", "--hold", "--qos", "1"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8",
@@ -450,14 +514,14 @@ def main() -> int:
         broker_sub.wait(timeout=5)
 
         reopened = subprocess.Popen(
-            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+            [exe, "sub", BROKER_HOST, str(port), "interop/resume/#",
              "--no-clean", "--client-id", "moon-resume-broker", "--hold", "--qos", "1"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8",
         )
         wait_line(reopened, "CONNECTED moon-resume-broker session_present=false")
         probe_pub = paho_client("moon-interop-restart-probe")
-        probe_pub.connect("127.0.0.1", port, 10)
+        probe_pub.connect(BROKER_HOST, port, 10)
         probe_pub.loop_start()
         probe_pub.publish(
             "interop/resume/probe", "after-restart", qos=1
@@ -470,6 +534,7 @@ def main() -> int:
         assert "interop/resume/probe after-restart" in reopened_out, (
             reopened_out + reopened_err
         )
+        registry.record("recovery", "broker restart degraded resubscribe")
         print("Broker restart without persistence: session_present=0 resubscribe PASS")
     finally:
         server.terminate()
@@ -477,7 +542,17 @@ def main() -> int:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
             server.kill()
-    print("Mosquitto interoperability: PASS (16 scenarios, QoS1/2 + Will + session recovery, Mosquitto CLI + MQTT.js + Paho)")
+    if len(registry.labels) != EXPECTED_TOTAL:
+        raise RuntimeError(
+            f"expected {EXPECTED_TOTAL} scenarios, ran {len(registry.labels)}: "
+            + ", ".join(registry.labels)
+        )
+    if registry.categories != EXPECTED_CATEGORIES:
+        raise RuntimeError(
+            f"category counts mismatch: {registry.categories} != {EXPECTED_CATEGORIES}"
+        )
+    print(registry.summary())
+    print("Mosquitto interoperability: PASS (QoS1/2 + Will + session recovery, Mosquitto CLI + MQTT.js + Paho)")
     return 0
 
 

@@ -135,4 +135,7 @@ jobs:
           npm install --prefix scripts/interop --ignore-scripts
           python3 -m pip install paho-mqtt==2.1.0
       - name: Run bidirectional QoS1/QoS2 interoperability matrix
-        run: python3 scripts/check_mosquitto_interop.py
+        run: |
+          set -o pipefail
+          python3 scripts/check_mosquitto_interop.py 2>&1 | tee /tmp/mosquitto-interop.log
+          grep -Eq "MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2" /tmp/mosquitto-interop.log

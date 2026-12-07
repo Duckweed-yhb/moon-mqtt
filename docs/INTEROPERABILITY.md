@@ -24,6 +24,8 @@ The persistent-session row covers two harness cases. In R2-A the persistent clie
 
 The local Mosquitto job deliberately uses a fresh broker in Mosquitto 2.x local-only mode and a random loopback port. It therefore tests the client rather than depending on a public service or machine-wide broker state. The CLI accepts `--qos 0|1|2`; QoS 1 remains the backward-compatible default. The `sub` and `will` commands accept `--no-clean`, `--hold`, and `--client-id`; `will` additionally accepts `--will-qos` and `--will-retain`.
 
+The harness records every executed scenario once and fails if the count or category split drifts from the expected baseline (16 scenarios: 10 core, 4 Will, 2 recovery); a duplicate or missing scenario exits non-zero. Its final line `MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2` is grepped by CI, so the run log shows coverage directly instead of only a bare PASS. The broker endpoint is overridable through `MOON_MQTT_BROKER_HOST` (default `127.0.0.1`) and `MOON_MQTT_BROKER_PORT` (default a random free port); the MQTT.js peer reads the host from the same environment variable. No absolute machine paths are used.
+
 ## Performance regression baseline
 
 `python scripts/check_codec_baseline.py` builds first, then measures 20,000 encode/decode round trips with a 1 KiB QoS 1 PUBLISH. CI uses a deliberately broad eight-second ceiling to detect accidental quadratic regressions on shared runners. The script prints elapsed time and throughput, but those machine-dependent numbers are not presented as a comparison with MQTT.js or Paho.

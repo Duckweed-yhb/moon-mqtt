@@ -8,7 +8,8 @@ if (!(["pub", "sub"].includes(mode)) || !Number.isInteger(port) || !topic || ![0
   process.exit(2);
 }
 
-const client = mqtt.connect(`mqtt://127.0.0.1:${port}`, {
+const host = process.env.MOON_MQTT_BROKER_HOST || "127.0.0.1";
+const client = mqtt.connect(`mqtt://${host}:${port}`, {
   protocolVersion: 4,
   clean: true,
   reconnectPeriod: 0,

@@ -138,4 +138,4 @@ jobs:
         run: |
           set -o pipefail
           python3 scripts/check_mosquitto_interop.py 2>&1 | tee /tmp/mosquitto-interop.log
-          grep -Eq "MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2" /tmp/mosquitto-interop.log
+          grep -Eq "MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4" /tmp/mosquitto-interop.log

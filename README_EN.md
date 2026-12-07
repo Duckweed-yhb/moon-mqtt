@@ -108,6 +108,8 @@ To restore a client directly after a process restart, use `persistence/native.lo
 
 The process entry point can further use `persistence/native.load_or_new(path, connect)`: it creates a new client when the file does not exist, restores strictly when it does, and distinguishes first launch from session restore via the returned boolean. A corrupted file is not silently skipped as a "first launch", so unfinished QoS 1/2 messages are not dropped by accident.
 
+The blocking `MqttClient` exposes the same snapshot seam: `session_snapshot()` exports the in-flight table, the inbound QoS2 deduplication set, and the local subscription filters; `restore_session_snapshot(snapshot)` restores them under the same packet-id / packet / filter / QoS validation; `attach_handler_local(filter, qos, handler)` registers the callback locally without sending another SUBSCRIBE, so a preserved broker-side subscription can be rewired after a persistent-session restart. The file reader adds `persistence/native.load_if_exists(path)`, which returns `None` when the file is absent and still reports a corrupted file as `Err` instead of silently starting a fresh session.
+
 ## Reproducible verification
 
 ### Local Mosquitto bidirectional interop
@@ -118,7 +120,7 @@ CI installs and starts Mosquitto and uses the Mosquitto CLI, MQTT.js 5.16.1, and
 python scripts/check_mosquitto_interop.py
 ```
 
-The harness uses temporary ports and a standalone broker process and covers 16 scenarios: 4 Will cases (delivery on abnormal drop, a retained Will replayed with `retain=1` to a new subscription, suppression on clean DISCONNECT, and no Will from a client without one configured) and 2 persistent-session recovery cases (abnormal drop against a live broker, reconnect reports `session_present=1` and receives queued QoS1/QoS2; after a broker restart without disk persistence, the client degrades to `session_present=0`, resubscribes, and receives a fresh probe). Note: without `persistence true` Mosquitto keeps sessions in memory and does not retain them across restart; the latter case verifies the degraded reconnect path only, not broker-side recovery across a restart. Failures print broker logs and do not depend on external public services. The CLI defaults to QoS 1; `sub` / `will` support `--no-clean`, `--hold`, and `--client-id`, and `--qos 0|1|2` can be appended to `pub` / `sub`. The full matrix is in [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md).
+The harness uses temporary ports and a standalone broker process and covers 19 scenarios: 5 Will cases (delivery on abnormal drop, a retained Will replayed with `retain=1` to a new subscription, suppression on clean DISCONNECT, no Will from a client without one configured, and an end-to-end QoS 2 Will delivery) and 4 persistent-session recovery cases (abnormal drop against a live broker, reconnect reports `session_present=1` and receives queued QoS1/QoS2; after a broker restart without disk persistence, the client degrades to `session_present=0`, resubscribes, and receives a fresh probe; the client process crashes after replying PUBREC for an inbound QoS2, reloads the snapshot on restart, and delivers the broker's redelivered DUP PUBLISH only once before converging the handshake; a separate `persistence true` broker restarts and restores its on-disk session with `session_present=1`, delivering queued messages). Note: a broker without persistence keeps sessions in memory and does not retain them across restart; that case verifies the degraded reconnect path only, while on-disk recovery is covered by the persistence-on case. Failures print broker logs and do not depend on external public services. The CLI defaults to QoS 1; `sub` / `will` support `--no-clean`, `--hold`, and `--client-id`, `sub` additionally accepts `--snapshot PATH` to load a session snapshot at start and save it on exit, and `--qos 0|1|2` can be appended to `pub` / `sub`. The full matrix is in [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md).
 
 ### Browser WebSocket E2E
 
@@ -148,7 +150,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `279/279`; JS, Wasm-GC, and Wasm each `223/223`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
+Current test scale: Native `282/282`; JS, Wasm-GC, and Wasm each `223/223`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
 
 ## Known boundaries
 
@@ -156,7 +158,7 @@ Current test scale: Native `279/279`; JS, Wasm-GC, and Wasm each `223/223`. CI a
 - The native transport is plain TCP today; TLS must be provided by the caller or a later transport adapter;
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
-- The blocking CLI does not yet wire snapshot save/load across process restarts; inbound QoS2 dedup recovery after a restart currently has pure-compute snapshot round-trip evidence only, with no real-broker plus cross-process reload link;
+- A fully local WebSocket broker harness is not finished yet, so the browser E2E may still depend on the external network;
 - The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet.
 
 ## Open source and provenance

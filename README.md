@@ -107,6 +107,8 @@ Native 应用可直接调用异步的 `persistence/native.save_atomic(path, snap
 
 进程启动入口可进一步使用 `persistence/native.load_or_new(path, connect)`：文件不存在时创建新客户端，存在时严格恢复，并通过返回的布尔值区分首次启动和会话恢复。损坏文件不会被当成“首次启动”静默跳过，从而避免未完成的 QoS 1/2 消息被意外丢弃。
 
+阻塞式 `MqttClient` 提供同一套快照接缝：`session_snapshot()` 导出在途表、入站 QoS2 去重集与本地订阅过滤器；`restore_session_snapshot(snapshot)` 复用同一套 packet-id / 报文 / 过滤器 / QoS 校验恢复；`attach_handler_local(filter, qos, handler)` 只在本地注册表挂回调、不重发 SUBSCRIBE，供持久会话重启后把 broker 已保留的过滤器接回。文件读取侧新增 `persistence/native.load_if_exists(path)`：文件不存在返回 `None`，坏文件仍以 `Err` 报告，不会被静默当成新会话。
+
 ## 可复现验证
 
 ### 本地 Mosquitto 双向互操作
@@ -117,7 +119,7 @@ CI 会安装并启动 Mosquitto，并以 Mosquitto CLI、MQTT.js 5.16.1 和 Ecli
 python scripts/check_mosquitto_interop.py
 ```
 
-Harness 使用临时端口与独立 broker 进程，覆盖 16 个场景：4 组 Will（异常断链投递、retained Will 被 broker 留存并在新订阅时以 retain=1 重放、正常 DISCONNECT 不触发、未配置 Will 不产生遗嘱）与 2 组持久会话恢复（在线 broker 上异常掉线后重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后，按 `session_present=0` 降级重订并收到新探针）。注意：Mosquitto 未配置 `persistence true` 时会话只存内存，重启不保留；后者只验证降级重连路径，不宣称 broker 侧跨重启恢复。失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1；`sub` / `will` 支持 `--no-clean`、`--hold`、`--client-id`，`pub` / `sub` 末尾可用 `--qos 0|1|2`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
+Harness 使用临时端口与独立 broker 进程，覆盖 19 个场景：5 组 Will（异常断链投递、retained Will 被 broker 留存并在新订阅时以 retain=1 重放、正常 DISCONNECT 不触发、未配置 Will 不产生遗嘱、QoS2 Will 端到端投递）与 4 组持久会话恢复（在线 broker 上异常掉线后重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后，按 `session_present=0` 降级重订并收到新探针；客户端进程在 QoS2 回 PUBREC 之后崩溃、重启加载快照，对 broker 重发的 DUP PUBLISH 不二次投递并收敛握手；独立 `persistence true` broker 重启后从落盘会话恢复 `session_present=1` 并送达排队消息）。注意：未开持久化的 broker 会话只存内存，重启不保留，对应场景只验证降级重连路径，不宣称 broker 侧跨重启恢复；落盘持久化恢复由 `persistence true` 场景单独覆盖。失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1；`sub` / `will` 支持 `--no-clean`、`--hold`、`--client-id`，`sub` 另支持 `--snapshot PATH` 在启动时加载、退出时保存会话快照，`pub` / `sub` 末尾可用 `--qos 0|1|2`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
 
 ### 浏览器 WebSocket E2E
 
@@ -147,7 +149,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `279/279`，JS、Wasm-GC、Wasm 各 `223/223`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `282/282`，JS、Wasm-GC、Wasm 各 `223/223`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 
@@ -155,7 +157,7 @@ pwsh scripts/check-release.ps1
 - 原生传输当前为普通 TCP，TLS 需要由调用方或后续传输适配提供；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
-- 阻塞式 CLI 尚未接线快照文件的保存与跨进程重载；进程重启后入站 QoS2 去重恢复目前只有纯计算快照往返证据，缺真实 broker + 跨进程重载链路；
+- 完全本地的 WebSocket broker harness 尚未完成，浏览器 E2E 当前仍可能依赖外部网络；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源

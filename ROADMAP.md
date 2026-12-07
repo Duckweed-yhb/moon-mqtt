@@ -97,9 +97,9 @@
 
 - [ ] MQTT 5.0 基础字段（CONNECT/PUBLISH properties、CONNACK reason code）：完成 MQTT 3.1.1 的恢复 E2E 与可靠性基准后再启动，完整 5.0 后续评估；扩展边界与分期判据见 [`docs/MQTT5_SCOPE.md`](docs/MQTT5_SCOPE.md)
 - [ ] native TLS 接入：视工具链在 2027 评估
-- [ ] Will message 的端到端测试
+- [x] Will message 的端到端测试（异常断链 QoS1/QoS0 retained/QoS2 均由真实 broker 投递给独立订阅者）。
 - [x] 会话快照、版本化 JSON 与 Native 原子文件落盘；恢复路径覆盖 QoS 1/2、入站去重、订阅和 Packet ID。
-- [ ] 真实 Broker 进程崩溃、重启后加载文件快照并继续 QoS 1/2 的端到端场景。
+- [x] 真实 broker 崩溃/重启的端到端场景：客户端进程在 QoS2 PUBREC 后退出、重启加载文件快照对重发 DUP PUBLISH 去重（R3-A）；`persistence true` broker 重启后从落盘会话恢复并送达排队 QoS1/QoS2（R2-C）。
 - [ ] 完全本地的浏览器 WebSocket Broker Harness，移除浏览器 CI 对公共 EMQX 的依赖。
 - [ ] 会话保存、恢复、重放的延迟和内存基线，并与成熟客户端形成可复现对照。
 - [ ] 异步 / 回调封装（保持 native 阻塞式 API 不变，另起一层）：`async/` 非阻塞外观骨架已立（`AsyncClient` + 待发 / 事件队列），真实非阻塞 IO 运行时待接

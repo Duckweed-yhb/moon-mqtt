@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -26,8 +28,8 @@ BROKER_PORT_ENV = os.environ.get("MOON_MQTT_BROKER_PORT")
 # Expected scenario counts by category. Adding a scenario without bumping
 # these numbers makes the final coverage assertion fail instead of passing
 # silently.
-EXPECTED_TOTAL = 16
-EXPECTED_CATEGORIES = {"core": 10, "will": 4, "recovery": 2}
+EXPECTED_TOTAL = 19
+EXPECTED_CATEGORIES = {"core": 10, "will": 5, "recovery": 4}
 
 
 class ScenarioRegistry:
@@ -136,12 +138,12 @@ def wait_line(process: subprocess.Popen[str], expected: str, timeout: float = 10
     lines = attach_reader(process)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if expected in lines:
+        if any(expected in line for line in lines):
             break
         if process.poll() is not None:
             break
         time.sleep(0.02)
-    if expected not in lines:
+    if not any(expected in line for line in lines):
         process.kill()
         error = process.stderr.read().strip() if process.stderr else ""
         raise RuntimeError(
@@ -507,6 +509,53 @@ def main() -> int:
         registry.record("will", "will absent")
         print("Will: client without configured Will sends nothing PASS")
 
+        # (d) Will published at QoS 2: a QoS 2 subscription receives the
+        # abnormal-drop Will with QoS 2 preserved end to end.
+        qos2_sub = paho_client("moon-interop-will-qos2-sub")
+        qos2_received: list[tuple[str, int, str]] = []
+        qos2_ready = threading.Event()
+
+        def qos2_on_connect(_c, _u, _flags, reason_code, _props):
+            if reason_code != 0:
+                raise RuntimeError(f"Paho qos2 will-sub connect failed: {reason_code}")
+            qos2_sub.subscribe("interop/will/qos2", qos=2)
+
+        def qos2_on_subscribe(_c, _u, _mid, _codes, _props):
+            qos2_ready.set()
+
+        def qos2_on_message(_c, _u, message):
+            qos2_received.append(
+                (message.topic, message.qos, message.payload.decode("utf-8"))
+            )
+
+        qos2_sub.on_connect = qos2_on_connect
+        qos2_sub.on_subscribe = qos2_on_subscribe
+        qos2_sub.on_message = qos2_on_message
+        qos2_sub.connect(BROKER_HOST, port, 10)
+        qos2_sub.loop_start()
+        assert qos2_ready.wait(5), "Paho qos2 will-sub did not become ready"
+
+        qos2_will = subprocess.Popen(
+            [exe, "will", BROKER_HOST, str(port),
+             "--will-topic", "interop/will/qos2",
+             "--will-message", "will-qos2",
+             "--will-qos", "2", "--hold",
+             "--client-id", "moon-will-qos2"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(qos2_will, "CONNECTED moon-will-qos2 session_present=false")
+        qos2_will.kill()
+        qos2_will.wait(timeout=5)
+        deadline = time.monotonic() + 5
+        while not qos2_received and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert qos2_received == [("interop/will/qos2", 2, "will-qos2")], qos2_received
+        registry.record("will", "will qos2 end-to-end")
+        print("Will: QoS 2 Will delivered end to end PASS")
+        qos2_sub.disconnect()
+        qos2_sub.loop_stop()
+
         will_sub.disconnect()
         will_sub.loop_stop()
 
@@ -605,6 +654,151 @@ def main() -> int:
         )
         registry.record("recovery", "broker restart degraded resubscribe")
         print("Broker restart without persistence: session_present=0 resubscribe PASS")
+
+        # R3-A: inbound QoS2 dedup survives a client process restart through the
+        # on-disk session snapshot. The subscriber replies PUBREC, is killed
+        # before PUBREL, then reloads the snapshot on restart. The broker's
+        # redelivered DUP PUBLISH must not be dispatched a second time, and the
+        # QoS2 handshake must converge (PUBREL processed, dedup set cleared).
+        snapshot_dir = tempfile.mkdtemp(prefix="moon-mqtt-snap-")
+        snapshot_path = pathlib.Path(snapshot_dir) / "session.json"
+        qos2_sub1 = subprocess.Popen(
+            [exe, "sub", BROKER_HOST, str(port), "interop/qos2/resume",
+             "--no-clean", "--once", "--qos", "2",
+             "--client-id", "moon-qos2-dedup",
+             "--snapshot", str(snapshot_path)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(qos2_sub1, "SUBACK interop/qos2/resume QoS 2")
+        qos2_pub = paho_client("moon-interop-qos2-dedup-pub")
+        qos2_pub.connect(BROKER_HOST, port, 10)
+        qos2_pub.loop_start()
+        qos2_pub.publish(
+            "interop/qos2/resume", "dedup-one", qos=2
+        ).wait_for_publish(timeout=5)
+        qos2_pub.disconnect()
+        qos2_pub.loop_stop()
+        wait_line(qos2_sub1, "interop/qos2/resume dedup-one", timeout=10)
+        # --once 首条派发后即退出：退出路径落盘，此时 PUBREL 尚未被读取，
+        # 快照保留处于 PUBREC 之后、PUBREL 之前的入站去重记录。
+        out1, err1 = finish(qos2_sub1, 10)
+        assert qos2_sub1.returncode == 0, out1 + err1
+        first_snap = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        assert len(first_snap["inbound_qos2"]) == 1, first_snap
+
+        qos2_sub2 = subprocess.Popen(
+            [exe, "sub", BROKER_HOST, str(port), "interop/qos2/resume",
+             "--no-clean", "--hold", "--qos", "2",
+             "--client-id", "moon-qos2-dedup",
+             "--snapshot", str(snapshot_path)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(qos2_sub2, "CONNECTED moon-qos2-dedup session_present=true")
+        wait_line(qos2_sub2, "RESTORED moon-qos2-dedup inbound=1", timeout=10)
+        # 给 broker 重发 DUP PUBLISH/PUBREL、客户端收敛握手留时间。
+        time.sleep(3.0)
+        qos2_sub2.terminate()
+        out2, err2 = finish(qos2_sub2, 10)
+        assert out1.count("interop/qos2/resume dedup-one") == 1, out1
+        assert "interop/qos2/resume dedup-one" not in out2, out2 + err2
+        # 收敛证据：PUBREL 走完后快照里的入站去重集已清空。
+        snap = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        assert snap["inbound_qos2"] == [], snap
+        registry.record("recovery", "qos2 inbound dedup across client restart")
+        print("QoS2 inbound dedup: survives client restart via snapshot PASS")
+
+        # R2-C: broker-side disk persistence. A separate Mosquitto instance runs
+        # with `persistence true`; a persistent client goes offline, QoS1/QoS2
+        # messages are queued, the broker itself restarts, and reconnecting with
+        # the same id must report session_present=1 and receive the queued
+        # messages. Contrast with R2-B, which restarts a broker without
+        # persistence and degrades to resubscribe.
+        persist_dir = tempfile.mkdtemp(prefix="moon-mqtt-persist-")
+        persist_port = free_port()
+        persist_conf = pathlib.Path(persist_dir) / "mosquitto.conf"
+        persist_conf.write_text(
+            f"listener {persist_port} 127.0.0.1\n"
+            "allow_anonymous true\n"
+            "persistence true\n"
+            # Windows 下子进程被硬终止时走不到优雅退出落盘，依赖变更触发
+            # autosave 把会话与排队消息写进 mosquitto.db。
+            "autosave_on_changes true\n"
+            "autosave_interval 1\n"
+            f"persistence_location {pathlib.Path(persist_dir).as_posix()}/\n"
+            "persistence_file mosquitto.db\n",
+            encoding="utf-8",
+        )
+        persist_server = subprocess.Popen(
+            [broker, "-c", str(persist_conf), "-v"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+        attach_reader(persist_server)
+        try:
+            wait_broker(persist_port, persist_server)
+            persist_sub = subprocess.Popen(
+                [exe, "sub", BROKER_HOST, str(persist_port), "interop/persist/#",
+                 "--no-clean", "--client-id", "moon-resume-persist",
+                 "--hold", "--qos", "1"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8",
+            )
+            wait_line(persist_sub, "SUBACK interop/persist/# QoS 1")
+            persist_sub.kill()
+            persist_sub.wait(timeout=5)
+
+            persist_pub = paho_client("moon-interop-persist-pub")
+            persist_pub.connect(BROKER_HOST, persist_port, 10)
+            persist_pub.loop_start()
+            for topic, payload, qos in (
+                ("interop/persist/a", "persisted-one", 1),
+                ("interop/persist/b", "persisted-qos2", 2),
+            ):
+                persist_pub.publish(topic, payload, qos=qos).wait_for_publish(timeout=5)
+            persist_pub.disconnect()
+            persist_pub.loop_stop()
+            # 等 autosave 把排队消息与会话刷进 mosquitto.db，再硬终止 broker。
+            time.sleep(1.5)
+
+            # 重启带落盘持久化的 broker；会话应从 mosquitto.db 恢复。
+            persist_server.terminate()
+            persist_server.wait(timeout=5)
+            persist_server = subprocess.Popen(
+                [broker, "-c", str(persist_conf), "-v"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            )
+            attach_reader(persist_server)
+            wait_broker(persist_port, persist_server)
+
+            persist_re = subprocess.Popen(
+                [exe, "sub", BROKER_HOST, str(persist_port), "interop/persist/#",
+                 "--no-clean", "--client-id", "moon-resume-persist",
+                 "--hold", "--qos", "1"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8",
+            )
+            wait_line(
+                persist_re, "CONNECTED moon-resume-persist session_present=true"
+            )
+            time.sleep(3.0)
+            persist_re.terminate()
+            persist_out, persist_err = finish(persist_re, 10)
+            for expected in (
+                "interop/persist/a persisted-one",
+                "interop/persist/b persisted-qos2",
+            ):
+                assert expected in persist_out, persist_out + persist_err
+            registry.record(
+                "recovery", "broker persistence true session survives restart"
+            )
+            print("Broker persistence: session and queued messages survive restart PASS")
+        finally:
+            persist_server.terminate()
+            try:
+                persist_server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                persist_server.kill()
     finally:
         server.terminate()
         try:

@@ -3,6 +3,7 @@
 supported_targets = "wasm+wasm-gc+js+native"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "Duckweed/moon-mqtt/core",
   "Duckweed/moon-mqtt/session",

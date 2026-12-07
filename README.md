@@ -96,6 +96,8 @@ python -m http.server 8765
 
 `persistence.encode_json(snapshot)` 生成带格式版本号的 JSON；`decode_json(text)` 会拒绝语法错误、重复键、字段类型错误和未知未来版本。解码后的快照仍须交给 `ClientCore::restore_session` 做 MQTT 语义校验。
 
+恢复过程的可观测性不依赖日志抓取：`SnapshotSummary` 以无标签、无载荷的 Prometheus exposition 导出在途、入站 QoS2 与订阅计数；`RecoveryMetrics` 进一步累计恢复成功/失败次数，并按失败类别（快照解码、出站在途、入站 QoS2、订阅、其它）分组。指标标签只使用固定枚举 token，不包含 client id、主题、过滤器或消息载荷。
+
 Native 应用可直接调用异步的 `persistence/native.save_atomic(path, snapshot)` 与 `load(path)`。保存先完整同步 `<path>.tmp`，再 rename 覆盖正式文件；若进程在 rename 前崩溃，旧正式快照仍可恢复。
 
 需要在进程重启后直接恢复客户端时，可使用 `persistence/native.load_client(path, connect)`；它会把文件解码和完整 MQTT 会话语义校验合并为一次操作，只有快照整体有效时才返回可重连、可重放在途 QoS 报文的 `ClientCore`。
@@ -142,7 +144,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `244/244`，JS、Wasm-GC、Wasm 各 `188/188`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `248/248`，JS、Wasm-GC、Wasm 各 `192/192`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 

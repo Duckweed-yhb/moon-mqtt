@@ -83,24 +83,30 @@ pub fn SnapshotSummary::to_json(self : SnapshotSummary) -> String {
 
 ///|
 /// Payload-free Prometheus exposition. The fixed metric names avoid labels
-/// containing client ids, topics or subscription filters.
+/// containing client ids, topics or subscription filters; every gauge carries
+/// a HELP and a TYPE line.
 pub fn SnapshotSummary::to_prometheus(self : SnapshotSummary) -> String {
+  "# HELP moon_mqtt_next_packet_id Next available MQTT packet identifier in the persisted session.\n" +
   "# TYPE moon_mqtt_next_packet_id gauge\n" +
   "moon_mqtt_next_packet_id " +
   self.next_packet_id.to_string() +
   "\n" +
+  "# HELP moon_mqtt_outbound_inflight Outbound QoS 1/2 publishes still waiting for acknowledgement.\n" +
   "# TYPE moon_mqtt_outbound_inflight gauge\n" +
   "moon_mqtt_outbound_inflight " +
   self.outbound_inflight.to_string() +
   "\n" +
+  "# HELP moon_mqtt_inbound_qos2 Inbound QoS 2 publishes awaiting PUBREL.\n" +
   "# TYPE moon_mqtt_inbound_qos2 gauge\n" +
   "moon_mqtt_inbound_qos2 " +
   self.inbound_qos2.to_string() +
   "\n" +
+  "# HELP moon_mqtt_subscriptions Confirmed topic subscriptions recorded in the persisted session.\n" +
   "# TYPE moon_mqtt_subscriptions gauge\n" +
   "moon_mqtt_subscriptions " +
   self.subscriptions.to_string() +
   "\n" +
+  "# HELP moon_mqtt_recovery_records Protocol records that must survive a reconnect.\n" +
   "# TYPE moon_mqtt_recovery_records gauge\n" +
   "moon_mqtt_recovery_records " +
   self.recovery_records().to_string() +

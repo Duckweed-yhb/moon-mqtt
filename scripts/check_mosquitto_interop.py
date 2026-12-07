@@ -87,6 +87,27 @@ def moon(cmd: str, *rest: str, timeout: int = 30) -> subprocess.CompletedProcess
     )
 
 
+def interop_tmp(prefix: str) -> pathlib.Path:
+    """为需要落盘的场景准备一个临时目录。
+
+    默认放系统临时目录，可用 `MOON_MQTT_INTEROP_TMP` 覆盖。路径必须是纯 ASCII：
+    Windows 版 Mosquitto 用 fopen 打开 `persistence_location`，路径里只要出现非
+    ASCII 字符（比如仓库在 `03-竞赛` 下）就打不开库文件，持久化会静默失效——
+    表现为重启后 `session_present=false`，而不是启动报错。这里直接拒绝带非 ASCII
+    的基目录，免得再踩一次静默失败。
+    """
+    base = pathlib.Path(os.environ.get("MOON_MQTT_INTEROP_TMP") or tempfile.gettempdir())
+    try:
+        base.as_posix().encode("ascii")
+    except UnicodeEncodeError:
+        raise SystemExit(
+            f"interop temp dir must be ASCII-only, got {base}; "
+            "set MOON_MQTT_INTEROP_TMP to an ASCII path"
+        )
+    base.mkdir(parents=True, exist_ok=True)
+    return pathlib.Path(tempfile.mkdtemp(prefix=prefix, dir=base))
+
+
 def attach_reader(process: subprocess.Popen[str]) -> list[str]:
     """常驻读取子进程 stdout，返回持续累积的行列表。
 
@@ -153,8 +174,18 @@ def wait_line(process: subprocess.Popen[str], expected: str, timeout: float = 10
 
 
 def finish(process: subprocess.Popen[str], timeout: float = 15.0) -> tuple[str, str]:
-    """回收经 `wait_line` 接管的子进程，返回合并后的 stdout 行与 stderr。"""
-    process.wait(timeout=timeout)
+    """回收经 `wait_line` 接管的子进程，返回合并后的 stdout 行与 stderr。
+
+    POSIX 上 `terminate()` 发的是 SIGTERM，MoonBit native 运行时没有安装该信号
+    的处理函数，进程不会因为 SIGTERM 退出；Windows 的 `terminate()` 是
+    TerminateProcess，立刻生效。等了超时还没退就补一次 SIGKILL，别把平台差异
+    当成场景失败。
+    """
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
     reader = getattr(process, "_reader", None)
     if reader is not None:
         reader.join(timeout=2.0)
@@ -250,6 +281,8 @@ def main() -> int:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     attach_reader(server)
     try:
@@ -624,7 +657,7 @@ def main() -> int:
         server.wait(timeout=5)
         server = subprocess.Popen(
             [broker, "-p", str(port), "-v"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
         )
         attach_reader(server)
         wait_broker(port, server)
@@ -660,7 +693,7 @@ def main() -> int:
         # before PUBREL, then reloads the snapshot on restart. The broker's
         # redelivered DUP PUBLISH must not be dispatched a second time, and the
         # QoS2 handshake must converge (PUBREL processed, dedup set cleared).
-        snapshot_dir = tempfile.mkdtemp(prefix="moon-mqtt-snap-")
+        snapshot_dir = interop_tmp("snap-")
         snapshot_path = pathlib.Path(snapshot_dir) / "session.json"
         qos2_sub1 = subprocess.Popen(
             [exe, "sub", BROKER_HOST, str(port), "interop/qos2/resume",
@@ -715,7 +748,7 @@ def main() -> int:
         # the same id must report session_present=1 and receive the queued
         # messages. Contrast with R2-B, which restarts a broker without
         # persistence and degrades to resubscribe.
-        persist_dir = tempfile.mkdtemp(prefix="moon-mqtt-persist-")
+        persist_dir = interop_tmp("persist-")
         persist_port = free_port()
         persist_conf = pathlib.Path(persist_dir) / "mosquitto.conf"
         persist_conf.write_text(
@@ -732,7 +765,7 @@ def main() -> int:
         )
         persist_server = subprocess.Popen(
             [broker, "-c", str(persist_conf), "-v"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
         )
         attach_reader(persist_server)
         try:
@@ -766,7 +799,7 @@ def main() -> int:
             persist_server.wait(timeout=5)
             persist_server = subprocess.Popen(
                 [broker, "-c", str(persist_conf), "-v"],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
             )
             attach_reader(persist_server)
             wait_broker(persist_port, persist_server)

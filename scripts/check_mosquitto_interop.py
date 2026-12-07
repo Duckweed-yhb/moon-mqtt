@@ -378,13 +378,106 @@ def main() -> int:
 
         will_sub.disconnect()
         will_sub.loop_stop()
+
+        # --- Persistent session recovery against a real broker ---
+
+        # R2-A: persistent client drops abnormally while the broker stays up.
+        # The broker queues QoS1/QoS2 for the persistent session; reconnecting
+        # with the same client id must report session_present=1 and redeliver
+        # the queued messages.
+        resume_sub = subprocess.Popen(
+            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+             "--no-clean", "--client-id", "moon-resume-sub", "--hold", "--qos", "1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(resume_sub, "SUBACK interop/resume/# QoS 1")
+        resume_sub.kill()
+        resume_sub.wait(timeout=5)
+
+        resume_pub = paho_client("moon-interop-resume-pub")
+        resume_pub.connect("127.0.0.1", port, 10)
+        resume_pub.loop_start()
+        for topic, payload, qos in (
+            ("interop/resume/a", "queued-one", 1),
+            ("interop/resume/b", "queued-two", 1),
+            ("interop/resume/c", "queued-qos2", 2),
+        ):
+            published = resume_pub.publish(topic, payload, qos=qos)
+            published.wait_for_publish(timeout=5)
+        resume_pub.disconnect()
+        resume_pub.loop_stop()
+
+        resumed = subprocess.Popen(
+            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+             "--no-clean", "--client-id", "moon-resume-sub", "--hold", "--qos", "1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(resumed, "CONNECTED moon-resume-sub session_present=true")
+        time.sleep(3.0)
+        resumed.terminate()
+        resumed_out, resumed_err = resumed.communicate(timeout=10)
+        for expected in (
+            "interop/resume/a queued-one",
+            "interop/resume/b queued-two",
+            "interop/resume/c queued-qos2",
+        ):
+            assert expected in resumed_out, resumed_out + resumed_err
+        print("Persistent session: queued QoS1/QoS2 redelivered after reconnect PASS")
+
+        # R2-B: broker restart without disk persistence. Mosquitto keeps
+        # sessions in memory unless `persistence true` is configured, so this
+        # restart drops the broker-side session. The client must come back
+        # with session_present=0, resubscribe, and still receive a fresh probe.
+        # This case evidences the degraded reconnect path only; it does not
+        # claim broker-side session recovery across a restart.
+        broker_sub = subprocess.Popen(
+            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+             "--no-clean", "--client-id", "moon-resume-broker", "--hold", "--qos", "1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(broker_sub, "SUBACK interop/resume/# QoS 1")
+        server.terminate()
+        server.wait(timeout=5)
+        server = subprocess.Popen(
+            [broker, "-p", str(port), "-v"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+        wait_broker(port, server)
+        broker_sub.kill()
+        broker_sub.wait(timeout=5)
+
+        reopened = subprocess.Popen(
+            [exe, "sub", "127.0.0.1", str(port), "interop/resume/#",
+             "--no-clean", "--client-id", "moon-resume-broker", "--hold", "--qos", "1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(reopened, "CONNECTED moon-resume-broker session_present=false")
+        probe_pub = paho_client("moon-interop-restart-probe")
+        probe_pub.connect("127.0.0.1", port, 10)
+        probe_pub.loop_start()
+        probe_pub.publish(
+            "interop/resume/probe", "after-restart", qos=1
+        ).wait_for_publish(timeout=5)
+        probe_pub.disconnect()
+        probe_pub.loop_stop()
+        time.sleep(2.0)
+        reopened.terminate()
+        reopened_out, reopened_err = reopened.communicate(timeout=10)
+        assert "interop/resume/probe after-restart" in reopened_out, (
+            reopened_out + reopened_err
+        )
+        print("Broker restart without persistence: session_present=0 resubscribe PASS")
     finally:
         server.terminate()
         try:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
             server.kill()
-    print("Mosquitto interoperability: PASS (14 scenarios, QoS1/2 + Will, Mosquitto CLI + MQTT.js + Paho)")
+    print("Mosquitto interoperability: PASS (16 scenarios, QoS1/2 + Will + session recovery, Mosquitto CLI + MQTT.js + Paho)")
     return 0
 
 

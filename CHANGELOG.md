@@ -6,6 +6,7 @@
 
 - 新增 CLI `will` 子命令：携带 Will 建立连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与固定 `--client-id`。本地 Mosquitto 互操作 Harness 新增 4 组 Will 场景：异常断链按配置投递 Will（主题/QoS/载荷/retain 一致）、retained Will 保留 retain 标志、正常 DISCONNECT 不触发 Will、未配置 Will 的客户端不产生遗嘱。
 - 协议层补齐 Will 编码边界回归：主题与消息字节进入 CONNECT 载荷、QoS/Retain 位落到连接标志、空遗嘱消息为零长度载荷、未配置 Will 清除 Will 位；遗嘱主题复用 topic name 校验拒绝通配符与 NUL。四后端新增 4 条协议回归（native 275→279，其余三后端 219→223）。
+- 持久会话真实 broker 恢复 Harness：在线 broker 上异常掉线后以同一 client-id 重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后按 `session_present=0` 降级重订并收到新探针。CLI `sub` 增加 `--no-clean`、`--hold`、`--client-id`。如实记录 Mosquitto 未配置 `persistence true` 时会话只存内存、不跨重启保留；磁盘持久化开启下的 broker 重启恢复仍是待补缺口。
 
 ## [0.3.19] - 2026-12-07
 

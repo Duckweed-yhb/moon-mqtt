@@ -117,7 +117,7 @@ CI 会安装并启动 Mosquitto，并以 Mosquitto CLI、MQTT.js 5.16.1 和 Ecli
 python scripts/check_mosquitto_interop.py
 ```
 
-Harness 使用临时端口与独立 broker 进程，覆盖 14 个场景（含 4 组 Will：异常断链投递、retained 标志、正常 DISCONNECT 不触发、未配置 Will 不产生遗嘱）；失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1，`pub` / `sub` 末尾可用 `--qos 0|1|2`；`will` 子命令携带遗嘱连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与 `--client-id`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
+Harness 使用临时端口与独立 broker 进程，覆盖 16 个场景：4 组 Will（异常断链投递、retained 标志、正常 DISCONNECT 不触发、未配置 Will 不产生遗嘱）与 2 组持久会话恢复（在线 broker 上异常掉线后重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后，按 `session_present=0` 降级重订并收到新探针）。注意：Mosquitto 未配置 `persistence true` 时会话只存内存，重启不保留；后者只验证降级重连路径，不宣称 broker 侧跨重启恢复。失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1；`sub` / `will` 支持 `--no-clean`、`--hold`、`--client-id`，`pub` / `sub` 末尾可用 `--qos 0|1|2`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
 
 ### 浏览器 WebSocket E2E
 

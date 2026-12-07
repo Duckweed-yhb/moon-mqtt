@@ -1,5 +1,5 @@
 ///|
-let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
+let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2] [--no-clean] [--hold] [--client-id ID]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
 
 ///|
 fn run(args : Array[String]) -> Result[Unit, String] {
@@ -72,6 +72,9 @@ fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
 fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
   let mut once = false
   let mut qos = @protocol.qos1()
+  let mut no_clean = false
+  let mut hold = false
+  let mut client_id : String? = None
   let mut i = 5
   while i < args.length() {
     if args[i] == "--once" && !once {
@@ -83,6 +86,15 @@ fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
         Err(reason) => return Err(reason)
       }
       i += 2
+    } else if args[i] == "--no-clean" {
+      no_clean = true
+      i += 1
+    } else if args[i] == "--hold" {
+      hold = true
+      i += 1
+    } else if args[i] == "--client-id" && i + 1 < args.length() {
+      client_id = Some(args[i + 1])
+      i += 2
     } else {
       return Err(usage)
     }
@@ -92,12 +104,25 @@ fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
     Err(reason) => return Err(reason)
     Ok(_) => ()
   }
-  let client = match
-    @client.connect(args[2], port, "m" + @env.now().to_string() + "sub") {
+  let cid = match client_id {
+    Some(id) => id
+    None => "m" + @env.now().to_string() + "sub"
+  }
+  let pkt = @protocol.ConnectPacket::new(cid).with_clean_session(!no_clean)
+  let client = match @client.connect_opts(args[2], port, pkt) {
     Ok(client) => client
     Err(reason) => return Err(reason)
   }
+  println(
+    "CONNECTED " +
+    cid +
+    " session_present=" +
+    client.is_session_present().to_string(),
+  )
   let result = subscribe(client, filter, once, qos)
+  if result is Ok(_) && hold {
+    return client.poll_loop(100000, 1000)
+  }
   let closed = client.disconnect()
   match result {
     Err(_) => result

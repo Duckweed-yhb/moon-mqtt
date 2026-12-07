@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import contextlib
 import http.server
+import os
 import pathlib
 import shutil
 import socketserver
 import subprocess
 import sys
 import threading
+from urllib.parse import urlencode
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -50,7 +52,17 @@ def main() -> int:
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        url = f"http://127.0.0.1:{port}/docs/demo/?autotest=1"
+        params: dict[str, str] = {"autotest": "1"}
+        # Optional local WebSocket broker endpoint. When unset the demo keeps
+        # its default public EMQX endpoint; a local harness can pass
+        # MOON_MQTT_WS_HOST / MOON_MQTT_WS_PORT to target a local broker.
+        ws_host = os.environ.get("MOON_MQTT_WS_HOST")
+        ws_port = os.environ.get("MOON_MQTT_WS_PORT")
+        if ws_host:
+            params["host"] = ws_host
+        if ws_port:
+            params["port"] = ws_port
+        url = f"http://127.0.0.1:{port}/docs/demo/?{urlencode(params)}"
         command = [
             find_chrome(),
             "--headless=new",

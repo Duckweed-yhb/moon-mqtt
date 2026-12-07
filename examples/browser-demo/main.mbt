@@ -19,20 +19,30 @@ fn main {
 
   let client_id = demo_client_id()
   let autotest = is_autotest()
+  let host = broker_host()
+  let port = broker_port()
   println("[demo] client_id=" + client_id)
   if autotest {
     println(
-      "[demo] connecting to broker.emqx.io:8084 (clean_session=true, autotest) ...",
+      "[demo] connecting to " +
+      host +
+      ":" +
+      port.to_string() +
+      " (clean_session=true, autotest) ...",
     )
   } else {
     println(
-      "[demo] connecting to broker.emqx.io:8084 (clean_session=false) ...",
+      "[demo] connecting to " +
+      host +
+      ":" +
+      port.to_string() +
+      " (clean_session=false) ...",
     )
   }
   let client = if autotest {
-    @browser.connect("broker.emqx.io", 8084, client_id)
+    @browser.connect(host, port, client_id)
   } else {
-    @browser.connect_persistent("broker.emqx.io", 8084, client_id)
+    @browser.connect_persistent(host, port, client_id)
   }
 
   // 注册消息回调
@@ -80,3 +90,23 @@ extern "js" fn is_autotest() -> Bool =
 /// 同时避免多个观众用同一个 id 互相踢下线。
 extern "js" fn demo_client_id() -> String =
   #|() => "moon-demo-" + Math.random().toString(36).slice(2, 8)
+
+///|
+/// broker host 覆盖：URL 参数 `?host=` 优先，默认公共 EMQX。
+/// 本地 harness 传 `?host=127.0.0.1&port=8083` 即可指向本地 WebSocket broker。
+extern "js" fn broker_host() -> String =
+  #|() => {
+  #|  if (typeof location === "undefined") return "broker.emqx.io";
+  #|  var v = new URLSearchParams(location.search).get("host");
+  #|  return v || "broker.emqx.io";
+  #|}
+
+///|
+/// broker port 覆盖：URL 参数 `?port=`，非法值回退 8084。
+extern "js" fn broker_port() -> Int32 =
+  #|() => {
+  #|  if (typeof location === "undefined") return 8084;
+  #|  var v = new URLSearchParams(location.search).get("port");
+  #|  var n = Number(v);
+  #|  return Number.isInteger(n) && n > 0 && n <= 65535 ? n : 8084;
+  #|}

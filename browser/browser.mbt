@@ -89,7 +89,13 @@ pub fn connect_opts(
   port : Int32,
   opts : @protocol.ConnectPacket,
 ) -> Client {
-  let url = "wss://" + host + ":" + port.to_string() + "/mqtt"
+  // 本地回环 broker 没有 TLS，走明文 ws；其余端点默认 wss。
+  let scheme = if host == "127.0.0.1" || host == "localhost" {
+    "ws"
+  } else {
+    "wss"
+  }
+  let url = scheme + "://" + host + ":" + port.to_string() + "/mqtt"
   g_opts[0] = Some(opts)
   let core = @core.ClientCore::new(opts)
   let connect_bytes = core.start()

@@ -125,7 +125,7 @@ Harness 使用临时端口与独立 broker 进程，覆盖 16 个场景：4 组 
 python scripts/check_browser_e2e.py
 ```
 
-测试会在本地启动演示页面和无头浏览器，并连接公共 EMQX WebSocket 端点，自动验证连接、订阅、发布、消息接收、断开与重连。该任务提供真实浏览器证据，但仍依赖外部网络；完全本地的浏览器 broker Harness 尚未完成。
+测试会在本地启动演示页面和无头浏览器，默认连接公共 EMQX WebSocket 端点，自动验证连接、订阅、发布、消息接收、断开与重连。页面端点可经 URL 参数 `host`/`port` 覆盖，E2E 脚本也可用 `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 注入本地端点。该任务提供真实浏览器证据，但完全本地的 WebSocket broker Harness 尚未完成，当前仍可能依赖外部网络。
 
 ### 编解码性能基线
 
@@ -155,6 +155,7 @@ pwsh scripts/check-release.ps1
 - 原生传输当前为普通 TCP，TLS 需要由调用方或后续传输适配提供；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
+- 阻塞式 CLI 尚未接线快照文件的保存与跨进程重载；进程重启后入站 QoS2 去重恢复目前只有纯计算快照往返证据，缺真实 broker + 跨进程重载链路；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源

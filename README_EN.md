@@ -126,7 +126,7 @@ The harness uses temporary ports and a standalone broker process and covers 16 s
 python scripts/check_browser_e2e.py
 ```
 
-The test starts the demo page and a headless browser locally, connects to the public EMQX WebSocket endpoint, and automatically verifies connect, subscribe, publish, message receipt, disconnect, and reconnect. This job provides real-browser evidence but still relies on external network; a fully local browser broker harness is not finished yet.
+The test starts the demo page and a headless browser locally, defaults to the public EMQX WebSocket endpoint, and automatically verifies connect, subscribe, publish, message receipt, disconnect, and reconnect. The page endpoint can be overridden with URL parameters `host`/`port`, and the E2E script can inject a local endpoint via `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT`. This job provides real-browser evidence, but a fully local WebSocket broker harness is not finished yet and the run may still depend on the external network.
 
 ### Codec baseline
 
@@ -156,6 +156,7 @@ Current test scale: Native `279/279`; JS, Wasm-GC, and Wasm each `223/223`. CI a
 - The native transport is plain TCP today; TLS must be provided by the caller or a later transport adapter;
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
+- The blocking CLI does not yet wire snapshot save/load across process restarts; inbound QoS2 dedup recovery after a restart currently has pure-compute snapshot round-trip evidence only, with no real-broker plus cross-process reload link;
 - The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet.
 
 ## Open source and provenance

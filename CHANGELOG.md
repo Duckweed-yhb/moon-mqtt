@@ -7,6 +7,9 @@
 - 新增 CLI `will` 子命令：携带 Will 建立连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与固定 `--client-id`。本地 Mosquitto 互操作 Harness 新增 4 组 Will 场景：异常断链按配置投递 Will（主题/QoS/载荷/retain 一致）、retained Will 保留 retain 标志、正常 DISCONNECT 不触发 Will、未配置 Will 的客户端不产生遗嘱。
 - 协议层补齐 Will 编码边界回归：主题与消息字节进入 CONNECT 载荷、QoS/Retain 位落到连接标志、空遗嘱消息为零长度载荷、未配置 Will 清除 Will 位；遗嘱主题复用 topic name 校验拒绝通配符与 NUL。四后端新增 4 条协议回归（native 275→279，其余三后端 219→223）。
 - 持久会话真实 broker 恢复 Harness：在线 broker 上异常掉线后以同一 client-id 重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后按 `session_present=0` 降级重订并收到新探针。CLI `sub` 增加 `--no-clean`、`--hold`、`--client-id`。如实记录 Mosquitto 未配置 `persistence true` 时会话只存内存、不跨重启保留；磁盘持久化开启下的 broker 重启恢复仍是待补缺口。
+- Mosquitto 互操作 Harness 增加场景计数器：每个场景登记一次，重复登记或总数/分类基线漂移直接非零退出；结尾输出可 grep 的摘要行 `MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2`，CI job 断言该行存在。broker 端点改为环境变量可配（`MOON_MQTT_BROKER_HOST` 默认 `127.0.0.1`，`MOON_MQTT_BROKER_PORT` 默认随机端口），MQTT.js 对端读取同一 host 变量；Harness 不使用本机绝对路径。
+- 浏览器 demo 的 WS 端点支持 URL 参数覆盖：`?host=&port=` 优先，默认仍为公共 EMQX `broker.emqx.io:8084`；回环地址自动改走明文 `ws://`。浏览器 E2E 脚本可用 `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 注入本地端点。完全本地 WebSocket broker harness 尚未完成，本机未实跑浏览器链路。
+- 入站 QoS2 去重集合已纳入会话快照：快照结构、版本化 JSON 与 Native 原子文件存储均保存 `inbound_qos2`，并有编解码往返与坏数据（越界/重复 id）校验回归。阻塞式 CLI 尚未接线快照文件的保存与跨进程重载，因此「进程重启后靠快照继续对重复 QoS2 PUBLISH 去重」目前只有纯计算层证据，缺真实 broker + 跨进程重载链路，不宣称已端到端覆盖。
 
 ## [0.3.19] - 2026-12-07
 

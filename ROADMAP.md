@@ -75,12 +75,22 @@
 - 补 2 条 `async/` 回归用例（Connected 出站 QoS1 排队；断线清队列且重连仅发新 CONNECT）
 - 本轮实测 wasm-gc 107/107、native 137/137；`moon check --target js --deny-warn` 0 警告；改动未发版，并入下一个版本号
 
-### 0.3.19（2026-12-05）
+### 0.3.18（2026-12-05）
 
 - 完整客户端会话快照覆盖出站 QoS 1/2、入站 QoS 2 去重、已确认订阅和 Packet ID 游标；坏快照按全有或全无语义拒绝。
 - `persistence/` 提供四后端通用的版本化 JSON 编解码；`persistence/native/` 提供 Full-sync 临时文件加 rename 的原子文件存储。
 - 故障注入验证 rename 前崩溃不会破坏上一份正式快照。
 - Native 239/239，JavaScript、Wasm、Wasm-GC 各 187/187；本地 Mosquitto、MQTT.js、Paho 和浏览器 WebSocket 场景继续由 CI 验证。
+- 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.18`。
+
+### 0.3.19（2026-12-07）
+
+- 会话恢复摘要新增 Prometheus exposition 与稳定 JSON，`recovery_records` / `requires_recovery` 可在不读主题与载荷的前提下判断待恢复状态。
+- 恢复指标补齐 HELP/TYPE；失败原因按快照解码、出站在途、入站 QoS2、订阅、其它五类计数，标签只取固定枚举 token。
+- 新增故障注入回归：packet-id 回绕、QoS 1/2 重传、重复 PUBACK/PUBREC/PUBREL/PUBCOMP、握手各阶段断线、Session Present 差异。
+- MQTT 3.1.1 合规加固：严格帧长校验、UTF-8 禁用字符、畸形剩余长度、非法固定头 flags、主题名与过滤器长度边界。
+- 固定版本锚点 `protocol/version.mbt`，新增 MQTT 5.0 扩展边界设计稿 `docs/MQTT5_SCOPE.md`（仅设计，未解析 5.0 报文）。
+- Native 275/275，JavaScript、Wasm、Wasm-GC 各 219/219。
 - 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.19`。
 
 ## 下一阶段（12 月起）

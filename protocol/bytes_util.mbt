@@ -55,7 +55,10 @@ pub fn utf8_decode(
   while i < end {
     let b0 = data[i]
     if b0 < 0x80 {
-      // 1 字节
+      // 1 字节；§1.5.3.2：UTF-8 字符串不得包含 U+0000。
+      if b0 == 0x00 {
+        return Err("utf8 NUL character")
+      }
       sb = sb + char_from_code(b0)
       i = i + 1
     } else if (b0 & 0xE0) == 0xC0 {
@@ -89,6 +92,10 @@ pub fn utf8_decode(
       }
       if cp >= 0xD800 && cp <= 0xDFFF {
         return Err("utf8 surrogate code point")
+      }
+      // §1.5.3.2：非字符 U+FDD0–U+FDEF、U+FFFE、U+FFFF 不得出现在字符串里。
+      if (cp >= 0xFDD0 && cp <= 0xFDEF) || cp == 0xFFFE || cp == 0xFFFF {
+        return Err("utf8 noncharacter code point")
       }
       sb = sb + char_from_code(cp)
       i = i + 3

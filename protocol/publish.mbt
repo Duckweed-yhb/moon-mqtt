@@ -121,8 +121,12 @@ pub fn decode_publish(data : Array[Int32]) -> Result[PublishPacket, String] {
         Err(e) => Err(e)
         Ok((rlen, p)) => {
           let end = p + rlen
+          // 严格帧长：声明长度既不能超过实际字节，也不能小于实际字节——
+          // 尾部多余字节说明这条帧要么被拼接错位，要么对端在塞协议外数据。
           if end > data.length() {
             return Err("publish length exceeds data")
+          } else if end < data.length() {
+            return Err("publish has trailing bytes")
           }
           let r = ByteReader::new(data)
           match r.read_string(p) {

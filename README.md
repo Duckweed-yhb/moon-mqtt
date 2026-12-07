@@ -84,7 +84,7 @@ python -m http.server 8765
 - 可插拔的完整会话快照：出站 QoS、入站 QoS 2 去重、订阅表和 packet-id 游标；
 - Keep Alive、PINGREQ / PINGRESP 与连接超时；
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
-- 分片输入、粘包、畸形长度和非法标志检查。
+- 分片输入、粘包、畸形剩余长度、非法固定头标志、UTF-8 禁止字符（NUL、代理区、非字符）与主题名/过滤器边界检查；帧尾多余字节按坏帧拒绝。
 
 ### 进程重启后的会话恢复
 
@@ -144,7 +144,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `259/259`，JS、Wasm-GC、Wasm 各 `203/203`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `273/273`，JS、Wasm-GC、Wasm 各 `217/217`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 

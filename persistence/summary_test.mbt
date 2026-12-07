@@ -17,6 +17,10 @@ test "snapshot summary reports recovery state without payload data" {
     summary.to_json(),
     "{\"next_packet_id\":2,\"outbound_inflight\":1,\"inbound_qos2\":0,\"subscriptions\":0,\"recovery_records\":1,\"requires_recovery\":true}",
   )
+  let metrics = summary.to_prometheus()
+  assert_true(metrics.contains("moon_mqtt_outbound_inflight 1\n"))
+  assert_true(metrics.contains("moon_mqtt_recovery_records 1\n"))
+  assert_false(metrics.contains("factory/private/alarm"))
 }
 
 ///|

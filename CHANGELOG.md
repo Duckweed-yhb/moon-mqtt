@@ -1,5 +1,6 @@
 # Changelog
 
+- 会话恢复摘要新增无标签、无载荷的 Prometheus exposition，便于接入生产监控而不泄露主题、过滤器或客户端标识。
 - 会话恢复摘要新增稳定的无载荷 JSON，可直接进入监控、支持包和 CI 产物。
 - 会话恢复摘要新增 `recovery_records` 与 `requires_recovery`，监控系统无需读取主题或载荷即可判断是否存在待恢复状态。
 

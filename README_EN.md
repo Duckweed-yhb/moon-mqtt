@@ -18,7 +18,7 @@ The current implementation targets MQTT 3.1.1. MQTT 5.0 is a later roadmap item 
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.3.18
+moon add Duckweed/moon-mqtt@0.3.19
 ```
 
 ## Quick start

@@ -1,7 +1,7 @@
 # moon-mqtt Roadmap
 
 > 更新：2026-12-05
-> 当前版本：0.3.18（Mooncakes latest）
+> 当前版本：0.3.19（Mooncakes latest）
 > 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵和跨进程会话持久化均已发布
 
 ## 总评
@@ -75,13 +75,13 @@
 - 补 2 条 `async/` 回归用例（Connected 出站 QoS1 排队；断线清队列且重连仅发新 CONNECT）
 - 本轮实测 wasm-gc 107/107、native 137/137；`moon check --target js --deny-warn` 0 警告；改动未发版，并入下一个版本号
 
-### 0.3.18（2026-12-05）
+### 0.3.19（2026-12-05）
 
 - 完整客户端会话快照覆盖出站 QoS 1/2、入站 QoS 2 去重、已确认订阅和 Packet ID 游标；坏快照按全有或全无语义拒绝。
 - `persistence/` 提供四后端通用的版本化 JSON 编解码；`persistence/native/` 提供 Full-sync 临时文件加 rename 的原子文件存储。
 - 故障注入验证 rename 前崩溃不会破坏上一份正式快照。
 - Native 239/239，JavaScript、Wasm、Wasm-GC 各 187/187；本地 Mosquitto、MQTT.js、Paho 和浏览器 WebSocket 场景继续由 CI 验证。
-- 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.18`。
+- 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.19`。
 
 ## 下一阶段（12 月起）
 

@@ -23,6 +23,23 @@ pub async fn load(path : String) -> Result[@core.ClientSessionSnapshot, String] 
 }
 
 ///|
+/// 快照文件不存在时返回 `None`；存在则解码并做 JSON 层校验。
+///
+/// 供阻塞式客户端/CLI 区分「首次启动」与「从落盘会话恢复」：坏文件仍以
+/// `Err` 返回，不会被静默当成新会话。
+pub async fn load_if_exists(
+  path : String,
+) -> Result[@core.ClientSessionSnapshot?, String] {
+  if !@fs.exists(path) {
+    return Ok(None)
+  }
+  match load(path) {
+    Ok(snapshot) => Ok(Some(snapshot))
+    Err(e) => Err(e)
+  }
+}
+
+///|
 /// 从原子快照直接恢复一个可继续重连的客户端核心。
 ///
 /// 该入口把文件解码与 MQTT 会话语义校验合并为一次原子恢复：只有 JSON

@@ -942,3 +942,78 @@ test "partial QoS1 write closes the stream and preserves the inflight publish" {
   assert_eq(closed.length(), 1)
   assert_eq(out.length(), 2)
 }
+
+// ---------- 会话快照（跨进程重启恢复） ----------
+
+///|
+test "session snapshot restores inbound qos2 dedup on a fresh client" {
+  let out1 : Array[Array[Int32]] = []
+  let closed1 : Array[Int32] = []
+  let pub_frame = @protocol.encode_publish(
+    @protocol.PublishPacket::new("a/b", [9], @protocol.qos2(), false, false, 0).with_packet_id(
+      6,
+    ),
+  )
+  let c1 = f_connected(f_script([f_suback(1, 0x00), pub_frame]), out1, closed1)
+  let got1 : Array[Int32] = []
+  let h1 : SubHandler = fn(_, _) { got1.push(1) }
+  match c1.subscribe_with_handler("a/b", @protocol.qos2(), h1) {
+    Ok(_) => ()
+    Err(e) => fail(e)
+  }
+  match c1.poll_once(1) {
+    Ok(true) => ()
+    _ => fail("expected the qos2 publish")
+  }
+  assert_eq(got1.length(), 1)
+  let snap = c1.session_snapshot()
+  assert_eq(snap.inbound_qos2(), [6])
+  assert_eq(snap.subscriptions().length(), 1)
+  assert_eq(snap.subscriptions()[0].topic(), "a/b")
+  assert_eq(snap.subscriptions()[0].qos(), 2)
+
+  // 全新客户端（模拟跨进程重启）：恢复快照，本地挂回回调，不重发 SUBSCRIBE。
+  let out2 : Array[Array[Int32]] = []
+  let closed2 : Array[Int32] = []
+  let c2 = f_connected(f_script([pub_frame]), out2, closed2)
+  match c2.restore_session_snapshot(snap) {
+    Ok(_) => ()
+    Err(e) => fail(e)
+  }
+  let got2 : Array[Int32] = []
+  let h2 : SubHandler = fn(_, _) { got2.push(1) }
+  c2.attach_handler_local("a/b", @protocol.qos2(), h2)
+  match c2.poll_once(1) {
+    Ok(true) => ()
+    _ => fail("expected the redelivered qos2 publish")
+  }
+  // 去重集已随快照恢复：重发的 DUP PUBLISH 不再二次派发，仍回 PUBREC。
+  assert_eq(got2.length(), 0)
+  assert_eq(out2[out2.length() - 1], f_pid(0x50, 6))
+}
+
+///|
+test "session snapshot exports and restores an outbound inflight entry" {
+  let out : Array[Array[Int32]] = []
+  let closed : Array[Int32] = []
+  let c = f_connected([], out, closed)
+  // 不喂 PUBACK：publish 超时返回 Err，但在途条目已记录进 store。
+  ignore(c.publish("a/b", [1], @protocol.qos1()))
+  let snap = c.session_snapshot()
+  assert_eq(snap.outbound().length(), 1)
+  let c2 = f_connected([], out, closed)
+  match c2.restore_session_snapshot(snap) {
+    Ok(_) => ()
+    Err(e) => fail(e)
+  }
+  assert_eq(c2.replay_frames().length(), 1)
+}
+
+///|
+test "restore snapshot rejects an out-of-range inbound packet id" {
+  let out : Array[Array[Int32]] = []
+  let closed : Array[Int32] = []
+  let c = f_connected([], out, closed)
+  let bad = @core.ClientSessionSnapshot::new(1, [], [0], [])
+  assert_true(c.restore_session_snapshot(bad) is Err(_))
+}

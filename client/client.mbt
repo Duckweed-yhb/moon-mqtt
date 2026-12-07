@@ -247,6 +247,104 @@ pub fn MqttClient::set_session_store(
 }
 
 ///|
+/// 导出当前会话快照：packet-id 游标、出站 QoS1/2 在途、入站 QoS2 去重集、
+/// 本地订阅过滤器。快照不绑定文件系统，可交给 persistence 层落盘。
+///
+/// 回调闭包不可序列化；恢复后调用方需把 handler 重新挂回对应过滤器。
+pub fn MqttClient::session_snapshot(
+  self : MqttClient,
+) -> @core.ClientSessionSnapshot {
+  let (next_id, outbound) = self.store[0].snapshot()
+  let subscriptions : Array[@core.SubscriptionWire] = []
+  for reg in self.subs {
+    subscriptions.push(
+      @core.SubscriptionWire::new(reg.filter, @protocol.qos_value(reg.qos)),
+    )
+  }
+  return @core.ClientSessionSnapshot::new(
+    next_id,
+    outbound,
+    self.inbound_qos2,
+    subscriptions,
+  )
+}
+
+///|
+/// 从快照恢复会话状态：在途表、入站 QoS2 去重集、订阅过滤器。
+///
+/// 与 `ClientCore::restore_session` 同一套语义校验：packet-id 范围/重复、
+/// 在途报文字节、QoS 与阶段一致性、过滤器合法性。回调不随快照恢复，
+/// 恢复后用 `attach_handler_local` 把回调接回已保留的过滤器。
+pub fn MqttClient::restore_session_snapshot(
+  self : MqttClient,
+  snapshot : @core.ClientSessionSnapshot,
+) -> Result[Unit, String] {
+  let store = match
+    @session.SessionStore::restore(snapshot.next_id(), snapshot.outbound()) {
+    Ok(value) => value
+    Err(e) => return Err("outbound: " + e)
+  }
+  let seen : Map[Int32, Unit] = Map([])
+  let inbound : Array[Int32] = []
+  for i in 0..<snapshot.inbound_qos2.length() {
+    let pid = snapshot.inbound_qos2[i]
+    if pid <= 0 || pid > 0xFFFF {
+      return Err("inbound_qos2 item " + i.to_string() + ": bad packet id")
+    }
+    if seen.contains(pid) {
+      return Err("inbound_qos2 item " + i.to_string() + ": duplicate packet id")
+    }
+    seen[pid] = ()
+    inbound.push(pid)
+  }
+  let topics : Map[String, Unit] = Map([])
+  let restored_subs : Array[SubscriptionReg] = []
+  for i in 0..<snapshot.subscriptions.length() {
+    let item = snapshot.subscriptions[i]
+    match @protocol.validate_topic_filter(item.topic()) {
+      Err(e) => return Err("subscription item " + i.to_string() + ": " + e)
+      Ok(_) => ()
+    }
+    if topics.contains(item.topic()) {
+      return Err("subscription item " + i.to_string() + ": duplicate topic")
+    }
+    let qos = match @protocol.qos_from_int(item.qos()) {
+      Some(value) => value
+      None => return Err("subscription item " + i.to_string() + ": bad QoS")
+    }
+    topics[item.topic()] = ()
+    restored_subs.push({ filter: item.topic(), qos, handler: fn(_, _) {  }, })
+  }
+  self.store[0] = store
+  self.inbound_qos2 = inbound
+  self.subs.clear()
+  for reg in restored_subs {
+    self.subs.push(reg)
+  }
+  return Ok(())
+}
+
+///|
+/// 仅在本地注册表挂回调，不发送 SUBSCRIBE。
+///
+/// 用于持久会话重启恢复：broker 端订阅已保留，重连后只需把回调接回
+/// 本地过滤器；再走 `subscribe_with_handler` 会重复发 SUBSCRIBE。
+pub fn MqttClient::attach_handler_local(
+  self : MqttClient,
+  topic : String,
+  qos : @protocol.QoS,
+  handler : SubHandler,
+) -> Unit {
+  for i in 0..<self.subs.length() {
+    if self.subs[i].filter == topic {
+      self.subs[i] = { filter: topic, qos, handler, }
+      return
+    }
+  }
+  self.subs.push({ filter: topic, qos, handler, })
+}
+
+///|
 /// 发送 PUBLISH。QoS 语义：
 /// - QoS0：直发；
 /// - QoS1：记录在途 → 发 PUBLISH → 等 PUBACK → 从在途清除；

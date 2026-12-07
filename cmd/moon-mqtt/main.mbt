@@ -1,5 +1,5 @@
 ///|
-let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2] [--no-clean] [--hold] [--client-id ID]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
+let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2] [--no-clean] [--hold] [--client-id ID] [--snapshot PATH]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
 
 ///|
 /// 输出一行并立刻刷新 stdout。长驻进程的连接/订阅/收包标记行经管道给下游
@@ -10,7 +10,7 @@ fn emit(line : String) -> Unit {
 }
 
 ///|
-fn run(args : Array[String]) -> Result[Unit, String] {
+async fn run(args : Array[String]) -> Result[Unit, String] {
   if args.length() == 2 && args[1] == "--help" {
     emit(usage)
     return Ok(())
@@ -75,12 +75,13 @@ fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
 }
 
 ///|
-fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
+async fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
   let mut once = false
   let mut qos = @protocol.qos1()
   let mut no_clean = false
   let mut hold = false
   let mut client_id : String? = None
+  let mut snapshot_path : String? = None
   let mut i = 5
   while i < args.length() {
     if args[i] == "--once" && !once {
@@ -100,6 +101,9 @@ fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
       i += 1
     } else if args[i] == "--client-id" && i + 1 < args.length() {
       client_id = Some(args[i + 1])
+      i += 2
+    } else if args[i] == "--snapshot" && i + 1 < args.length() {
+      snapshot_path = Some(args[i + 1])
       i += 2
     } else {
       return Err(usage)
@@ -125,15 +129,92 @@ fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
     " session_present=" +
     client.is_session_present().to_string(),
   )
-  let result = subscribe(client, filter, once, qos)
-  if result is Ok(_) && hold {
-    return client.poll_loop(100000, 1000)
+  let received = [false]
+  let handler = fn(name : String, payload : Array[Int32]) {
+    let body = match @protocol.utf8_decode(payload, 0, payload.length()) {
+      Ok(value) => value
+      Err(_) => "<binary: " + payload.length().to_string() + " bytes>"
+    }
+    emit(name + " " + body)
+    received[0] = true
+  }
+  // 快照恢复优先：文件存在则恢复在途表、入站 QoS2 去重集与本地订阅，
+  // 不再重发 SUBSCRIBE（broker 端持久会话已保留该过滤器）。
+  let restored = match snapshot_path {
+    Some(path) =>
+      match @native.load_if_exists(path) {
+        Err(reason) => return Err("snapshot: " + reason)
+        Ok(None) => false
+        Ok(Some(snap)) =>
+          match client.restore_session_snapshot(snap) {
+            Err(reason) => return Err("snapshot restore: " + reason)
+            Ok(_) => {
+              client.attach_handler_local(filter, qos, handler)
+              emit(
+                "RESTORED " +
+                cid +
+                " inbound=" +
+                snap.inbound_qos2().length().to_string() +
+                " outbound=" +
+                snap.outbound().length().to_string(),
+              )
+              true
+            }
+          }
+      }
+    None => false
+  }
+  if !restored {
+    match client.subscribe_with_handler(filter, qos, handler) {
+      Err(reason) => return Err(reason)
+      Ok(_) => ()
+    }
+    emit("SUBACK " + filter + " QoS " + @protocol.qos_value(qos).to_string())
+  }
+  let result = serve(client, hold, once, received, snapshot_path)
+  // 退出前再落一次快照；被杀进程走不到这里，最后一次保存由服务循环兜底。
+  match snapshot_path {
+    Some(path) => @native.save_atomic(path, client.session_snapshot())
+    None => ()
   }
   let closed = client.disconnect()
   match result {
     Err(_) => result
     Ok(_) => closed
   }
+}
+
+///|
+/// 服务循环：`--once` 收到一条即退出；`--hold` 持续运行。每处理一帧入站
+/// 数据后刷新一次快照，保证进程被杀时落盘状态已经包含最近一次 QoS2
+/// PUBREC / QoS1 PUBACK 后的在途与去重记录。
+async fn serve(
+  client : @client.MqttClient,
+  hold : Bool,
+  once : Bool,
+  received : Array[Bool],
+  snapshot_path : String?,
+) -> Result[Unit, String] {
+  while hold || !once || !received[0] {
+    match client.poll_loop(1, 1000) {
+      Ok(_) =>
+        match snapshot_path {
+          Some(path) => {
+            let snap = client.session_snapshot()
+            @native.save_atomic(path, snap)
+            emit(
+              "SNAPSHOT inbound=" +
+              snap.inbound_qos2().length().to_string() +
+              " outbound=" +
+              snap.outbound().length().to_string(),
+            )
+          }
+          None => ()
+        }
+      Err(reason) => return Err(reason)
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -219,34 +300,6 @@ fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
 }
 
 ///|
-fn subscribe(
-  client : @client.MqttClient,
-  topic : String,
-  once : Bool,
-  qos : @protocol.QoS,
-) -> Result[Unit, String] {
-  let mut received = false
-  let result = client.subscribe_with_handler(topic, qos, fn(name, payload) {
-    let body = match @protocol.utf8_decode(payload, 0, payload.length()) {
-      Ok(value) => value
-      Err(_) => "<binary: " + payload.length().to_string() + " bytes>"
-    }
-    emit(name + " " + body)
-    received = true
-  })
-  if result is Err(reason) {
-    return Err(reason)
-  }
-  emit("SUBACK " + topic + " QoS " + @protocol.qos_value(qos).to_string())
-  while !once || !received {
-    if client.poll_loop(1, 1000) is Err(reason) {
-      return Err(reason)
-    }
-  }
-  Ok(())
-}
-
-///|
 fn parse_qos(value : String) -> Result[@protocol.QoS, String] {
   match value {
     "0" => Ok(@protocol.qos0())
@@ -257,7 +310,7 @@ fn parse_qos(value : String) -> Result[@protocol.QoS, String] {
 }
 
 ///|
-fn main {
+async fn main {
   if run(@env.args()) is Err(reason) {
     emit(reason)
     @env.exit(1)

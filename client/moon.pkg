@@ -8,6 +8,7 @@
 supported_targets = "native"
 
 import {
+  "Duckweed/moon-mqtt/core",
   "Duckweed/moon-mqtt/protocol",
   "Duckweed/moon-mqtt/session",
   "Duckweed/moon-mqtt/transport",

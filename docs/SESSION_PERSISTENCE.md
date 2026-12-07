@@ -34,6 +34,15 @@ let snapshot = @native.load("device-a.session.json").unwrap()
 
 适配器把新内容以 `Full` 同步级别写入同目录临时文件，完成后再 rename 替换正式文件。测试通过“留下截断临时文件但不 rename”模拟崩溃，确认旧正式快照仍能完整恢复。它保证文件内容替换的原子性；需要跨断电保证目录项持久化的部署，仍应按目标文件系统补充目录同步或使用事务数据库。
 
+阻塞式 `MqttClient`（`client/`，Native）在同一快照结构上提供接缝：
+
+- `session_snapshot()`：从在途表、入站 QoS2 去重集与本地订阅表导出 `ClientSessionSnapshot`；
+- `restore_session_snapshot(snapshot)`：复用 `SessionStore::restore` 与同样的 packet-id / 过滤器 / QoS 校验恢复，回调置空；
+- `attach_handler_local(filter, qos, handler)`：只在本地注册表接回回调，不发送 SUBSCRIBE，供持久会话重启后挂回 broker 已保留的过滤器；
+- `persistence/native.load_if_exists(path)`：文件不存在返回 `None`，存在则解码并做 JSON 层校验，坏文件仍以 `Err` 返回。
+
+CLI `sub --snapshot <path>` 把这条链路接通：启动时加载并恢复快照，服务循环每轮与退出前落盘，重启后携带入站 QoS2 去重集继续去重。
+
 ## 建议保存时机
 
 在这些状态变化之后覆盖写入同一个客户端会话记录：

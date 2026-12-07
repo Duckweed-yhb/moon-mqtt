@@ -9,7 +9,10 @@ if (!(["pub", "sub"].includes(mode)) || !Number.isInteger(port) || !topic || ![0
 }
 
 const host = process.env.MOON_MQTT_BROKER_HOST || "127.0.0.1";
-const client = mqtt.connect(`mqtt://${host}:${port}`, {
+// 默认走原生 TCP；WS 互操作脚本把 MOON_MQTT_URL_SCHEME 设为 "ws"，
+// 主 harness 不设该变量，行为保持 mqtt:// 不变。
+const scheme = process.env.MOON_MQTT_URL_SCHEME || "mqtt";
+const client = mqtt.connect(`${scheme}://${host}:${port}`, {
   protocolVersion: 4,
   clean: true,
   reconnectPeriod: 0,

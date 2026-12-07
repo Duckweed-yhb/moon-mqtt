@@ -13,6 +13,10 @@ test "snapshot summary reports recovery state without payload data" {
   assert_true(line.contains("outbound_inflight=1"))
   assert_false(line.contains("factory/private/alarm"))
   assert_true(line.contains("recovery_records=1"))
+  assert_eq(
+    summary.to_json(),
+    "{\"next_packet_id\":2,\"outbound_inflight\":1,\"inbound_qos2\":0,\"subscriptions\":0,\"recovery_records\":1,\"requires_recovery\":true}",
+  )
 }
 
 ///|
@@ -21,4 +25,5 @@ test "empty session summary does not request recovery work" {
   let summary = @persistence.summarize(core.snapshot_session())
   assert_eq(summary.recovery_records(), 0)
   assert_false(summary.requires_recovery())
+  assert_true(summary.to_json().contains("\"requires_recovery\":false"))
 }

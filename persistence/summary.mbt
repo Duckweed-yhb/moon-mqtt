@@ -62,3 +62,21 @@ pub fn SnapshotSummary::to_log_line(self : SnapshotSummary) -> String {
   " recovery_records=" +
   self.recovery_records().to_string()
 }
+
+///|
+/// Stable payload-free JSON for metrics collectors and support bundles.
+pub fn SnapshotSummary::to_json(self : SnapshotSummary) -> String {
+  "{\"next_packet_id\":" +
+  self.next_packet_id.to_string() +
+  ",\"outbound_inflight\":" +
+  self.outbound_inflight.to_string() +
+  ",\"inbound_qos2\":" +
+  self.inbound_qos2.to_string() +
+  ",\"subscriptions\":" +
+  self.subscriptions.to_string() +
+  ",\"recovery_records\":" +
+  self.recovery_records().to_string() +
+  ",\"requires_recovery\":" +
+  self.requires_recovery().to_string() +
+  "}"
+}

@@ -1,0 +1,167 @@
+# moon-mqtt
+
+[中文](./README.md) | English
+
+An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a protocol layer, a session state machine, a native TCP client, a browser WebSocket client, and a command-line tool, covering QoS 0/1/2, persistent sessions, reconnect, and in-flight message recovery.
+
+## Capability overview
+
+| Scenario | Capabilities | Target |
+|---|---|---|
+| Native apps | TCP, DNS resolution, keep-alive, reconnect, publish and subscribe | Native |
+| Browser apps | WebSocket, auto reconnect, event callbacks, online demo | JS |
+| Custom transports | MQTT codec, session state machine, QoS state transitions | Native / JS / Wasm / Wasm-GC |
+| Engineering integration | CLI, four-backend tests, browser E2E, Mosquitto interop | CI |
+
+The current implementation targets MQTT 3.1.1. MQTT 5.0 is a later roadmap item and is not part of the current compatibility promise.
+
+## Install
+
+```sh
+moon add Duckweed/moon-mqtt@0.3.18
+```
+
+## Quick start
+
+Start a local broker first, for example Mosquitto:
+
+```sh
+mosquitto -p 1883
+```
+
+Subscribe in one terminal:
+
+```sh
+moon run cmd/moon-mqtt --target native -- sub 127.0.0.1 1883 "demo/#" --once
+```
+
+Publish in another terminal:
+
+```sh
+moon run cmd/moon-mqtt --target native -- pub 127.0.0.1 1883 demo/topic "hello"
+```
+
+The CLI supports IPv4, IPv6, and ASCII hostnames; when resolution returns multiple addresses, it tries them in order.
+
+## Client and examples
+
+The native client handles the TCP connection, MQTT handshake, keep-alive, and session recovery. A complete handshake example that needs no external network lives in [`examples/scripted-broker`](./examples/scripted-broker):
+
+```sh
+moon run examples/scripted-broker --target native
+```
+
+The browser side connects to the broker over WebSocket and shares the same protocol and session implementation:
+
+```sh
+pwsh scripts/build-demo.ps1
+python -m http.server 8765
+```
+
+Open `http://127.0.0.1:8765/docs/demo/`. The browser API exposes connect, subscribe, publish, disconnect, and message/status callbacks; after a disconnect it reconnects after a 1-second delay by default.
+
+Online demo: <https://duckweed-yhb.github.io/moon-mqtt/docs/demo/>
+
+## Layered design
+
+| Package | Responsibility |
+|---|---|
+| `protocol/` | MQTT 3.1.1 packet model, encoding and incremental decoding |
+| `session/` | QoS 0/1/2, packet identifiers, persistent session and in-flight state |
+| `core/` | I/O-independent client state machine |
+| `persistence/` | Versioned JSON session snapshot codec (four backends) |
+| `persistence/native/` | Native atomic storage: full-sync temp file plus rename |
+| `client/` | Native TCP, parsing, timeouts, keep-alive and reconnect |
+| `browser/` | JS WebSocket adapter and browser event interface |
+| `cmd/moon_mqtt/` | Publish, subscribe and interop verification CLI |
+
+The core protocol can be tested without any network API, which also makes it easier to add new transports later.
+
+## Protocol and session scope
+
+- Encoding and decoding of all MQTT 3.1.1 control packets;
+- Send and receive state transitions for QoS 0, 1, and 2;
+- Clean Session and persistent sessions;
+- Replay of in-flight messages after reconnect;
+- Pluggable full session snapshot: outbound QoS, inbound QoS 2 deduplication, subscription table and packet-id cursor;
+- Keep Alive, PINGREQ / PINGRESP and connection timeout;
+- Protocol fields such as subscribe, unsubscribe, will, and retained messages;
+- Fragmented input, packet coalescing, malformed remaining length, illegal fixed-header flags, UTF-8 forbidden characters (NUL, surrogate range, noncharacters), and topic name/filter boundary checks; trailing bytes after a frame are rejected as a bad frame.
+- Fault-injection and long-running regressions: packet-id wrap-around at 65535, duplicate PUBACK/PUBREC/PUBREL/PUBCOMP idempotency, wrong-stage acknowledgments, disconnect at different handshake phases, and the `session_present` true/false difference.
+- The MQTT 5.0 extension boundary is documented in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md). This cycle only pins the 3.1.1 version anchor; 5.0 properties and dedicated 5.0 packets are not parsed.
+
+### Session recovery across process restarts
+
+`core.ClientCore::snapshot_session()` exports a platform-I/O-free snapshot; the application can write it to JSON, SQLite, KV, or device NVRAM. After restart, `ClientCore::restore_session(opts, snapshot)` restores the session. Recovery validates outbound packets, packet ids, topic filters, QoS, and duplicates; any corrupted entry fails the whole restore, so a half-restored state cannot break QoS semantics.
+
+The snapshot holds outbound QoS 1/2 handshake stages, the inbound QoS 2 deduplication set awaiting PUBREL, confirmed subscriptions, and the packet-id cursor. The storage medium is chosen by the application, so the same API works on Native, JavaScript, Wasm, and Wasm-GC.
+
+Field descriptions, save timing, and recovery branches are in [`docs/SESSION_PERSISTENCE.md`](./docs/SESSION_PERSISTENCE.md).
+
+`persistence.encode_json(snapshot)` produces versioned JSON; `decode_json(text)` rejects syntax errors, duplicate keys, wrong field types, and unknown future versions. A decoded snapshot must still go through `ClientCore::restore_session` for MQTT semantic validation.
+
+Recovery observability does not depend on log scraping: `SnapshotSummary` exports in-flight, inbound QoS2, and subscription counts as a label-free, payload-free Prometheus exposition; `RecoveryMetrics` additionally accumulates restore success/failure counts grouped by failure category (snapshot decode, outbound in-flight, inbound QoS2, subscription, other). Metric labels use fixed enum tokens only and contain no client id, topic, filter, or message payload.
+
+Native applications can call the asynchronous `persistence/native.save_atomic(path, snapshot)` and `load(path)` directly. A save first fully syncs `<path>.tmp`, then renames over the official file; if the process crashes before the rename, the previous official snapshot is still recoverable.
+
+To restore a client directly after a process restart, use `persistence/native.load_client(path, connect)`, which combines file decoding and full MQTT session semantic validation in one operation; it returns a reconnectable `ClientCore` with replayable in-flight QoS packets only when the snapshot is fully valid.
+
+The process entry point can further use `persistence/native.load_or_new(path, connect)`: it creates a new client when the file does not exist, restores strictly when it does, and distinguishes first launch from session restore via the returned boolean. A corrupted file is not silently skipped as a "first launch", so unfinished QoS 1/2 messages are not dropped by accident.
+
+## Reproducible verification
+
+### Local Mosquitto bidirectional interop
+
+CI installs and starts Mosquitto and uses the Mosquitto CLI, MQTT.js 5.16.1, and Eclipse Paho 2.1.0 as independent peers to verify bidirectional publish and subscribe for `moon-mqtt`; the MQTT.js and Paho paths also cover the QoS 2 four-way handshake:
+
+```sh
+python scripts/check_mosquitto_interop.py
+```
+
+The harness uses temporary ports and a standalone broker process and covers 10 scenarios; failures print broker logs and do not depend on external public services. The CLI defaults to QoS 1, and `--qos 0|1|2` can be appended to the `pub` / `sub` commands. The full matrix is in [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md).
+
+### Browser WebSocket E2E
+
+```sh
+python scripts/check_browser_e2e.py
+```
+
+The test starts the demo page and a headless browser locally, connects to the public EMQX WebSocket endpoint, and automatically verifies connect, subscribe, publish, message receipt, disconnect, and reconnect. This job provides real-browser evidence but still relies on external network; a fully local browser broker harness is not finished yet.
+
+### Codec baseline
+
+```sh
+python scripts/check_codec_baseline.py
+```
+
+The script records encode/decode throughput for a fixed packet set to catch regressions. It is a same-version longitudinal baseline, not a substitute for a full cross-language performance evaluation.
+
+## Build and test
+
+```sh
+moon fmt --check
+moon check --target native --deny-warn
+moon test --target native
+moon test --target js
+moon test --target wasm-gc
+moon test --target wasm
+pwsh scripts/check-release.ps1
+```
+
+Current test scale: Native `275/275`; JS, Wasm-GC, and Wasm each `219/219`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
+
+## Known boundaries
+
+- Only MQTT 3.1.1 is implemented; MQTT 5.0 is not supported yet;
+- The native transport is plain TCP today; TLS must be provided by the caller or a later transport adapter;
+- Browsers are limited by their security model to WebSocket and cannot open TCP directly;
+- The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
+- The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet.
+
+## Open source and provenance
+
+This is a native MoonBit implementation; it contains no ported code from MQTT.js, Paho, or Mosquitto. Mosquitto is used only as an independent interop test peer. Provenance and verification records are in the repository documentation and commit history.
+
+## License
+
+MIT, see [`LICENSE`](./LICENSE).

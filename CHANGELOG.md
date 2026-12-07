@@ -1,5 +1,7 @@
 # Changelog
 
+- 会话恢复摘要新增 `recovery_records` 与 `requires_recovery`，监控系统无需读取主题或载荷即可判断是否存在待恢复状态。
+
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [Unreleased]

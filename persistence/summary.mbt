@@ -38,6 +38,18 @@ pub fn SnapshotSummary::subscriptions(self : SnapshotSummary) -> Int32 {
 }
 
 ///|
+/// Number of protocol records that must survive a reconnect. The next packet
+/// id is metadata and is intentionally not counted as a recoverable record.
+pub fn SnapshotSummary::recovery_records(self : SnapshotSummary) -> Int32 {
+  self.outbound_inflight + self.inbound_qos2 + self.subscriptions
+}
+
+///|
+pub fn SnapshotSummary::requires_recovery(self : SnapshotSummary) -> Bool {
+  self.recovery_records() > 0
+}
+
+///|
 pub fn SnapshotSummary::to_log_line(self : SnapshotSummary) -> String {
   "next_packet_id=" +
   self.next_packet_id.to_string() +
@@ -46,5 +58,7 @@ pub fn SnapshotSummary::to_log_line(self : SnapshotSummary) -> String {
   " inbound_qos2=" +
   self.inbound_qos2.to_string() +
   " subscriptions=" +
-  self.subscriptions.to_string()
+  self.subscriptions.to_string() +
+  " recovery_records=" +
+  self.recovery_records().to_string()
 }

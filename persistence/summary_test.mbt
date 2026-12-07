@@ -7,7 +7,18 @@ test "snapshot summary reports recovery state without payload data" {
   assert_eq(summary.outbound_inflight(), 1)
   assert_eq(summary.inbound_qos2(), 0)
   assert_eq(summary.subscriptions(), 0)
+  assert_eq(summary.recovery_records(), 1)
+  assert_true(summary.requires_recovery())
   let line = summary.to_log_line()
   assert_true(line.contains("outbound_inflight=1"))
   assert_false(line.contains("factory/private/alarm"))
+  assert_true(line.contains("recovery_records=1"))
+}
+
+///|
+test "empty session summary does not request recovery work" {
+  let core = @core.ClientCore::new(@protocol.ConnectPacket::new("empty"))
+  let summary = @persistence.summarize(core.snapshot_session())
+  assert_eq(summary.recovery_records(), 0)
+  assert_false(summary.requires_recovery())
 }

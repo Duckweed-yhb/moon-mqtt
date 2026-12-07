@@ -29,6 +29,16 @@ extern "C" fn tcp_close_ffi(fd : Int64) -> Unit = "mqtt_tcp_close"
 extern "C" fn tcp_wait_read_ffi(fd : Int64, timeout_ms : Int32) -> Int32 = "mqtt_tcp_wait_read"
 
 ///|
+extern "C" fn stdout_flush_ffi() -> Unit = "mqtt_stdout_flush"
+
+///|
+/// 刷新标准输出缓冲。native 下 stdout 经管道/文件重定向时是块缓冲，长驻进程
+/// 的标记行必须主动 flush，下游管道读取方才能实时看到。
+pub fn flush_stdout() -> Unit {
+  stdout_flush_ffi()
+}
+
+///|
 /// 已连接的原生 TCP 客户端。
 pub struct TcpClient {
   fd : Int64

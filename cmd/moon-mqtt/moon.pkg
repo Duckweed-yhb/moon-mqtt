@@ -7,4 +7,5 @@ import {
   "moonbitlang/core/string",
   "Duckweed/moon-mqtt/client",
   "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
 }

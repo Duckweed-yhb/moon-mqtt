@@ -4,7 +4,8 @@
 
 ## [Unreleased]
 
-- 新增 CLI `will` 子命令：携带 Will 建立连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与固定 `--client-id`。本地 Mosquitto 互操作 Harness 新增 4 组 Will 场景：异常断链按配置投递 Will（主题/QoS/载荷/retain 一致）、retained Will 保留 retain 标志、正常 DISCONNECT 不触发 Will、未配置 Will 的客户端不产生遗嘱。
+- 修复本地互操作 Harness 在管道下的缓冲问题：native CLI 的连接、订阅、收包标记行改为输出后立即 flush stdout（新增 `transport.flush_stdout`），Harness 的 `wait_line` 接管子进程 stdout 后统一用 `finish()` 回收，不再混用 `communicate()` 读已被抽走的管道；broker 的 `-v` 日志交给常驻 reader 线程消费，避免日志填满管道后 broker 阻塞在 write 上、后续客户端报 keepalive exceeded。retained Will 场景按 3.1.1 §3.3.1.3 拆成两步判定：已建立订阅收到 retain=0 的实时投递，另起新订阅时 broker 重放 retain=1。本机实跑输出 `MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2`，16 个场景全过。
+- 新增 CLI `will` 子命令：携带 Will 建立连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与固定 `--client-id`。本地 Mosquitto 互操作 Harness 新增 4 组 Will 场景：异常断链按配置投递 Will（主题/QoS/载荷/retain 一致）、retained Will 被 broker 留存并在新订阅时以 retain=1 重放、正常 DISCONNECT 不触发 Will、未配置 Will 的客户端不产生遗嘱。
 - 协议层补齐 Will 编码边界回归：主题与消息字节进入 CONNECT 载荷、QoS/Retain 位落到连接标志、空遗嘱消息为零长度载荷、未配置 Will 清除 Will 位；遗嘱主题复用 topic name 校验拒绝通配符与 NUL。四后端新增 4 条协议回归（native 275→279，其余三后端 219→223）。
 - 持久会话真实 broker 恢复 Harness：在线 broker 上异常掉线后以同一 client-id 重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后按 `session_present=0` 降级重订并收到新探针。CLI `sub` 增加 `--no-clean`、`--hold`、`--client-id`。如实记录 Mosquitto 未配置 `persistence true` 时会话只存内存、不跨重启保留；磁盘持久化开启下的 broker 重启恢复仍是待补缺口。
 - Mosquitto 互操作 Harness 增加场景计数器：每个场景登记一次，重复登记或总数/分类基线漂移直接非零退出；结尾输出可 grep 的摘要行 `MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2`，CI job 断言该行存在。broker 端点改为环境变量可配（`MOON_MQTT_BROKER_HOST` 默认 `127.0.0.1`，`MOON_MQTT_BROKER_PORT` 默认随机端口），MQTT.js 对端读取同一 host 变量；Harness 不使用本机绝对路径。

@@ -183,6 +183,13 @@ void mqtt_tcp_close(int64_t fd) {
 #endif
 }
 
+/* 刷新标准输出。native 下 stdout 对管道/文件是块缓冲，长驻 CLI 的连接、
+   订阅、收包标记行不主动 flush 就会留在 stdio 缓冲里，下游管道读取方
+   （脚本、互操作 harness）拿不到实时输出，只能等到进程退出才一次性看到。 */
+void mqtt_stdout_flush(void) {
+  fflush(stdout);
+}
+
 /* 等 socket 可读。
    返回：0 = 数据可读；-1 = 超时；-2 = 错误。 */
 int32_t mqtt_tcp_wait_read(int64_t fd, int32_t timeout_ms) {

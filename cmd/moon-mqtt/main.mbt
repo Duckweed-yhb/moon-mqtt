@@ -2,9 +2,17 @@
 let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2] [--no-clean] [--hold] [--client-id ID]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
 
 ///|
+/// 输出一行并立刻刷新 stdout。长驻进程的连接/订阅/收包标记行经管道给下游
+/// 脚本读取，stdio 默认块缓冲，不 flush 对方会一直阻塞在 readline。
+fn emit(line : String) -> Unit {
+  println(line)
+  @transport.flush_stdout()
+}
+
+///|
 fn run(args : Array[String]) -> Result[Unit, String] {
   if args.length() == 2 && args[1] == "--help" {
-    println(usage)
+    emit(usage)
     return Ok(())
   }
   let cmd = args[1]
@@ -57,9 +65,7 @@ fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
   }
   let result = client.publish(topic, @protocol.utf8_encode(args[5]), qos)
   if result is Ok(_) {
-    println(
-      "PUBLISHED " + topic + " QoS " + @protocol.qos_value(qos).to_string(),
-    )
+    emit("PUBLISHED " + topic + " QoS " + @protocol.qos_value(qos).to_string())
   }
   let closed = client.disconnect()
   match result {
@@ -113,7 +119,7 @@ fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
     Ok(client) => client
     Err(reason) => return Err(reason)
   }
-  println(
+  emit(
     "CONNECTED " +
     cid +
     " session_present=" +
@@ -199,7 +205,7 @@ fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
     Ok(client) => client
     Err(reason) => return Err(reason)
   }
-  println(
+  emit(
     "CONNECTED " +
     cid +
     " session_present=" +
@@ -225,13 +231,13 @@ fn subscribe(
       Ok(value) => value
       Err(_) => "<binary: " + payload.length().to_string() + " bytes>"
     }
-    println(name + " " + body)
+    emit(name + " " + body)
     received = true
   })
   if result is Err(reason) {
     return Err(reason)
   }
-  println("SUBACK " + topic + " QoS " + @protocol.qos_value(qos).to_string())
+  emit("SUBACK " + topic + " QoS " + @protocol.qos_value(qos).to_string())
   while !once || !received {
     if client.poll_loop(1, 1000) is Err(reason) {
       return Err(reason)
@@ -253,7 +259,7 @@ fn parse_qos(value : String) -> Result[@protocol.QoS, String] {
 ///|
 fn main {
   if run(@env.args()) is Err(reason) {
-    println(reason)
+    emit(reason)
     @env.exit(1)
   }
 }

@@ -85,11 +85,35 @@ def moon(cmd: str, *rest: str, timeout: int = 30) -> subprocess.CompletedProcess
     )
 
 
+def attach_reader(process: subprocess.Popen[str]) -> list[str]:
+    """常驻读取子进程 stdout，返回持续累积的行列表。
+
+    Mosquitto 用 `-v` 会把每个报文都打到 stdout；不消费管道，日志填满缓冲区后
+    进程阻塞在 write 上不再应答 PINGREQ，后续客户端就报 keepalive exceeded。
+    这里给每个长生命周期子进程挂一个 reader 线程，`finish` 再从同一列表取输出。
+    """
+    existing = getattr(process, "drained", None)
+    if isinstance(existing, list):
+        return existing
+    lines: list[str] = []
+
+    def read() -> None:
+        if process.stdout:
+            for line in process.stdout:
+                lines.append(line.rstrip())
+
+    thread = threading.Thread(target=read, daemon=True)
+    thread.start()
+    process.drained = lines  # type: ignore[attr-defined]
+    process._reader = thread  # type: ignore[attr-defined]
+    return lines
+
+
 def wait_broker(port: int, server: subprocess.Popen[str]) -> None:
     deadline = time.monotonic() + 5.0
     while time.monotonic() < deadline:
         if server.poll() is not None:
-            output = server.stdout.read() if server.stdout else ""
+            output = "\n".join(getattr(server, "drained", []))
             raise RuntimeError(
                 f"Mosquitto exited with code {server.returncode}:\n{output.strip()}"
             )
@@ -102,24 +126,39 @@ def wait_broker(port: int, server: subprocess.Popen[str]) -> None:
 
 
 def wait_line(process: subprocess.Popen[str], expected: str, timeout: float = 10.0) -> str:
-    """Read a child marker without allowing a silent interoperability timeout."""
-    result: list[str] = []
+    """读到子进程输出的指定标记行；不允许静默超时。
 
-    def read() -> None:
-        if process.stdout:
-            result.append(process.stdout.readline().strip())
-
-    thread = threading.Thread(target=read, daemon=True)
-    thread.start()
-    thread.join(timeout)
-    if thread.is_alive():
+    订阅方先打 CONNECTED 再打 SUBACK，发布方/遗嘱方首行就是 CONNECTED，
+    所以这里逐条消费直到出现目标标记，而不是只读第一行。reader 线程常驻收集
+    全部输出到 `process.drained`，退出后由 `finish` 合并，避免管道里的行被
+    提前抽走、后续 `communicate` 拿不到。
+    """
+    lines = attach_reader(process)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if expected in lines:
+            break
+        if process.poll() is not None:
+            break
+        time.sleep(0.02)
+    if expected not in lines:
         process.kill()
-        raise RuntimeError(f"timed out waiting for {expected}")
-    line = result[0] if result else ""
-    if line != expected:
         error = process.stderr.read().strip() if process.stderr else ""
-        raise RuntimeError(f"expected {expected!r}, got {line!r}: {error}")
-    return line
+        raise RuntimeError(
+            f"timed out waiting for {expected!r}; got {lines}: {error}"
+        )
+    return expected
+
+
+def finish(process: subprocess.Popen[str], timeout: float = 15.0) -> tuple[str, str]:
+    """回收经 `wait_line` 接管的子进程，返回合并后的 stdout 行与 stderr。"""
+    process.wait(timeout=timeout)
+    reader = getattr(process, "_reader", None)
+    if reader is not None:
+        reader.join(timeout=2.0)
+    error = process.stderr.read().strip() if process.stderr else ""
+    output = "\n".join(getattr(process, "drained", []))
+    return output, error
 
 
 def mqttjs(*args: str) -> subprocess.Popen[str]:
@@ -130,12 +169,15 @@ def mqttjs(*args: str) -> subprocess.Popen[str]:
 
 
 def moon_subscriber(port: int, topic: str, qos: int = 1) -> subprocess.Popen[str]:
-    return subprocess.Popen(
+    p = subprocess.Popen(
         ["moon", "run", "cmd/moon-mqtt", "--target", "native", "--", "sub",
          BROKER_HOST, str(port), topic, "--once", "--qos", str(qos)],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8",
     )
+    # 等订阅完成再返回给调用方发布消息；moon run 冷启动先编译，固定 sleep 不够。
+    wait_line(p, f"SUBACK {topic} QoS {qos}")
+    return p
 
 
 def moon_native_exe() -> str:
@@ -207,6 +249,7 @@ def main() -> int:
         stderr=subprocess.STDOUT,
         text=True,
     )
+    attach_reader(server)
     try:
         wait_broker(port, server)
 
@@ -229,10 +272,12 @@ def main() -> int:
             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8",
         )
-        time.sleep(0.4)
+        # 等订阅方真正发出 SUBSCRIBE 并拿到 SUBACK 再发布；moon run 冷启动要
+        # 先编译，固定 sleep 会在订阅未就绪时就把消息发出去，clean 会话下被丢弃。
+        wait_line(listener, "SUBACK interop/+/value QoS 1")
         subprocess.run([pub, "-h", BROKER_HOST, "-p", str(port), "-q", "1",
                         "-t", "interop/mosquitto/value", "-m", "42"], check=True)
-        output, error = listener.communicate(timeout=15)
+        output, error = finish(listener, 15)
         assert listener.returncode == 0, (output, error)
         assert "SUBACK interop/+/value QoS 1" in output and "interop/mosquitto/value 42" in output, output
         registry.record("core", "mosquitto->moon wildcard qos1")
@@ -250,7 +295,7 @@ def main() -> int:
         js_sub = mqttjs("sub", str(port), "interop/mqttjs/in")
         wait_line(js_sub, "READY")
         sent = moon("pub", str(port), "interop/mqttjs/in", "moon-to-mqttjs")
-        js_output, js_error = js_sub.communicate(timeout=10)
+        js_output, js_error = finish(js_sub, 10)
         assert sent.returncode == 0, sent.stdout
         assert "MESSAGE interop/mqttjs/in moon-to-mqttjs" in js_output, (js_output, js_error)
         registry.record("core", "moon->mqttjs qos1")
@@ -258,10 +303,9 @@ def main() -> int:
 
         # MQTT.js publisher -> MoonBit subscriber.
         listener = moon_subscriber(port, "interop/mqttjs/out")
-        time.sleep(0.4)
         js_pub = mqttjs("pub", str(port), "interop/mqttjs/out", "mqttjs-to-moon")
         js_output, js_error = js_pub.communicate(timeout=10)
-        output, error = listener.communicate(timeout=15)
+        output, error = finish(listener, 15)
         assert js_pub.returncode == 0 and "PUBLISHED" in js_output, (js_output, js_error)
         assert listener.returncode == 0 and "interop/mqttjs/out mqttjs-to-moon" in output, (output, error)
         registry.record("core", "mqttjs->moon qos1")
@@ -303,7 +347,6 @@ def main() -> int:
 
         # Eclipse Paho publisher -> MoonBit subscriber.
         listener = moon_subscriber(port, "interop/paho/out")
-        time.sleep(0.4)
         paho_pub = paho_client("moon-interop-paho-pub")
         paho_pub.connect(BROKER_HOST, port, 10)
         paho_pub.loop_start()
@@ -311,7 +354,7 @@ def main() -> int:
         publish.wait_for_publish(timeout=5)
         paho_pub.disconnect()
         paho_pub.loop_stop()
-        output, error = listener.communicate(timeout=15)
+        output, error = finish(listener, 15)
         assert publish.is_published(), "Paho publish was not acknowledged"
         assert listener.returncode == 0 and "interop/paho/out paho-to-moon" in output, (output, error)
         registry.record("core", "paho->moon qos1")
@@ -323,7 +366,7 @@ def main() -> int:
         wait_line(js_sub, "READY")
         sent = moon("pub", str(port), "interop/mqttjs/qos2/in",
                     "moon-qos2-to-mqttjs", "--qos", "2")
-        js_output, js_error = js_sub.communicate(timeout=10)
+        js_output, js_error = finish(js_sub, 10)
         assert sent.returncode == 0 and "PUBLISHED interop/mqttjs/qos2/in QoS 2" in sent.stdout, sent.stdout
         assert "MESSAGE interop/mqttjs/qos2/in moon-qos2-to-mqttjs" in js_output, (js_output, js_error)
         registry.record("core", "moon->mqttjs qos2")
@@ -331,11 +374,10 @@ def main() -> int:
 
         # MQTT.js QoS 2 publisher -> MoonBit QoS 2 subscriber.
         listener = moon_subscriber(port, "interop/mqttjs/qos2/out", qos=2)
-        time.sleep(0.4)
         js_pub = mqttjs("pub", str(port), "interop/mqttjs/qos2/out",
                         "mqttjs-qos2-to-moon", "2")
         js_output, js_error = js_pub.communicate(timeout=10)
-        output, error = listener.communicate(timeout=15)
+        output, error = finish(listener, 15)
         assert js_pub.returncode == 0 and "PUBLISHED" in js_output, (js_output, js_error)
         assert listener.returncode == 0 and "interop/mqttjs/qos2/out mqttjs-qos2-to-moon" in output, (output, error)
         registry.record("core", "mqttjs->moon qos2")
@@ -343,7 +385,6 @@ def main() -> int:
 
         # Paho QoS 2 publisher -> MoonBit QoS 2 subscriber.
         listener = moon_subscriber(port, "interop/paho/qos2/out", qos=2)
-        time.sleep(0.4)
         paho_pub = paho_client("moon-interop-paho-qos2-pub")
         paho_pub.connect(BROKER_HOST, port, 10)
         paho_pub.loop_start()
@@ -351,7 +392,7 @@ def main() -> int:
         publish.wait_for_publish(timeout=5)
         paho_pub.disconnect()
         paho_pub.loop_stop()
-        output, error = listener.communicate(timeout=15)
+        output, error = finish(listener, 15)
         assert publish.is_published(), "Paho QoS2 publish was not completed"
         assert listener.returncode == 0 and "interop/paho/qos2/out paho-qos2-to-moon" in output, (output, error)
         registry.record("core", "paho->moon qos2")
@@ -392,7 +433,10 @@ def main() -> int:
         registry.record("will", "will abnormal drop")
         print("Will: abnormal drop publishes Will (topic/QoS/payload/retain) PASS")
 
-        # (a2) Retained Will: the retain flag reaches the subscriber unchanged.
+        # (a2) Retained Will: the client sets the retain bit on the Will PUBLISH,
+        # so the broker stores it as retained state. Live delivery to an
+        # established subscription still carries retain=0 (3.1.1 §3.3.1.3);
+        # the retained flag only shows up for a later, new subscription.
         ret = subprocess.Popen(
             [exe, "will", BROKER_HOST, str(port),
              "--will-topic", "interop/will/ret",
@@ -409,9 +453,33 @@ def main() -> int:
         while not any(r[0] == "interop/will/ret" for r in will_received) and time.monotonic() < deadline:
             time.sleep(0.05)
         ret_records = [r for r in will_received if r[0] == "interop/will/ret"]
-        assert ret_records == [("interop/will/ret", 0, "will-retained", True)], ret_records
+        assert ret_records == [("interop/will/ret", 0, "will-retained", False)], ret_records
+
+        replay_records: list[tuple[str, str, bool]] = []
+        replay = paho_client("moon-interop-will-replay")
+
+        def replay_on_connect(_c, _u, _flags, reason_code, _props):
+            if reason_code != 0:
+                raise RuntimeError(f"Paho retained replay connect failed: {reason_code}")
+            replay.subscribe("interop/will/ret", qos=0)
+
+        def replay_on_message(_c, _u, message):
+            replay_records.append(
+                (message.topic, message.payload.decode("utf-8"), bool(message.retain))
+            )
+
+        replay.on_connect = replay_on_connect
+        replay.on_message = replay_on_message
+        replay.connect(BROKER_HOST, port, 10)
+        replay.loop_start()
+        deadline = time.monotonic() + 5
+        while not replay_records and time.monotonic() < deadline:
+            time.sleep(0.05)
+        replay.disconnect()
+        replay.loop_stop()
+        assert replay_records == [("interop/will/ret", "will-retained", True)], replay_records
         registry.record("will", "will retained")
-        print("Will: retained Will keeps retain flag PASS")
+        print("Will: retained Will replays with retain flag PASS")
 
         # (b) Clean DISCONNECT: the broker must not publish the Will.
         clean = subprocess.Popen(
@@ -480,7 +548,7 @@ def main() -> int:
         wait_line(resumed, "CONNECTED moon-resume-sub session_present=true")
         time.sleep(3.0)
         resumed.terminate()
-        resumed_out, resumed_err = resumed.communicate(timeout=10)
+        resumed_out, resumed_err = finish(resumed, 10)
         for expected in (
             "interop/resume/a queued-one",
             "interop/resume/b queued-two",
@@ -509,6 +577,7 @@ def main() -> int:
             [broker, "-p", str(port), "-v"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
+        attach_reader(server)
         wait_broker(port, server)
         broker_sub.kill()
         broker_sub.wait(timeout=5)
@@ -530,7 +599,7 @@ def main() -> int:
         probe_pub.loop_stop()
         time.sleep(2.0)
         reopened.terminate()
-        reopened_out, reopened_err = reopened.communicate(timeout=10)
+        reopened_out, reopened_err = finish(reopened, 10)
         assert "interop/resume/probe after-restart" in reopened_out, (
             reopened_out + reopened_err
         )

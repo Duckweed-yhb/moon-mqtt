@@ -11,7 +11,7 @@ python scripts/check_mosquitto_interop.py
 | Mosquitto CLI + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | core/session tests | ✅ | ✅ | — | CI, local and hermetic |
 | MQTT.js 5.16.1 + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | ✅ bidirectional | — | — | — | CI, local and hermetic |
 | Eclipse Paho 2.1.0 + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | ✅ Paho → MoonBit | — | — | ✅ subscriber | CI, local and hermetic |
-| Will message, MoonBit client → local Mosquitto → Paho subscriber | ✅ | ✅ abnormal drop, QoS 1 and QoS 0 retained | — | — | ✅ retain flag preserved | ✅ abnormal drop / clean suppress / no-will | CI, local and hermetic |
+| Will message, MoonBit client → local Mosquitto → Paho subscriber | ✅ | ✅ abnormal drop, QoS 1 and QoS 0 retained | — | — | ✅ retains across a new subscription (`retain=1`) | ✅ abnormal drop / clean suppress / no-will | CI, local and hermetic |
 | Persistent session, MoonBit client ↔ local Mosquitto, native TCP | ✅ | ✅ queued QoS1 redelivered after abnormal drop + reconnect | ✅ queued QoS2 redelivered | — | — | — | ✅ `session_present=1`; broker restart without persistence degrades to `session_present=0` | CI, local and hermetic |
 | Scripted Python peer, native TCP | ✅ | ✅ bidirectional | ✅ reconnect/replay | protocol tests | n/a | n/a | CI, loopback; also checks EOF and IPv6 |
 | EMQX public broker, browser WebSocket | ✅ | ✅ round trip | page self-check | topic used by test | n/a | n/a | CI; external-network evidence |

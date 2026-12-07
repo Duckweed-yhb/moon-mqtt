@@ -4,13 +4,16 @@
 
 ## [Unreleased]
 
+- 阻塞式 `MqttClient` 接通会话快照跨进程恢复：新增 `session_snapshot()` / `restore_session_snapshot(snapshot)` / `attach_handler_local(filter, qos, handler)`，复用 core 同一套 packet-id、在途报文、过滤器与 QoS 校验；`persistence/native` 新增 `load_if_exists(path)`（文件不存在返回 `None`，坏文件仍 `Err`）。CLI `sub` 增加 `--snapshot <path>`：启动时加载恢复快照、不重发 SUBSCRIBE，服务循环每轮与退出前原子落盘。Harness 新增 R3-A 真实 broker 场景：同 client id、`clean_session=false`，收到入站 QoS2 PUBLISH 回 PUBREC 后退出，重启加载快照后 broker 重发 DUP PUBLISH，断言不二次投递、握手收敛且去重集清空。补 3 条快照往返白盒回归，Native 279→282，其余三后端仍 223。
+- Mosquitto `persistence true` 落盘恢复 Harness：独立临时目录与随机端口起带持久化配置的 broker（`autosave_on_changes true`、`autosave_interval 1`，覆盖 Windows 硬终止不走优雅退出落盘的情形），持久客户端离线后发 QoS1/QoS2，重启 broker，同 id 重连断言 `session_present=1` 且排队消息送达；与 R2-B（无持久化、`session_present=0` 降级重订）并存并明确区分。
+- Harness 新增 QoS2 Will 端到端场景：异常断链的 QoS2 Will 由 QoS2 订阅者收到，QoS 端到端保持。场景计数基线同步为 19（core 10 / will 5 / recovery 4），CI grep 摘要行改为 `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`，脚本与 workflow 同提交改动。本机实跑 19 场景全过。
 - 修复本地互操作 Harness 在管道下的缓冲问题：native CLI 的连接、订阅、收包标记行改为输出后立即 flush stdout（新增 `transport.flush_stdout`），Harness 的 `wait_line` 接管子进程 stdout 后统一用 `finish()` 回收，不再混用 `communicate()` 读已被抽走的管道；broker 的 `-v` 日志交给常驻 reader 线程消费，避免日志填满管道后 broker 阻塞在 write 上、后续客户端报 keepalive exceeded。retained Will 场景按 3.1.1 §3.3.1.3 拆成两步判定：已建立订阅收到 retain=0 的实时投递，另起新订阅时 broker 重放 retain=1。本机实跑输出 `MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2`，16 个场景全过。
 - 新增 CLI `will` 子命令：携带 Will 建立连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与固定 `--client-id`。本地 Mosquitto 互操作 Harness 新增 4 组 Will 场景：异常断链按配置投递 Will（主题/QoS/载荷/retain 一致）、retained Will 被 broker 留存并在新订阅时以 retain=1 重放、正常 DISCONNECT 不触发 Will、未配置 Will 的客户端不产生遗嘱。
 - 协议层补齐 Will 编码边界回归：主题与消息字节进入 CONNECT 载荷、QoS/Retain 位落到连接标志、空遗嘱消息为零长度载荷、未配置 Will 清除 Will 位；遗嘱主题复用 topic name 校验拒绝通配符与 NUL。四后端新增 4 条协议回归（native 275→279，其余三后端 219→223）。
-- 持久会话真实 broker 恢复 Harness：在线 broker 上异常掉线后以同一 client-id 重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后按 `session_present=0` 降级重订并收到新探针。CLI `sub` 增加 `--no-clean`、`--hold`、`--client-id`。如实记录 Mosquitto 未配置 `persistence true` 时会话只存内存、不跨重启保留；磁盘持久化开启下的 broker 重启恢复仍是待补缺口。
+- 持久会话真实 broker 恢复 Harness：在线 broker 上异常掉线后以同一 client-id 重连，`session_present=1` 并收到排队的 QoS1/QoS2；broker 未开磁盘持久化重启后按 `session_present=0` 降级重订并收到新探针。CLI `sub` 增加 `--no-clean`、`--hold`、`--client-id`。如实记录 Mosquitto 未配置 `persistence true` 时会话只存内存、不跨重启保留；磁盘持久化开启下的 broker 重启恢复已由本轮 R2-C 覆盖。
 - Mosquitto 互操作 Harness 增加场景计数器：每个场景登记一次，重复登记或总数/分类基线漂移直接非零退出；结尾输出可 grep 的摘要行 `MOSQUITTO_INTEROP executed=16 core=10 will=4 recovery=2`，CI job 断言该行存在。broker 端点改为环境变量可配（`MOON_MQTT_BROKER_HOST` 默认 `127.0.0.1`，`MOON_MQTT_BROKER_PORT` 默认随机端口），MQTT.js 对端读取同一 host 变量；Harness 不使用本机绝对路径。
 - 浏览器 demo 的 WS 端点支持 URL 参数覆盖：`?host=&port=` 优先，默认仍为公共 EMQX `broker.emqx.io:8084`；回环地址自动改走明文 `ws://`。浏览器 E2E 脚本可用 `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 注入本地端点。完全本地 WebSocket broker harness 尚未完成，本机未实跑浏览器链路。
-- 入站 QoS2 去重集合已纳入会话快照：快照结构、版本化 JSON 与 Native 原子文件存储均保存 `inbound_qos2`，并有编解码往返与坏数据（越界/重复 id）校验回归。阻塞式 CLI 尚未接线快照文件的保存与跨进程重载，因此「进程重启后靠快照继续对重复 QoS2 PUBLISH 去重」目前只有纯计算层证据，缺真实 broker + 跨进程重载链路，不宣称已端到端覆盖。
+- 入站 QoS2 去重集合已纳入会话快照：快照结构、版本化 JSON 与 Native 原子文件存储均保存 `inbound_qos2`，并有编解码往返与坏数据（越界/重复 id）校验回归。阻塞式 CLI 的快照保存与跨进程重载已由本轮 `--snapshot` 接通，真实 broker + 跨进程去重链路见 R3-A。
 
 ## [0.3.19] - 2026-12-07
 

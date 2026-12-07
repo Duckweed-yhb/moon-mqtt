@@ -144,7 +144,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `248/248`，JS、Wasm-GC、Wasm 各 `192/192`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `259/259`，JS、Wasm-GC、Wasm 各 `203/203`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 

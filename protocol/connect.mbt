@@ -285,6 +285,151 @@ test "encode_connect with auth and will" {
 }
 
 ///|
+/// 遗嘱完整编码：主题与消息字节进入载荷，Will / Retain / QoS 位落到连接标志。
+test "encode_connect will topic message qos and retain flags" {
+  let pkt = {
+    client_id: "wc",
+    keep_alive: 30,
+    clean_session: true,
+    username: None,
+    password: None,
+    will_topic: Some("w/topic"),
+    will_message: Some([0x41, 0x42]),
+    will_qos: QoS::ExactlyOnce,
+    will_retain: true,
+  }
+  let bytes = encode_connect(pkt)
+  let reader = ByteReader::new(bytes)
+  // 固定头 2 字节后读可变头：协议名、级别、标志位、保持连接。
+  match reader.read_string(2) {
+    Err(e) => fail(e)
+    Ok((proto, p1)) => {
+      assert_eq(proto, "MQTT")
+      match reader.read_byte(p1) {
+        Err(e) => fail(e)
+        Ok((level, p2)) => {
+          assert_eq(level, MQTT_311_LEVEL)
+          match reader.read_byte(p2) {
+            Err(e) => fail(e)
+            Ok((flags, p3)) => {
+              // clean=1(0x02) + will(0x04) + will retain(0x20) + will qos=2(0x10)
+              assert_eq(flags, 0x02 | 0x04 | 0x20 | 0x10)
+              match reader.read_u16(p3) {
+                Err(e) => fail(e)
+                Ok((keep, p4)) => {
+                  assert_eq(keep, 30)
+                  match reader.read_string(p4) {
+                    Err(e) => fail(e)
+                    Ok((cid, p5)) => {
+                      assert_eq(cid, "wc")
+                      match reader.read_string(p5) {
+                        Err(e) => fail(e)
+                        Ok((topic, p6)) => {
+                          assert_eq(topic, "w/topic")
+                          match reader.read_binary(p6) {
+                            Err(e) => fail(e)
+                            Ok((msg, _)) => assert_eq(msg, [0x41, 0x42])
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+/// 空遗嘱消息是合法载荷：长度前缀为 0，消息体为空二进制。
+test "encode_connect empty will message encodes zero-length payload" {
+  let pkt = {
+    client_id: "wc2",
+    keep_alive: 60,
+    clean_session: true,
+    username: None,
+    password: None,
+    will_topic: Some("w/empty"),
+    will_message: Some([]),
+    will_qos: QoS::AtMostOnce,
+    will_retain: false,
+  }
+  let bytes = encode_connect(pkt)
+  let reader = ByteReader::new(bytes)
+  match reader.read_string(2) {
+    Err(e) => fail(e)
+    Ok((_, p1)) =>
+      match reader.read_byte(p1) {
+        Err(e) => fail(e)
+        Ok((_, p2)) =>
+          match reader.read_byte(p2) {
+            Err(e) => fail(e)
+            Ok((flags, p3)) => {
+              assert_true((flags & 0x04) != 0)
+              match reader.read_u16(p3) {
+                Err(e) => fail(e)
+                Ok((_, p4)) =>
+                  match reader.read_string(p4) {
+                    Err(e) => fail(e)
+                    Ok((_, p5)) =>
+                      match reader.read_string(p5) {
+                        Err(e) => fail(e)
+                        Ok((topic, p6)) => {
+                          assert_eq(topic, "w/empty")
+                          match reader.read_binary(p6) {
+                            Err(e) => fail(e)
+                            Ok((msg, _)) => assert_eq(msg.length(), 0)
+                          }
+                        }
+                      }
+                  }
+              }
+            }
+          }
+      }
+  }
+}
+
+///|
+/// 未配置遗嘱时连接标志不含 Will 位，载荷也没有主题与消息段。
+test "encode_connect without will clears will flag and payload" {
+  let pkt = ConnectPacket::new("wc3")
+  let bytes = encode_connect(pkt)
+  let reader = ByteReader::new(bytes)
+  match reader.read_string(2) {
+    Err(e) => fail(e)
+    Ok((_, p1)) =>
+      match reader.read_byte(p1) {
+        Err(e) => fail(e)
+        Ok((_, p2)) =>
+          match reader.read_byte(p2) {
+            Err(e) => fail(e)
+            Ok((flags, _)) => assert_true((flags & 0x04) == 0)
+          }
+      }
+  }
+}
+
+///|
+/// 遗嘱主题本质是 PUBLISH topic name：通配符、NUL 等边界由主题校验挡下，
+/// 与普通发布主题同一套规则。
+test "will topic boundary validation" {
+  match validate_topic_name("w/+") {
+    Ok(_) => fail("wildcard will topic must be rejected")
+    Err(e) => assert_true(e.contains("wildcard"))
+  }
+  match validate_topic_name("w/\u{0000}") {
+    Ok(_) => fail("NUL will topic must be rejected")
+    Err(e) => assert_true(e.contains("NUL"))
+  }
+  assert_true(validate_topic_name("w/device-1") is Ok(_))
+}
+
+///|
 /// 只有用户名、不带密码是规范允许的组合：User Name 标志 0x80 置位，
 /// Password 标志 0x40 不置位；反过来「有密码没用户名」在编码侧直接 abort。
 test "encode_connect username without password" {

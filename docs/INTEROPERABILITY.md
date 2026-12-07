@@ -6,17 +6,20 @@ The matrix separates automated wire-level evidence from API claims. Run the loca
 python scripts/check_mosquitto_interop.py
 ```
 
-| Peer / path | CONNECT | QoS 1 | QoS 2 exact-once flow | `+` wildcard | retained delivery | Automation |
-|---|---:|---:|---:|---:|---:|---|
-| Mosquitto CLI + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | core/session tests | ✅ | ✅ | CI, local and hermetic |
-| MQTT.js 5.16.1 + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | ✅ bidirectional | — | — | CI, local and hermetic |
-| Eclipse Paho 2.1.0 + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | ✅ Paho → MoonBit | — | — | CI, local and hermetic |
-| Scripted Python peer, native TCP | ✅ | ✅ bidirectional | ✅ reconnect/replay | protocol tests | n/a | CI, loopback; also checks EOF and IPv6 |
-| EMQX public broker, browser WebSocket | ✅ | ✅ round trip | page self-check | topic used by test | n/a | CI; external-network evidence |
+| Peer / path | CONNECT | QoS 1 | QoS 2 exact-once flow | `+` wildcard | retained delivery | Will | Automation |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Mosquitto CLI + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | core/session tests | ✅ | ✅ | — | CI, local and hermetic |
+| MQTT.js 5.16.1 + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | ✅ bidirectional | — | — | — | CI, local and hermetic |
+| Eclipse Paho 2.1.0 + local Mosquitto broker, native TCP | ✅ | ✅ bidirectional | ✅ Paho → MoonBit | — | — | ✅ subscriber | CI, local and hermetic |
+| Will message, MoonBit client → local Mosquitto → Paho subscriber | ✅ | ✅ abnormal drop, QoS 1 and QoS 0 retained | — | — | ✅ retain flag preserved | ✅ abnormal drop / clean suppress / no-will | CI, local and hermetic |
+| Scripted Python peer, native TCP | ✅ | ✅ bidirectional | ✅ reconnect/replay | protocol tests | n/a | n/a | CI, loopback; also checks EOF and IPv6 |
+| EMQX public broker, browser WebSocket | ✅ | ✅ round trip | page self-check | topic used by test | n/a | n/a | CI; external-network evidence |
 
 MQTT.js and Eclipse Paho are both design/behaviour references and automated tested peers. The matrix intentionally distinguishes complete bidirectional QoS 2 evidence from one-way evidence. MQTT 5.0, TLS and authentication remain outside the current release scope.
 
-The local Mosquitto job deliberately uses a fresh broker in Mosquitto 2.x local-only mode and a random loopback port. It therefore tests the client rather than depending on a public service or machine-wide broker state. The CLI accepts `--qos 0|1|2`; QoS 1 remains the backward-compatible default.
+The Will row covers four harness cases: (a1) the client process is killed without DISCONNECT and the broker publishes the Will with matching topic, QoS, payload and non-retained flag; (a2) a retained Will reaches the subscriber with the retain flag set; (b) a clean DISCONNECT suppresses the Will; (c) a client that configured no Will produces none.
+
+The local Mosquitto job deliberately uses a fresh broker in Mosquitto 2.x local-only mode and a random loopback port. It therefore tests the client rather than depending on a public service or machine-wide broker state. The CLI accepts `--qos 0|1|2`; QoS 1 remains the backward-compatible default. The `will` command connects with a Will and accepts `--will-qos`, `--will-retain`, `--no-clean`, `--hold`, and `--client-id`.
 
 ## Performance regression baseline
 

@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+- 新增 CLI `will` 子命令：携带 Will 建立连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与固定 `--client-id`。本地 Mosquitto 互操作 Harness 新增 4 组 Will 场景：异常断链按配置投递 Will（主题/QoS/载荷/retain 一致）、retained Will 保留 retain 标志、正常 DISCONNECT 不触发 Will、未配置 Will 的客户端不产生遗嘱。
+- 协议层补齐 Will 编码边界回归：主题与消息字节进入 CONNECT 载荷、QoS/Retain 位落到连接标志、空遗嘱消息为零长度载荷、未配置 Will 清除 Will 位；遗嘱主题复用 topic name 校验拒绝通配符与 NUL。四后端新增 4 条协议回归（native 275→279，其余三后端 219→223）。
+
 ## [0.3.19] - 2026-12-07
 
 - 会话恢复摘要新增无标签、无载荷的 Prometheus exposition，便于接入生产监控而不泄露主题、过滤器或客户端标识。

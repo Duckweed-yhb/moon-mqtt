@@ -117,7 +117,7 @@ CI 会安装并启动 Mosquitto，并以 Mosquitto CLI、MQTT.js 5.16.1 和 Ecli
 python scripts/check_mosquitto_interop.py
 ```
 
-Harness 使用临时端口与独立 broker 进程，覆盖 10 个场景；失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1，也可在 `pub` / `sub` 命令末尾使用 `--qos 0|1|2`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
+Harness 使用临时端口与独立 broker 进程，覆盖 14 个场景（含 4 组 Will：异常断链投递、retained 标志、正常 DISCONNECT 不触发、未配置 Will 不产生遗嘱）；失败时输出 broker 日志，不依赖外部公共服务。CLI 默认 QoS 1，`pub` / `sub` 末尾可用 `--qos 0|1|2`；`will` 子命令携带遗嘱连接，支持 `--will-qos`、`--will-retain`、`--no-clean`、`--hold` 与 `--client-id`。完整矩阵见 [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md)。
 
 ### 浏览器 WebSocket E2E
 
@@ -147,7 +147,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `275/275`，JS、Wasm-GC、Wasm 各 `219/219`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `279/279`，JS、Wasm-GC、Wasm 各 `223/223`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
 
 ## 已知边界
 

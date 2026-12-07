@@ -1,5 +1,5 @@
 ///|
-let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
+let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
 
 ///|
 fn run(args : Array[String]) -> Result[Unit, String] {
@@ -7,20 +7,74 @@ fn run(args : Array[String]) -> Result[Unit, String] {
     println(usage)
     return Ok(())
   }
-  if args.length() < 5 {
+  let cmd = args[1]
+  if cmd != "pub" && cmd != "sub" && cmd != "will" {
     return Err(usage)
   }
-  let is_pub = args[1] == "pub"
-  let is_sub = args[1] == "sub"
-  if !is_pub && !is_sub {
+  if args.length() < 4 {
     return Err(usage)
   }
-  let option_from = if is_pub { 6 } else { 5 }
+  let port = @string.parse_int(args[3]) catch {
+    _ => return Err("invalid port")
+  }
+  if port < 1 || port > 65535 {
+    return Err("port must be in 1..65535")
+  }
+  match cmd {
+    "pub" => run_pub(args, port)
+    "sub" => run_sub(args, port)
+    _ => run_will(args, port)
+  }
+}
+
+///|
+fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
+  if args.length() < 6 {
+    return Err(usage)
+  }
+  let mut qos = @protocol.qos1()
+  let mut i = 6
+  while i < args.length() {
+    if args[i] == "--qos" && i + 1 < args.length() {
+      qos = match parse_qos(args[i + 1]) {
+        Ok(value) => value
+        Err(reason) => return Err(reason)
+      }
+      i += 2
+    } else {
+      return Err(usage)
+    }
+  }
+  let topic = args[4]
+  match @client.validate_publish_topic(topic) {
+    Err(reason) => return Err(reason)
+    Ok(_) => ()
+  }
+  let client = match
+    @client.connect(args[2], port, "m" + @env.now().to_string() + "pub") {
+    Ok(client) => client
+    Err(reason) => return Err(reason)
+  }
+  let result = client.publish(topic, @protocol.utf8_encode(args[5]), qos)
+  if result is Ok(_) {
+    println(
+      "PUBLISHED " + topic + " QoS " + @protocol.qos_value(qos).to_string(),
+    )
+  }
+  let closed = client.disconnect()
+  match result {
+    Err(_) => result
+    Ok(_) => closed
+  }
+}
+
+///|
+fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
   let mut once = false
   let mut qos = @protocol.qos1()
-  let mut i = option_from
+  let mut i = 5
   while i < args.length() {
-    if is_sub && args[i] == "--once" && !once {
+    if args[i] == "--once" && !once {
       once = true
       i += 1
     } else if args[i] == "--qos" && i + 1 < args.length() {
@@ -33,42 +87,104 @@ fn run(args : Array[String]) -> Result[Unit, String] {
       return Err(usage)
     }
   }
-  let port = @string.parse_int(args[3]) catch {
-    _ => return Err("invalid port")
-  }
-  if port < 1 || port > 65535 {
-    return Err("port must be in 1..65535")
-  }
-  let topic = args[4]
-  let validation = if args[1] == "pub" {
-    @client.validate_publish_topic(topic)
-  } else {
-    @protocol.validate_topic_filter(topic)
-  }
-  if validation is Err(reason) {
-    return Err(reason)
+  let filter = args[4]
+  match @protocol.validate_topic_filter(filter) {
+    Err(reason) => return Err(reason)
+    Ok(_) => ()
   }
   let client = match
-    @client.connect(args[2], port, "m" + @env.now().to_string() + args[1]) {
+    @client.connect(args[2], port, "m" + @env.now().to_string() + "sub") {
     Ok(client) => client
     Err(reason) => return Err(reason)
   }
-  let result = if args[1] == "pub" {
-    let result = client.publish(topic, @protocol.utf8_encode(args[5]), qos)
-    if result is Ok(_) {
-      println(
-        "PUBLISHED " + topic + " QoS " + @protocol.qos_value(qos).to_string(),
-      )
-    }
-    result
-  } else {
-    subscribe(client, topic, once, qos)
-  }
+  let result = subscribe(client, filter, once, qos)
   let closed = client.disconnect()
   match result {
     Err(_) => result
     Ok(_) => closed
   }
+}
+
+///|
+fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
+  let mut will_topic : String? = None
+  let mut will_message = ""
+  let mut will_qos = @protocol.qos0()
+  let mut will_retain = false
+  let mut clean = true
+  let mut hold = false
+  let mut client_id : String? = None
+  let mut i = 4
+  while i < args.length() {
+    match args[i] {
+      "--will-topic" if i + 1 < args.length() => {
+        will_topic = Some(args[i + 1])
+        i += 2
+      }
+      "--will-message" if i + 1 < args.length() => {
+        will_message = args[i + 1]
+        i += 2
+      }
+      "--will-qos" if i + 1 < args.length() => {
+        will_qos = match parse_qos(args[i + 1]) {
+          Ok(value) => value
+          Err(reason) => return Err(reason)
+        }
+        i += 2
+      }
+      "--will-retain" => {
+        will_retain = true
+        i += 1
+      }
+      "--no-clean" => {
+        clean = false
+        i += 1
+      }
+      "--hold" => {
+        hold = true
+        i += 1
+      }
+      "--client-id" if i + 1 < args.length() => {
+        client_id = Some(args[i + 1])
+        i += 2
+      }
+      _ => return Err(usage)
+    }
+  }
+  let topic = match will_topic {
+    Some(t) => t
+    None => return Err("will command requires --will-topic")
+  }
+  match @protocol.validate_topic_name(topic) {
+    Err(reason) => return Err(reason)
+    Ok(_) => ()
+  }
+  let cid = match client_id {
+    Some(id) => id
+    None => "m" + @env.now().to_string() + "will"
+  }
+  let mut pkt = @protocol.ConnectPacket::new(cid).with_clean_session(clean)
+  pkt = pkt.with_will(
+    topic,
+    @protocol.utf8_encode(will_message),
+    will_qos,
+    will_retain,
+  )
+  let client = match @client.connect_opts(args[2], port, pkt) {
+    Ok(client) => client
+    Err(reason) => return Err(reason)
+  }
+  println(
+    "CONNECTED " +
+    cid +
+    " session_present=" +
+    client.is_session_present().to_string(),
+  )
+  if hold {
+    // 保持连接，等待外部终止：被杀进程不会发 DISCONNECT，broker 据此发布遗嘱。
+    return client.poll_loop(100000, 1000)
+  }
+  return client.disconnect()
 }
 
 ///|

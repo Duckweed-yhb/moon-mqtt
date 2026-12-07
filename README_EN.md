@@ -118,7 +118,7 @@ CI installs and starts Mosquitto and uses the Mosquitto CLI, MQTT.js 5.16.1, and
 python scripts/check_mosquitto_interop.py
 ```
 
-The harness uses temporary ports and a standalone broker process and covers 10 scenarios; failures print broker logs and do not depend on external public services. The CLI defaults to QoS 1, and `--qos 0|1|2` can be appended to the `pub` / `sub` commands. The full matrix is in [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md).
+The harness uses temporary ports and a standalone broker process and covers 14 scenarios (4 Will cases: delivery on abnormal drop, retained flag, suppression on clean DISCONNECT, and no Will from a client without one configured); failures print broker logs and do not depend on external public services. The CLI defaults to QoS 1, and `--qos 0|1|2` can be appended to the `pub` / `sub` commands; the `will` command connects with a Will and supports `--will-qos`, `--will-retain`, `--no-clean`, `--hold`, and `--client-id`. The full matrix is in [`docs/INTEROPERABILITY.md`](./docs/INTEROPERABILITY.md).
 
 ### Browser WebSocket E2E
 
@@ -148,7 +148,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `275/275`; JS, Wasm-GC, and Wasm each `219/219`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
+Current test scale: Native `279/279`; JS, Wasm-GC, and Wasm each `223/223`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
 
 ## Known boundaries
 

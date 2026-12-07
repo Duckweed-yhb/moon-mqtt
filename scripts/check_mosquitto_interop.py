@@ -90,6 +90,53 @@ def moon_subscriber(port: int, topic: str, qos: int = 1) -> subprocess.Popen[str
     )
 
 
+def moon_native_exe() -> str:
+    """Build the native CLI once and resolve its executable path.
+
+    The Will kill scenario must terminate the real client process; going
+    through `moon run` can leave the built binary orphaned on some platforms,
+    which would keep the socket open and suppress the broker's Will.
+    """
+    build = subprocess.run(
+        ["moon", "build", "--target", "native", "cmd/moon-mqtt"],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=90,
+    )
+    if build.returncode != 0:
+        raise RuntimeError("native CLI build failed: " + build.stderr + build.stdout)
+    hits: list[pathlib.Path] = []
+    for name in ("moon-mqtt.exe", "moon-mqtt"):
+        hits.extend((ROOT / "_build" / "native").rglob(name))
+    if not hits:
+        raise RuntimeError("built CLI executable not found under _build/native")
+    return str(hits[0])
+
+
+def paho_will_subscriber(topics: list[str], qos: int = 1):
+    """Paho subscriber recording (topic, qos, payload, retain) for Will checks."""
+    received: list[tuple[str, int, str, bool]] = []
+    ready = threading.Event()
+    client = paho_client("moon-interop-will-sub")
+
+    def on_connect(_c, _u, _flags, reason_code, _props):
+        if reason_code != 0:
+            raise RuntimeError(f"Paho will-sub connect failed: {reason_code}")
+        for topic in topics:
+            client.subscribe(topic, qos=qos)
+
+    def on_subscribe(_c, _u, _mid, _codes, _props):
+        ready.set()
+
+    def on_message(_c, _u, message):
+        received.append(
+            (message.topic, message.qos, message.payload.decode("utf-8"), bool(message.retain))
+        )
+
+    client.on_connect = on_connect
+    client.on_subscribe = on_subscribe
+    client.on_message = on_message
+    return client, received, ready
+
+
 def paho_client(client_id: str) -> paho.Client:
     return paho.Client(
         callback_api_version=paho.CallbackAPIVersion.VERSION2,
@@ -250,13 +297,94 @@ def main() -> int:
         assert publish.is_published(), "Paho QoS2 publish was not completed"
         assert listener.returncode == 0 and "interop/paho/qos2/out paho-qos2-to-moon" in output, (output, error)
         print("Paho -> MoonBit: QoS2 PASS")
+
+        # --- Will message (3.1.1 §3.1.2.8) ---
+        exe = moon_native_exe()
+        will_topics = [
+            "interop/will/abn",
+            "interop/will/ret",
+            "interop/will/clean",
+            "interop/will/absent",
+        ]
+        will_sub, will_received, will_ready = paho_will_subscriber(will_topics, qos=1)
+        will_sub.connect("127.0.0.1", port, 10)
+        will_sub.loop_start()
+        assert will_ready.wait(5), "Paho will subscriber did not become ready"
+
+        # (a1) Abnormal drop: the process is killed without DISCONNECT; the
+        # broker publishes the Will with topic/QoS/payload/retain unchanged.
+        abn = subprocess.Popen(
+            [exe, "will", "127.0.0.1", str(port),
+             "--will-topic", "interop/will/abn",
+             "--will-message", "will-abnormal",
+             "--will-qos", "1", "--hold",
+             "--client-id", "moon-will-abn"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(abn, "CONNECTED moon-will-abn session_present=false")
+        abn.kill()
+        abn.wait(timeout=5)
+        deadline = time.monotonic() + 5
+        while not any(r[0] == "interop/will/abn" for r in will_received) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        abn_records = [r for r in will_received if r[0] == "interop/will/abn"]
+        assert abn_records == [("interop/will/abn", 1, "will-abnormal", False)], abn_records
+        print("Will: abnormal drop publishes Will (topic/QoS/payload/retain) PASS")
+
+        # (a2) Retained Will: the retain flag reaches the subscriber unchanged.
+        ret = subprocess.Popen(
+            [exe, "will", "127.0.0.1", str(port),
+             "--will-topic", "interop/will/ret",
+             "--will-message", "will-retained",
+             "--will-qos", "0", "--will-retain", "--hold",
+             "--client-id", "moon-will-ret"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        wait_line(ret, "CONNECTED moon-will-ret session_present=false")
+        ret.kill()
+        ret.wait(timeout=5)
+        deadline = time.monotonic() + 5
+        while not any(r[0] == "interop/will/ret" for r in will_received) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        ret_records = [r for r in will_received if r[0] == "interop/will/ret"]
+        assert ret_records == [("interop/will/ret", 0, "will-retained", True)], ret_records
+        print("Will: retained Will keeps retain flag PASS")
+
+        # (b) Clean DISCONNECT: the broker must not publish the Will.
+        clean = subprocess.Popen(
+            [exe, "will", "127.0.0.1", str(port),
+             "--will-topic", "interop/will/clean",
+             "--will-message", "should-not-arrive",
+             "--client-id", "moon-will-clean"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        clean_out, clean_err = clean.communicate(timeout=10)
+        assert clean.returncode == 0 and "CONNECTED" in clean_out, (clean_out, clean_err)
+        time.sleep(1.5)
+        clean_records = [r for r in will_received if r[0] == "interop/will/clean"]
+        assert clean_records == [], clean_records
+        print("Will: clean DISCONNECT suppresses Will PASS")
+
+        # (c) Client without a Will configured: no Will appears on the watched topic.
+        probe = moon("pub", "127.0.0.1", str(port), "interop/absent-probe", "probe")
+        assert probe.returncode == 0, probe.stdout
+        time.sleep(1.0)
+        absent_records = [r for r in will_received if r[0] == "interop/will/absent"]
+        assert absent_records == [], absent_records
+        print("Will: client without configured Will sends nothing PASS")
+
+        will_sub.disconnect()
+        will_sub.loop_stop()
     finally:
         server.terminate()
         try:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
             server.kill()
-    print("Mosquitto interoperability: PASS (10 scenarios, QoS1/2, Mosquitto CLI + MQTT.js + Paho)")
+    print("Mosquitto interoperability: PASS (14 scenarios, QoS1/2 + Will, Mosquitto CLI + MQTT.js + Paho)")
     return 0
 
 

@@ -58,6 +58,23 @@ A separate script, `scripts/check_websocket_interop.py`, starts an independent M
 - 字节数口径说明：诊断包记录的 `mosquitto.db` 字节数是采集时点的 `stat().st_size`。本次人为失败现场记录为 429 字节；第二次 broker 启动后的 autosave 重写/压缩使最终落盘文件为 154 字节，这是 mosquitto 后续压缩所致，不是采集统计错误。诊断包用于定位「库文件有没有写、写在哪、日志怎么说」，不把采集时点字节数当作最终校验和。
 - Windows 侧复跑：脚本在非 POSIX 平台按预期 skip，`SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-console-ctrlc`，退出码 0；四后端 native `292/292`，js / wasm / wasm-gc 各 `230/230`，`moon fmt --check` 与 `moon check` / `moon check --target js --deny-warn` 通过。
 
+### Linux 第三轮实测（2026-12-08，受限持久化目录四种对照模拟）
+
+同一台 Ubuntu 22.04.5 LTS（kernel 6.6.95.bck.4-rc5-amd64，x86_64）云主机，mosquitto `2.0.11-1ubuntu1.2`，MoonBit `moon 0.1.20261207`，Python `3.12.11`，paho-mqtt `2.1.0`。主机无 AppArmor 内核支持（`/sys/kernel/security/apparmor` 不存在）。本轮用独立探针 `scripts/check_persist_degraded.py` 跑 R2-C 最小流程：持久客户端离线 → 排队 QoS1/QoS2 → 关停 broker → 重启 → 同 id 重连，分别放在四种受控目录条件下，记录 broker 启动、db 落盘与字节数、退出码、`session_present`、排队送达条数与日志错误尾行。
+
+| 用例 | 目录条件 | 关停后 db | broker1 退出码 | `session_present` | 排队送达 | broker 行为 |
+|---|---|---|---:|---|---:|---|
+| `rw-baseline` | 目录可读写（基线） | 369 B | 0 | true | 2 | 正常保存、重启读库恢复 |
+| `dir-not-writable` | 目录存在，`chmod 500`，属主仍为当前用户 | 无（0 B） | 0 | false | 0 | 日志 `Error saving in-memory database ...mosquitto.db.new for writing` / `Error: Permission denied`；不退出、不拒服，静默以内存态继续 |
+| `missing-parent-ro` | 目标目录缺失，父目录 `chmod 500` 不可写 | 无（0 B） | 0 | false | 0 | 日志 `Error: No such file or directory`；同样不退出、静默以内存态继续 |
+| `existing-db-ro-file` | 旧库 root 拥有、`444`，目录粘滞位 `1755` | 369 B | 0 | true | 2 | 读到旧库正常复用；日志尾行未浮现写回错误 |
+
+两种写受限情形下，mosquitto 既不拒绝启动也不退出；保存失败只出现在 `-v` 日志里，进程继续以内存会话运行，重启后会话丢失，同 id 重连报 `session_present=0`、排队消息一条未送达。这与 CI 红点的现象链吻合：持久化写路径被拒 → broker 静默降级为内存持久化 → 重启丢会话 → 重连 `session_present=false`。
+
+口径边界：本主机无 AppArmor，模拟的是 Unix 权限拒绝，不能证明 runner 上的拒绝具体来自 AppArmor 策略还是目录属主/uid 不匹配；强制来源仍待下一次推送后的 runner 失败 artifact（broker `-v` 内部日志、库文件读写拒绝记录）取证。本轮不宣称 CI 红点已修复，也未放宽 `session_present=true` 断言。
+
+fail-fast 覆盖判定：`e451aa5` 在首次关停之后、重启之前断言 `mosquitto.db` 存在，缺失则把 broker 日志尾带进 `RuntimeError`。据此对照——`dir-not-writable`、`missing-parent-ro` 两类被覆盖（db 缺失即抛错）；`existing-db-ro-file` 为 n/a；「db 存在但二次启动读库失败」的假设分支本轮未触发，现有 fail-fast 仍覆盖不到。探针面向 POSIX（`chmod` 与可选 `sudo`），Windows 上不适用。
+
 ## Performance regression baseline
 
 `python scripts/check_codec_baseline.py` builds first, then measures 20,000 encode/decode round trips with a 1 KiB QoS 1 PUBLISH. CI uses a deliberately broad eight-second ceiling to detect accidental quadratic regressions on shared runners. The script prints elapsed time and throughput, but those machine-dependent numbers are not presented as a comparison with MQTT.js or Paho.

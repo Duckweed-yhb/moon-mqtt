@@ -151,6 +151,17 @@ jobs:
           python3 scripts/check_mosquitto_interop.py 2>&1 | tee /tmp/mosquitto-interop.log
           grep -Eq "MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4" /tmp/mosquitto-interop.log
 
+      # persist 场景失败时，harness 会把 broker 前后 PID / 退出码、库文件字节数、
+      # 目录清单、配置原文与两段 broker 日志落到 /tmp/moon-mqtt-interop-diag-*。
+      # 这里只在 job 失败时收集，供下一轮红点直接取根因证据；不改变任何断言。
+      - name: Upload persist diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mosquitto-persist-diagnostics
+          path: /tmp/moon-mqtt-interop-diag-*
+          if-no-files-found: warn
+
   websocket-interop:
     name: local WebSocket interoperability
     runs-on: ubuntu-latest

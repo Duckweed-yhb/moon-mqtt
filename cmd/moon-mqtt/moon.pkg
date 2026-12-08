@@ -6,7 +6,9 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/string",
   "Duckweed/moon-mqtt/client",
+  "Duckweed/moon-mqtt/core",
   "Duckweed/moon-mqtt/persistence/native",
   "Duckweed/moon-mqtt/protocol",
   "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/async",
 }

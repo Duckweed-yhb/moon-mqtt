@@ -171,13 +171,28 @@ async fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
     }
     emit("SUBACK " + filter + " QoS " + @protocol.qos_value(qos).to_string())
   }
-  let result = serve(client, hold, once, received, snapshot_path)
+  // handle_cancellation 把服务循环内部的取消信号拦截成 None，不让它在
+  // 下一轮挂起点直接 unwind 掉下面的清理段。拿到 None 说明是被退出信号
+  // 打断的，仍要走完快照落盘与 DISCONNECT。
+  let served = @async.handle_cancellation(() => {
+    serve(client, hold, once, received, snapshot_path)
+  })
+  let signalled = served is None
+  let result = match served {
+    Some(value) => value
+    None => Ok(())
+  }
   // 退出前再落一次快照；被杀进程走不到这里，最后一次保存由服务循环兜底。
   match snapshot_path {
     Some(path) => @native.save_atomic(path, client.session_snapshot())
     None => ()
   }
   let closed = client.disconnect()
+  // 被信号打断时，运行时收尾会按 KilledBySignal 重新抛出信号（退出码 143）。
+  // 清理已完成，这里显式以 0 退出，跳过那段重抛。
+  if signalled {
+    @env.exit(0)
+  }
   match result {
     Err(_) => result
     Ok(_) => closed
@@ -195,7 +210,12 @@ async fn serve(
   received : Array[Bool],
   snapshot_path : String?,
 ) -> Result[Unit, String] {
-  while hold || !once || !received[0] {
+  while @core.serve_continue(
+          hold,
+          once,
+          received[0],
+          @async.is_being_cancelled(),
+        ) {
     match client.poll_loop(1, 1000) {
       Ok(_) =>
         match snapshot_path {
@@ -213,12 +233,16 @@ async fn serve(
         }
       Err(reason) => return Err(reason)
     }
+    // poll_loop 是同步 native 调用，占住主线程；事件循环只在协程挂起点
+    // 处理信号总线。每轮让出一次，退出信号的取消标记才能被设置，下一轮
+    // 顶部的 is_being_cancelled() 才读得到。
+    @async.pause()
   }
   Ok(())
 }
 
 ///|
-fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
+async fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
   let mut will_topic : String? = None
   let mut will_message = ""
   let mut will_qos = @protocol.qos0()
@@ -293,10 +317,24 @@ fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
     client.is_session_present().to_string(),
   )
   if hold {
-    // 保持连接，等待外部终止：被杀进程不会发 DISCONNECT，broker 据此发布遗嘱。
-    return client.poll_loop(100000, 1000)
+    // 保持连接等待外部终止。收到 SIGTERM / Ctrl+C 时优雅退出：发 DISCONNECT，
+    // 遗嘱不再发布；被硬终止（SIGKILL / taskkill /F）走不到这里，broker 据此
+    // 发布遗嘱。
+    while !@async.is_being_cancelled() {
+      match client.poll_loop(1, 1000) {
+        Ok(_) => ()
+        Err(reason) => return Err(reason)
+      }
+      // 同 serve：每轮挂起一次，让事件循环处理信号总线。
+      @async.pause()
+    }
   }
-  return client.disconnect()
+  let signalled = @async.is_being_cancelled()
+  let closed = client.disconnect()
+  if signalled {
+    @env.exit(0)
+  }
+  return closed
 }
 
 ///|

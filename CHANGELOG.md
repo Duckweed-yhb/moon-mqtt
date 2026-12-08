@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 修复 GitHub runner 上 Mosquitto 持久化互操作的 AppArmor 路径拒绝：run `48055739632` 已证明 runner 临时目录对 uid 1001 的 DAC 探针可写，但 broker 处于 `mosquitto (enforce)` profile，策略只放行 `/var/lib/mosquitto/mosquitto.db{,.new}`，因此仍在写 `db.new` 时 EACCES。受限环境现在只让 R2-C 使用策略精确放行的标准数据目录，并以 `mosquitto` 账号启动该独立 broker；普通环境仍使用隔离临时目录。进入场景前拒绝覆盖已有数据库，期间只临时补 runner 的只读诊断权限，结束后仅删除本场景的两个数据库文件并恢复目录 mode，绝不递归删除包管理目录。配置、QoS/会话断言与失败诊断保持不变。
+
 - CLI 优雅退出：长驻 `sub --hold` 与 `will --hold` 收到 SIGTERM / SIGINT 后走完快照落盘与 `DISCONNECT` 再以 0 退出，不再裸断 TCP。退出判定抽成纯计算函数 `core.serve_continue(hold, once, received, signaled)`（`core/signal_exit.mbt`），服务循环每轮读 `@async.is_being_cancelled()` 并 `@async.pause()` 让出，事件循环才能把取消标记置上；清理段用 `@async.handle_cancellation` 包住，避免取消在挂起点 unwind 掉断开流程，清理完显式 `@env.exit(0)` 跳过运行时的 `KilledBySignal` 重抛。补 7 条 `serve_continue` 纯计算用例，四后端 285/223→292/230。
 - 新增 `scripts/check_signal_graceful_exit.py` 真链路验收：起本地 Mosquitto，分别投递 POSIX `SIGTERM` 与 `SIGINT`（两个独立用例、各自独立 broker），断言 broker `-v` 日志出现 `Received DISCONNECT from moon-sig-graceful`（裸断开只记 `closed its connection`）且进程退出码 0；Ubuntu 22.04.5 实测 `SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`，两类信号退出码与断连路径一致。非 POSIX 平台（含 Windows）跳过并标 `skipped`，Windows Ctrl+C 控制台路径仍未验证。
 - Harness 语义隔离：持久会话恢复场景 R2-A 的异常掉线改为显式 `SIGKILL`（POSIX）/ `TerminateProcess`（Windows）。该场景语义就是进程被无条件杀死，不能让客户端收到 SIGTERM 后发 DISCONNECT，否则 broker 清掉持久会话、重投对照失效；`finish()` 超时补 SIGKILL 的兜底保留。

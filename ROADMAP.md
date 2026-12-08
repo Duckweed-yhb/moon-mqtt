@@ -135,6 +135,10 @@
 - native 不做异步 / 回调 IO：保持阻塞式，定位是 CLI 与边缘遥测
 - 不做 MQTT 5.0 的全量 reason code：先把 3.1.1 打透
 
+## 2026-12-08 runner 持久化修复补充
+
+run `48055739632` 已把强制来源坐实为 AppArmor：runner 对 `RUNNER_TEMP` 的 DAC 写探针成功，Mosquitto profile 仍拒绝该目录的 `mosquitto.db.new`；策略仅放行 `/var/lib/mosquitto/mosquitto.db{,.new}`。当前实现改为：受限环境使用该精确路径并以 `mosquitto` 账号运行 R2-C broker，普通环境继续使用隔离临时目录。已有数据库会触发拒绝覆盖；清理只删除场景创建的两个固定文件并恢复目录 mode。状态：本地静态与 MoonBit 全目标回归完成，等待推送后的 GitHub runner 最终确认。
+
 ## 历史 bug 修复
 
 - `set_session_store` 缺 `-> Unit`（wasm-gc 宽松没报，native 严格报）

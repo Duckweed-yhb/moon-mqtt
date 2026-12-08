@@ -357,6 +357,21 @@ def ensure_traversal(path: pathlib.Path) -> None:
         print(f"traversal restored: {parent} {mode:03o} -> {mode | 0o001:03o}", flush=True)
 
 
+def ensure_observable_directory(path: pathlib.Path) -> None:
+    """让 runner 能列出本场景数据库，结束时恢复包目录原 mode。"""
+    mode = path.stat().st_mode & 0o7777
+    wanted = mode | 0o005
+    if wanted == mode:
+        return
+    subprocess.run(
+        ["sudo", "-n", "chmod", f"{wanted:03o}", str(path)],
+        check=True,
+        capture_output=True,
+    )
+    TRAVERSAL_RESTORES.append((str(path), mode))
+    print(f"observable dir: {path} {mode:03o} -> {wanted:03o}", flush=True)
+
+
 def verify_writable(path: pathlib.Path) -> bool:
     """用 broker 同一个 uid 试写一次，启动 broker 前把可写性定性清楚。
 
@@ -385,6 +400,30 @@ def verify_writable(path: pathlib.Path) -> bool:
     return True
 
 
+def verify_writable_as(path: pathlib.Path, user: str) -> bool:
+    """用受限 broker 的真实运行账号做 DAC 写探针。"""
+    probe = path / f".moon-mqtt-probe-{os.getpid()}"
+    touched = subprocess.run(
+        ["sudo", "-n", "-u", user, "touch", str(probe)],
+        capture_output=True,
+        text=True,
+    )
+    if touched.returncode != 0:
+        detail = (touched.stderr or touched.stdout or "touch failed").strip()
+        print(
+            f"persist-probe writable=false user={user} dir={path} error={detail}",
+            flush=True,
+        )
+        return False
+    subprocess.run(
+        ["sudo", "-n", "-u", user, "rm", "-f", str(probe)],
+        check=False,
+        capture_output=True,
+    )
+    print(f"persist-probe writable=true user={user} dir={path}", flush=True)
+    return True
+
+
 def persistence_dir(
     directory: pathlib.Path, broker: str
 ) -> tuple[pathlib.Path, bool, bool]:
@@ -400,7 +439,34 @@ def persistence_dir(
     进，才能归因到 LSM。执行顺序固定为：准备目录 → ensure_traversal →
     verify_writable（与 broker 同 uid）→ 启动 broker。
     """
-    del directory, broker
+    del directory
+    if broker_sandboxed(broker):
+        # Runner profile only allows the exact mosquitto.db(.new) policy path.
+        # Keep the broker uid aligned with the package-owned data directory.
+        ensure_broker_dir(BROKER_DATA_DIR, "750")
+        for name in ("mosquitto.db", "mosquitto.db.new"):
+            existing = BROKER_DATA_DIR / name
+            # The runner cannot traverse a package-owned 0750 directory yet;
+            # test existence through sudo before changing any mode, so a
+            # refusal leaves the host completely untouched.
+            if subprocess.run(
+                ["sudo", "-n", "test", "-e", str(existing)],
+                check=False,
+                capture_output=True,
+            ).returncode == 0:
+                raise RuntimeError(
+                    "refusing to overwrite existing Mosquitto persistence file: "
+                    + str(existing)
+                )
+        ensure_observable_directory(BROKER_DATA_DIR)
+        writable = verify_writable_as(BROKER_DATA_DIR, "mosquitto")
+        print(
+            f"broker persistence dir: {BROKER_DATA_DIR} "
+            "(policy path, broker-user=mosquitto)",
+            flush=True,
+        )
+        return BROKER_DATA_DIR, True, writable
+
     base = pathlib.Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir())
     base.mkdir(parents=True, exist_ok=True)
     path = base / f"moon-mqtt-persist-{os.getpid()}-{int(time.time() * 1000)}"
@@ -413,15 +479,34 @@ def persistence_dir(
 
 def drop_persistence_dir(path: pathlib.Path, needs_sudo: bool) -> None:
     if needs_sudo:
+        # The policy path is package-managed: remove only files created by this
+        # scenario. Pre-existing files are rejected before the broker starts.
         subprocess.run(
-            ["sudo", "-n", "rm", "-rf", str(path)], check=False, capture_output=True
+            [
+                "sudo", "-n", "rm", "-f",
+                str(path / "mosquitto.db"), str(path / "mosquitto.db.new"),
+            ],
+            check=False,
+            capture_output=True,
         )
+    else:
+        shutil.rmtree(path, ignore_errors=True)
     for target, mode in reversed(TRAVERSAL_RESTORES):
         subprocess.run(
             ["sudo", "-n", "chmod", f"{mode:03o}", target],
             check=False, capture_output=True,
         )
     TRAVERSAL_RESTORES.clear()
+
+
+def persistence_broker_command(
+    broker: str, conf: pathlib.Path, restricted: bool
+) -> list[str]:
+    """持久化 broker 的启动命令，受限环境与数据目录属主保持同一身份。"""
+    command = [broker, "-c", str(conf), "-v"]
+    if restricted:
+        return ["sudo", "-n", "-u", "mosquitto", *command]
+    return command
 
 
 def dir_listing(path: pathlib.Path) -> list[str]:
@@ -1305,7 +1390,7 @@ def main() -> int:
                 broker,
             )
             persist_server = subprocess.Popen(
-                [broker, "-c", str(persist_conf), "-v"],
+                persistence_broker_command(broker, persist_conf, persist_dir_sudo),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
             )
             attach_reader(persist_server)
@@ -1349,6 +1434,16 @@ def main() -> int:
                 persist_server.wait(timeout=5)
                 diag_facts["old_broker_exit_code"] = persist_server.returncode
                 db_file = pathlib.Path(persist_dir) / "mosquitto.db"
+                if persist_dir_sudo:
+                    # The file belongs to the dedicated mosquitto account. This
+                    # harness created it and removes it in finally; make it
+                    # runner-readable so the existing fail-fast diagnostics can
+                    # inspect bytes without running the whole harness as root.
+                    subprocess.run(
+                        ["sudo", "-n", "chmod", "644", str(db_file)],
+                        check=False,
+                        capture_output=True,
+                    )
                 diag_facts["db_after_old_stop_exists"] = db_file.exists()
                 diag_facts["db_after_old_stop_bytes"] = (
                     db_file.stat().st_size if db_file.exists() else 0
@@ -1371,7 +1466,7 @@ def main() -> int:
 
                 # 重启带落盘持久化的 broker；会话应从 mosquitto.db 恢复。
                 persist_server = subprocess.Popen(
-                    [broker, "-c", str(persist_conf), "-v"],
+                    persistence_broker_command(broker, persist_conf, persist_dir_sudo),
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                 )
                 attach_reader(persist_server)

@@ -99,7 +99,13 @@ VM 复测（Ubuntu 22.04.5，mosquitto 2.0.11，无 AppArmor）：
 - 受限目录模拟（子目录 `chmod 500`）：`persist-probe writable=false uid=1234 dir=... error=Permission denied (EACCES) ancestors: ...`；`sandbox_path_rules()` 在无策略主机摘出 `none`。
 - 纯函数单测 `scripts/test_persist_db_check.py` 8 条：Windows 2 条 POSIX-only 跳过，VM 8/8 通过。
 
-未决口径：换目录是绕开系统目录权限与路径约束，不证明 runner 上不存在 LSM；强制来源（AppArmor 策略 vs 父目录属主/uid）仍需下一次推送后的 runner 失败 artifact 复核。本轮未把降级标成 PASS，未放宽 `session_present=true` 断言。
+### GitHub runner AppArmor 精确路径修复（2026-12-08）
+
+后续 run `48055739632` 给出了决定性证据：`RUNNER_TEMP` 下目录为 uid/gid 1001、mode 0700，runner 写探针成功；Mosquitto 进程却处于 `mosquitto (enforce)`，策略摘录只允许 `/var/lib/mosquitto/mosquitto.db` 与 `.new`，broker 写 runner 临时目录的 `mosquitto.db.new` 仍被 EACCES 拒绝。因此“换到 runner 临时目录”只能排除 DAC，不能绕过 LSM。
+
+当前修复按环境分流：普通系统继续用隔离临时目录；检测到受限 profile 时，R2-C 使用策略精确放行的 `/var/lib/mosquitto/mosquitto.db`，并通过 `sudo -u mosquitto` 让独立 broker 与包目录属主一致。场景启动前若 `mosquitto.db` 或 `.new` 已存在则拒绝执行，避免覆盖系统/用户数据；场景结束只删除这两个由测试创建的文件并恢复目录 mode，不递归删除 `/var/lib/mosquitto`。协议断言没有降级：仍要求首次关停生成数据库、重启后 `session_present=true` 且 QoS1/QoS2 排队消息完整送达。
+
+最终口径：run `48055739632` 已区分 DAC 与 LSM，强制来源不再是未决项；当前代码修复仍需推送后的新 runner run 作为最终通过证据。本轮未把降级标成 PASS，也未放宽 `session_present=true` 断言。
 
 ## Performance regression baseline
 

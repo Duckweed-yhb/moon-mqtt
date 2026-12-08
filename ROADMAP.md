@@ -21,9 +21,9 @@
 | 条目 | 优先级 | 现状 | 验收标准 | 证据来源 | 状态 |
 |---|---|---|---|---|---|
 | CI Mosquitto persist 场景（R2-C） | P1 | run `48021802811`（head `1d3208a`，Ubuntu 26.04 / mosquitto 2.0.22）重连报 `session_present=false`；本地 Windows 2.1.4 完整 harness 19/19 过；云主机 Ubuntu 22.04 上 2.0.11 与源码编译 2.0.22 普通环境均恢复正常，已排除 broker 版本回归。根因未坐实，倾向 runner 强制 AppArmor 对策略目录库文件写/读受限。本轮只补诊断证据采集（前后 PID、退出码、库文件存在性与字节数、目录清单、配置原文、两段 broker 日志、等待窗口逐轮观察行）与失败 artifact 上传，未宣称修复，未放宽 `session_present=true` 断言。 | 在等价受限环境复现 `session_present=false` 并定位到具体成因；或失败 artifact 给出 broker 拒绝写库/读库的直接日志；修复后 R2-C 在 CI 保持 `session_present=true` 通过。 | CI run `48021802811` job `147324454316`；本地 harness `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`；vm 复现脚本 `work/repro_persist.py`；本轮 harness 诊断包（`/tmp/moon-mqtt-interop-diag-*`）。 | 阻塞：runner 专属因素在本机与云主机无法等价复现，缺 broker `-v` 内部日志；待下一轮红点 artifact 取证。 |
-| Windows 真实控制台 Ctrl+C 优雅断连 | P2 | 运行时在 Windows 注册控制台处理器、默认把 SIGINT 纳入全局取消掩码；POSIX SIGTERM 真链路由 `check_signal_graceful_exit.py` 断言（Linux `executed=1 sigterm=1`）。代理/CI 环境 stdin/stdout 被重定向、无附加真实控制台（`GetConsoleWindow` 为空），无法稳定向子进程进程组注入 `CTRL_C_EVENT`；真实控制台 Ctrl+C 链路未在本机跑通。 | 在带真实控制台的受控环境向 `CREATE_NEW_PROCESS_GROUP` 子进程发 `CTRL_C_EVENT`，断言 CLI 退出码 0 且 broker 收到显式 `DISCONNECT`；否则长期保留为已知限制。 | 本机探针：父进程 `GetConsoleWindow=0`，`GenerateConsoleCtrlEvent` 返回成功但子进程 10s 未退出、无 DISCONNECT；`scripts/check_signal_graceful_exit.py` skip 分支；README / README_EN「已知边界」。 | 未开始：Windows 真实控制台验证待有控制台环境；当前以限制清单收口。 |
+| Windows 真实控制台 Ctrl+C 优雅断连 | P2 | 产品层优雅退出已落地：CLI 服务循环每轮读运行时全局取消标记，信号打断后走完快照落盘与 `DISCONNECT`，退出码 0；退出判定抽成纯计算 `core.serve_continue`（7 条单测）。POSIX SIGTERM 真链路由 `check_signal_graceful_exit.py` 断言（Linux `executed=1 sigterm=1`）。SIGINT 与 SIGTERM 共用同一取消分支，但脚本只独立断言了 SIGTERM，未单独跑 SIGINT 用例。代理/CI 环境 stdin/stdout 被重定向、无附加真实控制台（`GetConsoleWindow` 为空），无法稳定向子进程进程组注入 `CTRL_C_EVENT`；真实控制台 Ctrl+C 链路未在本机跑通。 | 在带真实控制台的受控环境向 `CREATE_NEW_PROCESS_GROUP` 子进程发 `CTRL_C_EVENT`，断言 CLI 退出码 0 且 broker 收到显式 `DISCONNECT`；否则长期保留为已知限制。POSIX 侧补一条独立 SIGINT 用例，与 SIGTERM 分别断言。 | 本机探针：父进程 `GetConsoleWindow=0`，`GenerateConsoleCtrlEvent` 返回成功但子进程 10s 未退出、无 DISCONNECT；`scripts/check_signal_graceful_exit.py` skip 分支；README / README_EN「已知边界」。 | 未开始：Windows 真实控制台验证待有控制台环境；当前以限制清单收口。 |
 | WS harness 进 CI | P1 | `check_websocket_interop.py` 本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）实测 PASS；CI 单列 `websocket-interop` job，run `48021802811` 该 job success。 | 本地 ws 往返在 CI 持续通过；与主 19 场景计数契约保持分离，互不漂移。 | `.github/workflows/ci.yml` `websocket-interop`；run `48021802811`；README 本机 WS 小节。 | 已完成 |
-| 浏览器 E2E 切本地端点 | P1 | `check_browser_e2e.py` 默认连公共 EMQX WS；页面端点可用 `host`/`port` URL 参数或 `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 注入本地端点，但 CI 浏览器链路仍走公共 EMQX。 | 无头浏览器页面链路改走本地 Mosquitto WS 端点，移除对公共 EMQX 的网络依赖；公共端点保留为可选开关。 | README 浏览器 E2E 小节；`docs/WS-SPIKE.md`。 | 未开始 |
+| 浏览器 E2E 切本地端点 | P1 | `check_browser_e2e.py` 默认在回环随机端口起独立 Mosquitto WS listener，无头浏览器页面连本地 `ws://127.0.0.1:<port>`；公共 EMQX 保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，`MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 可注入外部 broker。本机 Windows（Mosquitto 2.1.4）两轮实测 PASS，日志端点形如 `local 127.0.0.1:<port>`。CI `browser-e2e` job 已改为先装 mosquitto 再起本地 broker；runner 首跑待推送后由 CI 确认，本轮未在 runner 上执行。 | 无头浏览器页面链路走本地 Mosquitto WS 端点，移除对公共 EMQX 的网络依赖；本地往返在 CI 持续通过；公共端点仅作兜底。 | 本机两轮 E2E 日志 `browser E2E: PASS (local 127.0.0.1:52456 / :59482; connect, subscribe, publish, reconnect, resubscribe)`；`.github/workflows/ci.yml` `browser-e2e`；`scripts/check_browser_e2e.py`。 | 已完成：本机本地端点链路验证通过；CI runner 首跑待下一次推送。 |
 | TLS 最小实现 | P3 | 仅设计稿 `docs/TLS_SCOPE.md` 与 `transport/tls.mbt` 占位骨架；握手/加解密后端未接入，入口返回未实现错误；本轮不实现握手。 | 按 `docs/TLS_SCOPE.md`「最小实现前置条件与验收标准」：本地自签证书测试向量、本地 Mosquitto TLS 端口互操作、握手成功与校验失败两类端到端用例、文档状态同步。 | `docs/TLS_SCOPE.md`；`transport/tls.mbt`；CHANGELOG 0.3.19 段。 | 未开始 |
 | 发布版本与源码分叉 | P2 | README 安装锚点 `@0.3.19`；源码已含会话快照 API、`will` 子命令、QoS2 去重、恢复指标等未单独发版的能力；本仓不改版本号、不建 tag，是否发版由用户决定。 | 发版前由 `check-release.ps1` 核对 `moon.mod` / CHANGELOG / README 三处版本一致；未发布改动并入下一版本号。 | `moon.mod`；`CHANGELOG.md`；`scripts/check-release.ps1`。 | 进行中 |
 
@@ -110,6 +110,7 @@
 
 - 独立本机 WebSocket 互操作脚本：随机端口 + 临时目录起 Mosquitto WS listener，MQTT.js 双对端 `ws://` 往返；本机实跑 `WEBSOCKET_INTEROP executed=1 ws=1`，已进 CI 单列 `websocket-interop` job。
 - TLS 设计稿 `docs/TLS_SCOPE.md` 与 `transport/` 最小骨架：配置结构与字节接缝就位，握手未验证；补 3 条骨架白盒回归，Native 282→285，JS/Wasm/Wasm-GC 各 223。
+- 浏览器 E2E harness 默认起本地 Mosquitto WS listener，无头浏览器页面连本地端点；本机 Windows 两轮实测 PASS，公共 EMQX 保留为 `MOON_MQTT_E2E_BROKER=public` 兜底；CI `browser-e2e` job 同步改本地 broker，runner 首跑待推送后确认。
 
 ## 下一阶段（12 月起）
 
@@ -119,7 +120,7 @@
 - [x] 会话快照、版本化 JSON 与 Native 原子文件落盘；恢复路径覆盖 QoS 1/2、入站去重、订阅和 Packet ID。
 - [x] 真实 broker 崩溃/重启的端到端场景：客户端进程在 QoS2 PUBREC 后退出、重启加载文件快照对重发 DUP PUBLISH 去重（R3-A）；`persistence true` broker 重启后从落盘会话恢复并送达排队 QoS1/QoS2（R2-C）。
 - [x] 本机独立 WebSocket broker harness：Mosquitto `protocol websockets` listener + MQTT.js 双对端 `ws://` 往返（`scripts/check_websocket_interop.py`），本机已验证，已接入 CI（`websocket-interop` job）。
-- [ ] 浏览器 E2E 改走本地 WS 端点、移除浏览器 CI 对公共 EMQX 的依赖（当前本地脚本覆盖的是 broker ws 往返，不是无头浏览器页面链路）。
+- [x] 浏览器 E2E harness 改走本地 Mosquitto WS 端点（本机 Windows 实测 PASS），移除浏览器链路对公共 EMQX 的默认依赖；CI `browser-e2e` job 同步改为本地 broker，runner 首跑待推送后确认；公共 EMQX 仅保留兜底开关。
 - [ ] 会话保存、恢复、重放的延迟和内存基线，并与成熟客户端形成可复现对照。
 - [ ] 异步 / 回调封装（保持 native 阻塞式 API 不变，另起一层）：`async/` 非阻塞外观骨架已立（`AsyncClient` + 待发 / 事件队列），真实非阻塞 IO 运行时待接
 - [ ] 浏览器 demo 增加手动 publish 输入框（当前是 SUBACK 后自动发一条）

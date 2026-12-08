@@ -25,7 +25,7 @@ The persistent-session row covers four harness cases. In R2-A the persistent cli
 
 The local Mosquitto job deliberately uses a fresh broker in Mosquitto 2.x local-only mode and a random loopback port. It therefore tests the client rather than depending on a public service or machine-wide broker state. The CLI accepts `--qos 0|1|2`; QoS 1 remains the backward-compatible default. The `sub` and `will` commands accept `--no-clean`, `--hold`, and `--client-id`; `sub` additionally accepts `--snapshot PATH` to load a session snapshot at startup and save it on exit; `will` additionally accepts `--will-qos` and `--will-retain`.
 
-The harness records every executed scenario once and fails if the count or category split drifts from the expected baseline (19 scenarios: 10 core, 5 Will, 4 recovery); a duplicate or missing scenario exits non-zero. Its final line `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4` is grepped by CI, so the run log shows coverage directly instead of only a bare PASS. The broker endpoint is overridable through `MOON_MQTT_BROKER_HOST` (default `127.0.0.1`) and `MOON_MQTT_BROKER_PORT` (default a random free port); the MQTT.js peer reads the host from the same environment variable. No absolute machine paths are used.
+The harness records every executed scenario once and fails if the count or category split drifts from the expected baseline (19 scenarios: 10 core, 5 Will, 4 recovery); a duplicate or missing scenario exits non-zero. The summary also carries `skipped=N` for scenarios downgraded on environment capability; skipped scenarios are not counted as executed or as PASS, and a downgraded run exits non-zero. Its final line `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4` is grepped by CI, so the run log shows coverage directly instead of only a bare PASS. The broker endpoint is overridable through `MOON_MQTT_BROKER_HOST` (default `127.0.0.1`) and `MOON_MQTT_BROKER_PORT` (default a random free port); the MQTT.js peer reads the host from the same environment variable. No absolute machine paths are used.
 
 Two platform details are handled explicitly rather than left to chance. Stopping a long-running CLI: the CLI now installs graceful exit for exit signals, so POSIX `terminate()` (SIGTERM) makes the serve loop finish its snapshot write and send `DISCONNECT` before exiting 0; the harness still keeps a SIGKILL escalation for a process that has not exited inside its wait window, and the abnormal-drop recovery scenario deliberately uses SIGKILL/TerminateProcess so the broker is not told about a clean disconnect. Windows `terminate()` is `TerminateProcess` and exits immediately, so a SIGTERM-only harness looks green locally and stalls on Linux. Persistence directories: the broker writes `mosquitto.db` under `persistence_location`, and the Windows build cannot open such a path when it contains non-ASCII characters. The failure is silent — a restart reports `session_present=false` instead of the broker refusing to start — so the harness keeps interop artifacts in the system temp directory, refuses a non-ASCII base and names `MOON_MQTT_INTEROP_TMP` as the override, and decodes broker logs as UTF-8 with replacement to keep the reader thread alive on non-UTF-8 console output. Both cases were reproduced and fixed against Ubuntu 22.04 (mosquitto 2.0.11) as well as Windows; the Ubuntu run reports the same 19-scenario summary.
 
@@ -74,6 +74,32 @@ A separate script, `scripts/check_websocket_interop.py`, starts an independent M
 口径边界：本主机无 AppArmor，模拟的是 Unix 权限拒绝，不能证明 runner 上的拒绝具体来自 AppArmor 策略还是目录属主/uid 不匹配；强制来源仍待下一次推送后的 runner 失败 artifact（broker `-v` 内部日志、库文件读写拒绝记录）取证。本轮不宣称 CI 红点已修复，也未放宽 `session_present=true` 断言。
 
 fail-fast 覆盖判定：`e451aa5` 在首次关停之后、重启之前断言 `mosquitto.db` 存在，缺失则把 broker 日志尾带进 `RuntimeError`。据此对照——`dir-not-writable`、`missing-parent-ro` 两类被覆盖（db 缺失即抛错）；`existing-db-ro-file` 为 n/a；「db 存在但二次启动读库失败」的假设分支本轮未触发，现有 fail-fast 仍覆盖不到。探针面向 POSIX（`chmod` 与可选 `sudo`），Windows 上不适用。
+
+### Linux 第四轮实测（2026-12-08，runner 注解实证 + 换目录主修法）
+
+复核侧在 CI run `48044434676`（sha `7f60615`）取到本 job 的 broker 内部日志注解：
+
+> `Error saving in-memory database, unable to open /var/lib/mosquitto/moon-mqtt-persist-4081-1796727309922//mosquitto.db.new for writing.` / `Error: Permission denied.`
+
+由此坐实：broker 真的尝试写库，失败点是临时文件 `mosquitto.db.new` 的创建/写入被拒（EACCES）；不是没触发落盘，也不是版本回归。runner broker 为 2.0.22，本地 Ubuntu 22.04 为 2.0.11，普通环境本地绿与 runner 红可以同时成立。
+
+本轮改动口径：
+
+- 持久化目录选址改到 `RUNNER_TEMP`（未设置时退路 `/tmp/moon-mqtt-persist-<pid>-<ts>`），不再建在 `/var/lib/mosquitto` 下；一次绕开包默认 `0750 mosquitto:mosquitto`（other 无 x，runner 用户无法遍历父目录）与 AppArmor 路径规则两个雷，且不对共享系统目录做 `sudo chmod`。配置里 `persistence_location` 去掉尾斜杠，避免注解路径出现 `//mosquitto.db.new` 双斜杠。
+- `ensure_traversal()` / `verify_writable()` / `sandbox_path_rules()` 保留为判据工具，执行顺序固定为：准备目录 → `ensure_traversal()` → `verify_writable()`（与 broker 同 uid 试写探针）→ 启动 broker。探针通过/失败各打一行：`persist-probe writable=true uid=... dir=...`；失败行带 errno 文本与祖先目录 mode 列表，形如 `persist-probe writable=false uid=1234 dir=... error=Permission denied (EACCES) ancestors: ...`。判据：探针可写而 broker 仍写不进，只能归因 LSM；探针与 broker 都写不进才是目录权限问题。
+- fail-fast 补第二分支：库文件存在但二次启动打不开/不可读/损坏时抛出，异常带具体路径 + errno 文本（形如 `Permission denied (EACCES): <path>`）。该分支与「库根本没写成」（首次关停后 db 缺失）分支判据、异常文本分开，互不吞掉。
+- 启动前探测不可写时，R2-C 走显式降级：`R2-C skipped=1 reason=persist-path-not-writable`；`skipped` 单列计数，不计入 executed 与通过数，降级退出非 0，不标 PASS。摘要行追加 `skipped=N` 字段，正常路径仍匹配 CI 的 `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4` 子串断言。
+
+VM 复测（Ubuntu 22.04.5，mosquitto 2.0.11，无 AppArmor）：
+
+- 主 harness：`MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4 skipped=0`，PASS。
+- 探针与环境诊断实测行：
+  - `persist-probe writable=true uid=1234 dir=/tmp/moon-mqtt-persist-1115-1796729216436`
+  - `persist diag: uid=1234 gid=1234 dir=/tmp/moon-mqtt-persist-1115-1796729216436 mode=0o700 access=rwx parent=/tmp mode=0o1777 access=rwx apparmor=kernel=no apparmor=unknown`
+- 受限目录模拟（子目录 `chmod 500`）：`persist-probe writable=false uid=1234 dir=... error=Permission denied (EACCES) ancestors: ...`；`sandbox_path_rules()` 在无策略主机摘出 `none`。
+- 纯函数单测 `scripts/test_persist_db_check.py` 8 条：Windows 2 条 POSIX-only 跳过，VM 8/8 通过。
+
+未决口径：换目录是绕开系统目录权限与路径约束，不证明 runner 上不存在 LSM；强制来源（AppArmor 策略 vs 父目录属主/uid）仍需下一次推送后的 runner 失败 artifact 复核。本轮未把降级标成 PASS，未放宽 `session_present=true` 断言。
 
 ## Performance regression baseline
 

@@ -56,3 +56,25 @@ broker ──TLS record──► transport/TlsClient（握手 + 加解密）
 
 - 骨架已写：`transport/tls.mbt`（配置结构 + 字节接缝占位）与 `transport/tls_wbtest.mbt`（3 条白盒：连接入口返回未实现、默认配置语义、字节接缝返回未实现）。
 - 握手未验证：未接入任何 TLS 后端，`connect_tls` 当前返回 `Err("TLS transport skeleton: handshake not implemented")`，本机没有跑通真实 TLS 握手，也没有收发过一帧加密报文。骨架只固定了类型与接缝形状，不代表 TLS 链路可用。
+
+## 最小实现前置条件与验收标准（后续里程碑，本轮不实现握手）
+
+本节只定义后续轮次的推进判据，不代表当前已经具备这些能力。
+
+### 前置条件
+
+- **测试向量**：本地用 openssl / mkcert 生成一套自签 CA、服务端证书与私钥，用于正向握手；另备一份过期或主机名不匹配的证书，用于校验失败路径。
+- **互操作 broker 目标**：本地 Mosquitto 起 TLS 监听（如 `listener 8883` 配 `cafile` / `certfile` / `keyfile`），对端可用 Eclipse Paho 或 MQTT.js 经 `mqtts://` 双向核对；不依赖公共 TLS broker。
+- **后端选型**：Windows 走 Schannel，Linux/macOS 走 OpenSSL 或系统 TLS 库；FFI 边界参照 `tcp_stub.c` 的写法，落地周期再定具体链接方式。
+
+### 验收标准（全部满足才算 TLS 最小实现落地）
+
+1. `connect_tls` 完成 TCP 连接 + TLS 握手 + 证书链校验；`write` / `read_some` / `wait_read` / `close` 字节接缝与 `TcpClient` 行为对齐，明文 TCP 路径的公开签名保持不变。
+2. 端到端往返：native CLI `sub` / `pub` 经 TLS 连上本地 Mosquitto，走完 CONNECT → CONNACK → PUBLISH / SUBACK；broker `-v` 日志可见协商的 TLS 版本与密码套件。
+3. 失败路径：证书不受信、主机名不匹配或 SNI 不符时握手被拒并返回明确错误，不回落到明文连接。
+4. 测试覆盖：现有骨架白盒回归保留；补至少一条真实握手成功用例与一条校验失败用例，均走本地 broker，不访问外部公共服务。
+5. 文档同步：README、`DELIVERY.md`、`INTEROPERABILITY.md` 按实测结论更新 TLS 状态；已知限制清单与版本说明一并对齐。
+
+### 最小实现之后再评估
+
+OCSP 装订、双向 TLS 证书私钥加载与发送、会话复用、密码套件白名单等，不在最小实现范围内，落地周期再排。

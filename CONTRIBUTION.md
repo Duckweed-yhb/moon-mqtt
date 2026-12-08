@@ -12,7 +12,7 @@
 - 完整会话快照：出站 QoS 在途、入站 QoS2 去重集、订阅表与 packet-id 游标，四后端共享同一套纯计算 API；
 - CLI `sub --snapshot` 在启动时恢复快照、退出与服务循环中原子落盘；`--no-clean`、`--hold`、`--client-id`、`--qos`；
 - 本地 Mosquitto 双向互操作 harness，19 个场景（core 10 / will 5 / recovery 4），摘要行 `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`；
-- 独立本机 WebSocket 互操作脚本 `scripts/check_websocket_interop.py`，摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`，当时未接入 CI；
+- 独立本机 WebSocket 互操作脚本 `scripts/check_websocket_interop.py`，摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`，已进 CI 单列 `websocket-interop` job；
 - TLS 仅有设计稿与最小字节接缝骨架，真实握手未接入。
 
 ## ② 本期新增

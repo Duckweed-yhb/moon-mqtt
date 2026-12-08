@@ -34,7 +34,7 @@ python scripts/check_cli_loopback.py
 python scripts/check_websocket_interop.py
 ```
 
-在独立临时目录、随机端口起 Mosquitto WebSocket listener，MQTT.js 双对端经 `ws://` 完成连接、订阅、发布与收包往返；摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`。该脚本本机已验证，未接入 CI（runner mosquitto websocket 构建待确认）。
+在独立临时目录、随机端口起 Mosquitto WebSocket listener，MQTT.js 双对端经 `ws://` 完成连接、订阅、发布与收包往返；摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`。该脚本本机已验证，并在 CI 单列 `websocket-interop` job 运行。
 
 ## TLS 状态
 

@@ -27,7 +27,7 @@
 
 ### 信号真链路验收脚本
 
-- 新增 `scripts/check_signal_graceful_exit.py`：起本地 Mosquitto，native CLI 以 `--hold` 挂住订阅，投递 POSIX `SIGTERM`，断言两件事——broker 日志出现该 client 的显式 `Received DISCONNECT`（不是裸 TCP 断开的 `closed its connection`）；进程退出码为 0。非 POSIX 平台跳过并在摘要行标注 `skipped`。
+- 新增 `scripts/check_signal_graceful_exit.py`：起本地 Mosquitto，native CLI 以 `--hold` 挂住订阅，分别投递 POSIX `SIGTERM` 与 `SIGINT`（两个独立用例、各自独立 broker），断言两件事——broker 日志出现该 client 的显式 `Received DISCONNECT`（不是裸 TCP 断开的 `closed its connection`）；进程退出码为 0。非 POSIX 平台跳过并在摘要行标注 `skipped`。
 
 ### Harness 异常掉线语义隔离
 
@@ -78,7 +78,7 @@ python3 scripts/check_websocket_interop.py
 python3 scripts/check_signal_graceful_exit.py
 ```
 
-实测摘要行：`SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`。断言依据是 broker `-v` 日志：`Received DISCONNECT from moon-sig-graceful` 后接 `Client moon-sig-graceful disconnected.`；进程退出码 0。同一环境补测 `SIGINT`：退出码 0，broker 同样收到显式 `DISCONNECT`。
+实测摘要行：`SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`。断言依据是 broker `-v` 日志：`Received DISCONNECT from moon-sig-graceful` 后接 `Client moon-sig-graceful disconnected.`；两个用例进程退出码均为 0，broker 均收到显式 `DISCONNECT`，SIGTERM 与 SIGINT 行为一致。
 
 发布一致性检查：
 
@@ -106,6 +106,6 @@ pwsh scripts/check-release.ps1                    # release consistency OK @0.3.
 - **TLS 握手**：原生传输当前为普通 TCP。证书链校验、SNI / 主机名校验、OCSP、双向 TLS 均未实现；骨架握手未在真实链路上跑通。
 - **快照介质**：落盘适配器仅提供 Native 原子文件实现；JS / Wasm / Wasm-GC 侧没有对应持久化介质，快照由应用自行选择存储后端。
 - **浏览器 E2E**：E2E harness 默认起本地 Mosquitto WS listener，无头浏览器页面连本地端点（本机 Windows 实测 PASS，端点 `local 127.0.0.1:<port>`）；公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，人工打开的演示页面仍默认公共 EMQX。
-- **Windows 信号路径**：SIGTERM 真链路只在 Linux（云主机 Ubuntu）跑通。Windows 上 `TerminateProcess` / `taskkill /F` 是无条件杀死、不投递信号；Ctrl+C 经控制台控制事件走运行时注册路径，但本轮未在真实 Windows 控制台验证，结论不在此冒充通过。
+- **Windows 信号路径**：POSIX SIGTERM / SIGINT 双用例真链路只在 Linux（云主机 Ubuntu 22.04.5）跑通。Windows 上 `TerminateProcess` / `taskkill /F` 是无条件杀死、不投递信号；Ctrl+C 经控制台控制事件走运行时注册路径，但本轮未在真实 Windows 控制台验证，结论不在此冒充通过。
 - **CI runner 实跑**：`websocket-interop` job 已在 GitHub runner 上跑通（run `48021802811` success）；浏览器 E2E 切本地端点后的 runner 首跑待推送后由 CI 确认。
 - **QoS2 收敛证据**：R3-A 以入站去重集清空为收敛判据，未单独断言 PUBCOMP / PUBREL 的交互次数。

@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-"""CLI 优雅退出真链路：SIGTERM 后 broker 必须收到 DISCONNECT。
+"""CLI 优雅退出真链路：SIGTERM 与 SIGINT 后 broker 必须收到 DISCONNECT。
 
-起本地 Mosquitto，native CLI 以 ``--hold`` 挂住订阅，随后向进程投递
-POSIX SIGTERM。断言两件事：
+起本地 Mosquitto，native CLI 以 ``--hold`` 挂住订阅，随后向进程分别投递
+POSIX ``SIGTERM`` 与 ``SIGINT``（两个独立用例，各自起独立 broker）。每个用例
+断言两件事：
 
 (a) broker 侧日志里出现该 client 显式的 ``DISCONNECT``，而不是裸 TCP
     断开（裸断开在 Mosquitto ``-v`` 日志里只记 "Closed connection"，
     不会有 "Received DISCONNECT" 行）；
 (b) 进程自己退出，退出码为 0（正常退出路径，不是被兜底杀死）。
 
+运行时全局取消掩码在 Unix 上覆盖 SIGINT / SIGTERM / SIGHUP（见 MoonBit
+``core/async/internal/event_loop/signal.mbt`` 与运行时 ``signal.c`` 的信号表），
+产品层 ``handle_cancellation`` 把两类信号拦截成同一取消分支，走完快照落盘
+与 ``DISCONNECT`` 后显式以 0 退出。本脚本把 SIGINT 从「共用同一分支」升级为
+独立真链路断言。
+
 平台说明：
-- POSIX（Linux/macOS，CI 与 WSL 都走这条）：投递 ``SIGTERM``，真链路断言。
-- Windows：没有 POSIX ``kill`` / SIGTERM，``TerminateProcess`` /
+- POSIX（Linux/macOS，CI 与 WSL 都走这条）：分别投递 ``SIGTERM``、``SIGINT``，
+  两个都 PASS 才算通过，摘要 ``executed=2 sigterm=1 sigint=1``。
+- Windows：没有 POSIX ``kill`` / SIGTERM / SIGINT，``TerminateProcess`` /
   ``taskkill /F`` 无条件杀死、不投递信号；本脚本在 Windows 上跳过真链路，
   摘要行记 ``skipped``。MoonBit 运行时在 Windows 注册了控制台处理器并默认
   把 SIGINT 纳入全局取消掩码，但本机代理与 CI 环境的 stdin/stdout 被重定向、
@@ -40,6 +48,11 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BROKER_HOST = os.environ.get("MOON_MQTT_BROKER_HOST", "127.0.0.1")
 CLIENT_ID = "moon-sig-graceful"
+# (摘要标签, POSIX 信号)。两个用例各自起独立 broker，避免会话/日志互相污染。
+SIGNAL_CASES = [
+    ("sigterm", signal.SIGTERM),
+    ("sigint", signal.SIGINT),
+]
 
 
 def require(name: str) -> str:
@@ -119,20 +132,9 @@ def moon_native_exe() -> str:
     return str(hits[0])
 
 
-def main() -> int:
-    if os.name != "posix":
-        print(
-            "SIGTERM 真链路未执行：当前平台无 POSIX SIGTERM；"
-            "Windows 真实控制台 Ctrl+C 未验证：代理/CI 环境无附加控制台，"
-            "无法稳定注入 CTRL_C_EVENT；已由 POSIX SIGTERM 真链路覆盖。"
-        )
-        print("SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-console-ctrlc")
-        return 0
-
-    broker = require("mosquitto")
-    exe = moon_native_exe()
+def run_case(broker: str, exe: str, label: str, sig: int) -> None:
+    """跑单个信号用例：起独立 broker，挂住订阅，投信号，断言 rc=0 + DISCONNECT。"""
     port = free_port()
-
     server = subprocess.Popen(
         [broker, "-p", str(port), "-v"],
         stdout=subprocess.PIPE,
@@ -142,6 +144,7 @@ def main() -> int:
         errors="replace",
     )
     broker_lines = attach_reader(server)
+    sub: subprocess.Popen[str] | None = None
     try:
         wait_broker(port, server)
 
@@ -154,23 +157,24 @@ def main() -> int:
         client_lines = attach_reader(sub)
         wait_line(sub, "SUBACK interop/sig/# QoS 1")
 
-        # 投递 SIGTERM：MoonBit async 运行时把信号转成全局取消标记，服务
-        # 循环在下一轮挂起点读到取消，handle_cancellation 拦截 unwind 后
-        # 走完 disconnect() 发 DISCONNECT，再以退出码 0 返回。
-        sub.send_signal(signal.SIGTERM)
+        # 投递信号：MoonBit async 运行时把信号转成全局取消标记，服务循环在
+        # 下一轮挂起点读到取消，handle_cancellation 拦截 unwind 后走完
+        # disconnect() 发 DISCONNECT，再以退出码 0 返回。SIGINT 与 SIGTERM
+        # 走同一取消分支，但这里各自独立断言真链路。
+        sub.send_signal(sig)
         try:
             sub.wait(timeout=10)
         except subprocess.TimeoutExpired:
             sub.kill()
             sub.wait(timeout=5)
-            raise RuntimeError("SIGTERM 后进程未在 10s 内优雅退出")
+            raise RuntimeError(f"{label} 后进程未在 10s 内优雅退出")
 
         # (b) 正常退出码：清理完成后 CLI 显式以 0 退出，不走运行时按信号
-        # 重抛的 KilledBySignal（那条路径退出码是 143）。
+        # 重抛的 KilledBySignal（那条路径退出码是 130/143）。
         if sub.returncode != 0:
             client_out = "\n".join(client_lines)
             raise RuntimeError(
-                f"进程退出码 {sub.returncode}（期望 0）:\n{client_out}"
+                f"{label} 进程退出码 {sub.returncode}（期望 0）:\n{client_out}"
             )
 
         # 给 broker 处理并落一行 DISCONNECT 日志留一点时间。
@@ -190,20 +194,44 @@ def main() -> int:
         # "Received DISCONNECT"，说明是裸 TCP 断开，优雅路径没走到。
         if not disconnect_line:
             raise RuntimeError(
-                "broker 日志未收到该 client 的显式 DISCONNECT；\n"
+                f"{label}：broker 日志未收到该 client 的显式 DISCONNECT；\n"
                 + "\n".join(broker_lines)
             )
 
         print(f"broker 收到显式 DISCONNECT: {disconnect_line.strip()}")
-        print("SIGTERM 优雅退出：进程退出码 0，broker 收到 DISCONNECT PASS")
-        print("SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1")
-        return 0
+        print(f"{label} 优雅退出：进程退出码 0，broker 收到 DISCONNECT PASS")
     finally:
+        if sub is not None and sub.poll() is None:
+            sub.kill()
+            sub.wait(timeout=5)
         server.terminate()
         try:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
             server.kill()
+
+
+def main() -> int:
+    if os.name != "posix":
+        print(
+            "POSIX 信号真链路未执行：当前平台无 POSIX SIGTERM/SIGINT；"
+            "Windows 真实控制台 Ctrl+C 未验证：代理/CI 环境无附加控制台，"
+            "无法稳定注入 CTRL_C_EVENT；已由 POSIX SIGTERM/SIGINT 真链路覆盖。"
+        )
+        print("SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-console-ctrlc")
+        return 0
+
+    broker = require("mosquitto")
+    exe = moon_native_exe()
+
+    passed: dict[str, int] = {}
+    for label, sig in SIGNAL_CASES:
+        run_case(broker, exe, label, sig)
+        passed[label] = 1
+
+    counts = " ".join(f"{label}={passed[label]}" for label, _ in SIGNAL_CASES)
+    print(f"SIGNAL_GRACEFUL_EXIT executed={len(SIGNAL_CASES)} {counts}")
+    return 0
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
 ## [Unreleased]
 
 - CLI 优雅退出：长驻 `sub --hold` 与 `will --hold` 收到 SIGTERM / SIGINT 后走完快照落盘与 `DISCONNECT` 再以 0 退出，不再裸断 TCP。退出判定抽成纯计算函数 `core.serve_continue(hold, once, received, signaled)`（`core/signal_exit.mbt`），服务循环每轮读 `@async.is_being_cancelled()` 并 `@async.pause()` 让出，事件循环才能把取消标记置上；清理段用 `@async.handle_cancellation` 包住，避免取消在挂起点 unwind 掉断开流程，清理完显式 `@env.exit(0)` 跳过运行时的 `KilledBySignal` 重抛。补 7 条 `serve_continue` 纯计算用例，四后端 285/223→292/230。
-- 新增 `scripts/check_signal_graceful_exit.py` 真链路验收：起本地 Mosquitto、投递 POSIX `SIGTERM`，断言 broker `-v` 日志出现 `Received DISCONNECT from moon-sig-graceful`（裸断开只记 `closed its connection`）且进程退出码 0；Linux 实测 `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`，`SIGINT` 同样 rc=0。非 POSIX 平台（含 Windows）跳过并标 `skipped`，Windows Ctrl+C 控制台路径仍未验证。
+- 新增 `scripts/check_signal_graceful_exit.py` 真链路验收：起本地 Mosquitto，分别投递 POSIX `SIGTERM` 与 `SIGINT`（两个独立用例、各自独立 broker），断言 broker `-v` 日志出现 `Received DISCONNECT from moon-sig-graceful`（裸断开只记 `closed its connection`）且进程退出码 0；Ubuntu 22.04.5 实测 `SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`，两类信号退出码与断连路径一致。非 POSIX 平台（含 Windows）跳过并标 `skipped`，Windows Ctrl+C 控制台路径仍未验证。
 - Harness 语义隔离：持久会话恢复场景 R2-A 的异常掉线改为显式 `SIGKILL`（POSIX）/ `TerminateProcess`（Windows）。该场景语义就是进程被无条件杀死，不能让客户端收到 SIGTERM 后发 DISCONNECT，否则 broker 清掉持久会话、重投对照失效；`finish()` 超时补 SIGKILL 的兜底保留。
 - WebSocket harness 接入 CI：单列 `websocket-interop` job，与主 Mosquitto 19 场景契约分开，只断言 `WEBSOCKET_INTEROP executed=1 ws=1`。本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）均实测通过；runner 上首次运行待推送后确认。
 - 新增 `CONTRIBUTION.md`：接手基线、本轮新增能力、Linux 与 Windows 两侧实测数字、未覆盖边界。

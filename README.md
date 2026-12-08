@@ -130,7 +130,7 @@ Harness 使用临时端口与独立 broker 进程，覆盖 19 个场景：5 组 
 python scripts/check_websocket_interop.py
 ```
 
-脚本输出摘要 `WEBSOCKET_INTEROP executed=1 ws=1`。它是独立 harness，不并入主 Mosquitto 的 19 场景计数契约。CI 里单列 `websocket-interop` job 跑这条链路；本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）两个环境均实测 PASS。脚本覆盖本地 broker 的 ws 路由往返，不等同于无头浏览器页面走本地 WS。
+脚本输出摘要 `WEBSOCKET_INTEROP executed=1 ws=1`。它是独立 harness，不并入主 Mosquitto 的 19 场景计数契约。CI 里单列 `websocket-interop` job 跑这条链路；本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）两个环境均实测 PASS。脚本覆盖本地 broker 的 ws 路由往返；无头浏览器页面走本地 WS 的证据由下一节的 E2E 脚本给出。
 
 ### CLI 优雅退出（SIGTERM / SIGINT）
 
@@ -147,7 +147,7 @@ python scripts/check_signal_graceful_exit.py
 python scripts/check_browser_e2e.py
 ```
 
-测试会在本地启动演示页面和无头浏览器，默认连接公共 EMQX WebSocket 端点，自动验证连接、订阅、发布、消息接收、断开与重连。页面端点可经 URL 参数 `host`/`port` 覆盖，E2E 脚本也可用 `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 注入本地端点。该任务提供真实浏览器证据；本机已有独立 WS 链路脚本验证本地 broker 的 ws 往返（见上节），但浏览器 E2E 页面本身仍默认连公共 EMQX，尚未改走本地端点。
+测试会在本地起演示页面、无头浏览器和一个独立的本地 Mosquitto WebSocket listener，页面经 `ws://127.0.0.1:<随机端口>` 连本地 broker，自动验证连接、订阅、发布、消息接收、断开与重连；本机 Windows（Mosquitto 2.1.4）实测 PASS，日志端点形如 `local 127.0.0.1:<port>`。端点选择：默认本地；`MOON_MQTT_E2E_BROKER=public` 改连公共 EMQX `broker.emqx.io:8084`（无本地 broker 环境的兜底）；`MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 可直接注入外部 broker。人工打开的演示页面仍默认公共 EMQX，仅 E2E harness 走本地端点。
 
 ### 编解码性能基线
 
@@ -177,7 +177,7 @@ pwsh scripts/check-release.ps1
 - 原生传输当前为普通 TCP；TLS 仅有设计稿与最小握手骨架，握手未验证，证书链校验、SNI/主机名校验、OCSP、双向 TLS 均未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
-- 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E 页面本身仍默认连公共 EMQX，尚未改走本地端点；
+- 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E harness 默认走本地 Mosquitto WS 端点，公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关；人工打开的演示页面默认仍连公共 EMQX；
 - Windows 真实控制台 Ctrl+C 的优雅断连未验证：代理/CI 环境无附加真实控制台，无法稳定注入 `CTRL_C_EVENT`；已由 POSIX SIGTERM 真链路覆盖，运行时控制台处理器与取消掩码的注册状态见 `scripts/check_signal_graceful_exit.py` 注释；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 

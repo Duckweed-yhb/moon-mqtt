@@ -93,9 +93,9 @@ Windows 本机补充实跑（同一提交）：
 ```sh
 python scripts/check_mosquitto_interop.py        # executed=19 core=10 will=5 recovery=4, PASS
 python scripts/check_websocket_interop.py        # executed=1 ws=1, PASS
-python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-sigterm（按设计跳过）
+python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-console-ctrlc（按设计跳过）
 python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
-python scripts/check_browser_e2e.py              # browser E2E PASS（连公共 EMQX 端点）
+python scripts/check_browser_e2e.py              # browser E2E PASS（默认本地 Mosquitto WS 端点）
 python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
 pwsh scripts/check-release.ps1                    # release consistency OK @0.3.19
 ```
@@ -105,7 +105,7 @@ pwsh scripts/check-release.ps1                    # release consistency OK @0.3.
 - **MQTT 5.0**：未解析 5.0 Properties 与专属报文，版本锚点对未实现级别返回 `None`，不宣称 5.0 兼容。
 - **TLS 握手**：原生传输当前为普通 TCP。证书链校验、SNI / 主机名校验、OCSP、双向 TLS 均未实现；骨架握手未在真实链路上跑通。
 - **快照介质**：落盘适配器仅提供 Native 原子文件实现；JS / Wasm / Wasm-GC 侧没有对应持久化介质，快照由应用自行选择存储后端。
-- **浏览器 E2E**：浏览器 demo 默认连公共 EMQX 端点（本机 Windows 实测 PASS）；完全本地的浏览器 WebSocket 端到端链路仍未跑过，本地 ws 链路由 Python+Mqtt.js 覆盖，不等同浏览器页面证据。
+- **浏览器 E2E**：E2E harness 默认起本地 Mosquitto WS listener，无头浏览器页面连本地端点（本机 Windows 实测 PASS，端点 `local 127.0.0.1:<port>`）；公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，人工打开的演示页面仍默认公共 EMQX。
 - **Windows 信号路径**：SIGTERM 真链路只在 Linux（云主机 Ubuntu）跑通。Windows 上 `TerminateProcess` / `taskkill /F` 是无条件杀死、不投递信号；Ctrl+C 经控制台控制事件走运行时注册路径，但本轮未在真实 Windows 控制台验证，结论不在此冒充通过。
-- **CI runner 实跑**：新增的 `websocket-interop` job 未在 GitHub runner 上执行过；Linux 上按 CI 等价命令本地复跑通过，runner 环境差异待推送后由 CI 首次运行确认。
+- **CI runner 实跑**：`websocket-interop` job 已在 GitHub runner 上跑通（run `48021802811` success）；浏览器 E2E 切本地端点后的 runner 首跑待推送后由 CI 确认。
 - **QoS2 收敛证据**：R3-A 以入站去重集清空为收敛判据，未单独断言 PUBCOMP / PUBREL 的交互次数。

@@ -131,7 +131,7 @@ Besides the browser demo against the public EMQX, a fully local WebSocket link e
 python scripts/check_websocket_interop.py
 ```
 
-The script prints the summary `WEBSOCKET_INTEROP executed=1 ws=1`. It is a standalone harness and does not share the main Mosquitto 19-scenario count contract. CI runs it in its own `websocket-interop` job; it passes locally on both Windows (Mosquitto 2.1.4) and Ubuntu 22.04 (mosquitto 2.0.11). It covers local broker ws routing, not a headless browser page over a local WS endpoint.
+The script prints the summary `WEBSOCKET_INTEROP executed=1 ws=1`. It is a standalone harness and does not share the main Mosquitto 19-scenario count contract. CI runs it in its own `websocket-interop` job; it passes locally on both Windows (Mosquitto 2.1.4) and Ubuntu 22.04 (mosquitto 2.0.11). It covers local broker ws routing; the headless-browser page over a local WS endpoint is covered by the E2E script below.
 
 ### CLI graceful exit (SIGTERM / SIGINT)
 
@@ -147,7 +147,7 @@ A long-running `sub --hold` / `will --hold` process no longer drops the TCP conn
 python scripts/check_browser_e2e.py
 ```
 
-The test starts the demo page and a headless browser locally, defaults to the public EMQX WebSocket endpoint, and automatically verifies connect, subscribe, publish, message receipt, disconnect, and reconnect. The page endpoint can be overridden with URL parameters `host`/`port`, and the E2E script can inject a local endpoint via `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT`. This job provides real-browser evidence; the local WS script above verifies local broker ws round trips, but the browser E2E page itself still defaults to the public EMQX endpoint and has not been switched to a local endpoint.
+The test starts the demo page, a headless browser, and a standalone local Mosquitto WebSocket listener; the page connects to the local broker over `ws://127.0.0.1:<random port>` and automatically verifies connect, subscribe, publish, message receipt, disconnect, and reconnect. It passes locally on Windows (Mosquitto 2.1.4); the log endpoint looks like `local 127.0.0.1:<port>`. Endpoint selection: local by default; `MOON_MQTT_E2E_BROKER=public` falls back to the public EMQX `broker.emqx.io:8084` for environments without a local broker; `MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` inject an external broker directly. The manually opened demo page still defaults to public EMQX; only the E2E harness targets the local endpoint.
 
 ### Codec baseline
 
@@ -177,7 +177,7 @@ Current test scale: Native `292/292`; JS, Wasm-GC, and Wasm each `230/230`. CI a
 - The native transport is plain TCP today; TLS has a design draft and a minimal handshake skeleton only — the handshake is not verified, and certificate chain validation, hostname/SNI validation, OCSP, and mutual TLS are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
-- The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E page itself still defaults to the public EMQX endpoint and has not been switched to a local endpoint;
+- The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E harness defaults to a local Mosquitto WS endpoint, with public EMQX kept only as the `MOON_MQTT_E2E_BROKER=public` fallback; the manually opened demo page still defaults to public EMQX;
 - The real-console Ctrl+C graceful-disconnect path on Windows is unverified: agent/CI environments have no attached real console, so `CTRL_C_EVENT` cannot be stably injected; the POSIX SIGTERM real-link path is covered instead. The runtime console handler and cancellation-mask registration are noted in `scripts/check_signal_graceful_exit.py`;
 - The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet.
 

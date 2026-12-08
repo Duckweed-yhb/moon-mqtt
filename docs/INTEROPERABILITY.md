@@ -35,6 +35,19 @@ Graceful exit has its own real-link check, `scripts/check_signal_graceful_exit.p
 
 A separate script, `scripts/check_websocket_interop.py`, starts an independent Mosquitto `protocol websockets` listener on a random loopback port and round-trips one QoS 1 message between two MQTT.js peers over `ws://`, covering connect, subscribe, publish, receive, and disconnect. Its summary line is `WEBSOCKET_INTEROP executed=1 ws=1`. It deliberately does not share the main harness's count contract, so adding or removing a WS case cannot drift the 19-scenario baseline. The MQTT.js peer selects scheme through `MOON_MQTT_URL_SCHEME` (`mqtt` by default; `ws` for this script), leaving the native-TCP peer path unchanged. CI runs it in a dedicated `websocket-interop` job. The runner's mosquitto build does compile websockets support; the first red run of that job was the AppArmor restriction described above, not a missing feature, so the listener config now follows the same placement rule as the main harness. The same round trip passes on Windows (Mosquitto 2.1.4), on Ubuntu 22.04 (mosquitto 2.0.11, both temp-dir and forced `/etc/mosquitto` paths). The headless browser page over a local WS endpoint is covered separately by `scripts/check_browser_e2e.py`, which starts its own Mosquitto WS listener and passes locally on Windows; public EMQX remains only the `MOON_MQTT_E2E_BROKER=public` fallback.
 
+### Linux 复现记录（2026-12-08，本轮实测）
+
+在一台 Ubuntu 22.04.5 LTS（kernel 6.6.95，x86_64）云主机上独立复跑完整 harness，环境：mosquitto `2.0.11-1ubuntu1.2`，MoonBit `moon 0.1.20261207`，Node `v22.23.4`，Python `3.12.11`，paho-mqtt `2.1.0`，MQTT.js `5.16.1`。该主机无 AppArmor 内核支持（`/sys/kernel/security/apparmor` 不存在，`/etc/apparmor.d` 无 mosquitto 策略），broker 配置走临时目录路径。
+
+本轮在该环境实测得到：
+
+- 主 harness：`MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`，PASS，耗时约 60s；含持久化重启场景 R2-C（独立 `persistence true` broker 重启后 `session_present=1` 并送达排队 QoS1/QoS2），普通 Ubuntu 上为绿。
+- 信号优雅退出：`SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`，broker 收到显式 `Received DISCONNECT from moon-sig-graceful`，退出码 0。
+- 本地 WS 往返：`WEBSOCKET_INTEROP executed=1 ws=1`。
+- 四后端测试：native `292/292`，js / wasm / wasm-gc 各 `230/230`；`moon fmt --check` 与四后端 `moon check --deny-warn` 通过。
+
+普通 Ubuntu 22.04 上 persist 场景保持通过，与「CI 红点由 runner 专属受限环境触发」的判断一致；根因仍待下一次推送后的 runner 失败 artifact 取证。说明：本次 Linux 检出点为 `1d3208a`（origin/main），本地尚未推送的诊断 harness 增补与浏览器 E2E 本地端点改动不在该检出内。
+
 ## Performance regression baseline
 
 `python scripts/check_codec_baseline.py` builds first, then measures 20,000 encode/decode round trips with a 1 KiB QoS 1 PUBLISH. CI uses a deliberately broad eight-second ceiling to detect accidental quadratic regressions on shared runners. The script prints elapsed time and throughput, but those machine-dependent numbers are not presented as a comparison with MQTT.js or Paho.

@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import pathlib
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -50,6 +52,7 @@ class ScenarioRegistry:
     def __init__(self) -> None:
         self.labels: list[str] = []
         self.categories: dict[str, int] = {}
+        self.skipped: list[dict[str, str]] = []
 
     def record(self, category: str, label: str) -> None:
         if label in self.labels:
@@ -57,12 +60,19 @@ class ScenarioRegistry:
         self.labels.append(label)
         self.categories[category] = self.categories.get(category, 0) + 1
 
+    def skip(self, category: str, label: str, reason: str) -> None:
+        """登记一个因环境能力不足而降级的场景；不计入通过数。"""
+        if any(entry["label"] == label for entry in self.skipped):
+            raise RuntimeError(f"scenario skipped twice: {label}")
+        self.skipped.append({"category": category, "label": label, "reason": reason})
+
     def summary(self) -> str:
         return (
             f"MOSQUITTO_INTEROP executed={len(self.labels)} "
             f"core={self.categories.get('core', 0)} "
             f"will={self.categories.get('will', 0)} "
-            f"recovery={self.categories.get('recovery', 0)}"
+            f"recovery={self.categories.get('recovery', 0)} "
+            f"skipped={len(self.skipped)}"
         )
 
 
@@ -246,6 +256,27 @@ def sandbox_summary(broker: str) -> str:
     )
 
 
+def sandbox_path_rules() -> str:
+    """把策略里涉及 /var/lib 或 /etc/mosquitto 的规则摘出来。
+
+    runner 上写库被拒时，日志里只有一句 `Permission denied`；把策略原文的
+    相关行打出来，才能分清是 LSM 拦的还是目录权限不够。
+    """
+    rows: list[str] = []
+    for profile in apparmor_profiles():
+        try:
+            text = (APPARMOR_DIR / profile).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#") or not stripped:
+                continue
+            if "/var/lib/mosquitto" in stripped or "/etc/mosquitto" in stripped:
+                rows.append(f"{profile}: {stripped}")
+    return " | ".join(rows) or "none"
+
+
 def ensure_broker_dir(path: pathlib.Path, mode: str) -> None:
     """策略只放行固定目录，包没建好时补建一次（幂等）。"""
     if path.is_dir():
@@ -302,24 +333,82 @@ def current_user() -> str:
         return str(os.getuid())
 
 
-def persistence_dir(directory: pathlib.Path, broker: str) -> tuple[pathlib.Path, bool]:
-    """为 `persistence_location` 准备一个 broker 写得到的目录。
+TRAVERSAL_RESTORES: list[tuple[str, int]] = []
 
-    策略只给 /var/lib/mosquitto 写权限，而该目录默认属于 mosquitto 用户；
-    这里用 sudo 建一个当前用户拥有的子目录，broker 仍以普通用户运行，
-    终止和清理都还是普通信号。
+
+def ensure_traversal(path: pathlib.Path) -> None:
+    """父目录对 other 不可遍历时，普通用户的 broker 连库文件路径都打不开。
+
+    /var/lib/mosquitto 由包按 0750 mosquitto:mosquitto 建出来，root 能进去不代表
+    runner 能进去：`sudo install -d` 建出的子目录再对，遍历父目录也还是 EACCES。
+    这里只补 other 的 x 位，原 mode 记下来，清理时还原。
     """
-    if not broker_sandboxed(broker):
-        return directory, False
-    ensure_broker_dir(BROKER_DATA_DIR, "755")
-    user = current_user()
-    path = BROKER_DATA_DIR / f"moon-mqtt-persist-{os.getpid()}-{int(time.time() * 1000)}"
-    subprocess.run(
-        ["sudo", "-n", "install", "-d", "-o", user, "-m", "700", str(path)],
-        check=True, capture_output=True,
+    for parent in path.parents:
+        if parent == pathlib.Path("/") or not parent.exists():
+            break
+        if os.access(parent, os.X_OK):
+            continue
+        mode = parent.stat().st_mode & 0o7777
+        subprocess.run(
+            ["sudo", "-n", "chmod", f"{mode | 0o001:03o}", str(parent)],
+            check=True, capture_output=True,
+        )
+        TRAVERSAL_RESTORES.append((str(parent), mode))
+        print(f"traversal restored: {parent} {mode:03o} -> {mode | 0o001:03o}", flush=True)
+
+
+def verify_writable(path: pathlib.Path) -> bool:
+    """用 broker 同一个 uid 试写一次，启动 broker 前把可写性定性清楚。
+
+    返回 True 表示探针可写；False 时打印失败句与祖先目录 mode 列表，由上层
+    走显式降级标记，不再由这里直接抛错。判据意义：探针可写而 broker 仍写不进，
+    只能是 LSM（AppArmor 等）拦的，不是目录属主/权限问题。
+    """
+    probe = path / f".moon-mqtt-probe-{os.getpid()}"
+    try:
+        probe.write_bytes(b"probe")
+        probe.unlink()
+    except OSError as error:
+        parents = " / ".join(
+            f"{p} {p.stat().st_mode & 0o777:03o}" for p in path.parents if p.exists()
+        )
+        print(
+            f"persist-probe writable=false uid={os.getuid()} dir={path} "
+            f"error={errno_text(error)} ancestors: {parents}",
+            flush=True,
+        )
+        return False
+    print(
+        f"persist-probe writable=true uid={os.getuid()} dir={path}",
+        flush=True,
     )
-    print(f"broker persistence dir: {path} (owner {user})", flush=True)
-    return path, True
+    return True
+
+
+def persistence_dir(
+    directory: pathlib.Path, broker: str
+) -> tuple[pathlib.Path, bool, bool]:
+    """为 `persistence_location` 准备一个 runner 用户可写的临时目录。
+
+    旧实现把目录建在 /var/lib/mosquitto 下，同时踩两个雷：包默认
+    0750 mosquitto:mosquitto（other 无 x，runner 用户遍历父目录即 EACCES），
+    以及 AppArmor 对该路径的规则。这里改到 `RUNNER_TEMP`（GitHub Actions 保证
+    存在、属 runner 用户、不受包策略约束），退路 /tmp；不再依赖对共享系统目录
+    做 sudo chmod。
+
+    ensure_traversal / verify_writable 保留为判据工具：探针能写、broker 仍写不
+    进，才能归因到 LSM。执行顺序固定为：准备目录 → ensure_traversal →
+    verify_writable（与 broker 同 uid）→ 启动 broker。
+    """
+    del directory, broker
+    base = pathlib.Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir())
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / f"moon-mqtt-persist-{os.getpid()}-{int(time.time() * 1000)}"
+    path.mkdir(mode=0o700, exist_ok=False)
+    ensure_traversal(path)
+    writable = verify_writable(path)
+    print(f"broker persistence dir: {path} (runner-owned)", flush=True)
+    return path, False, writable
 
 
 def drop_persistence_dir(path: pathlib.Path, needs_sudo: bool) -> None:
@@ -327,6 +416,12 @@ def drop_persistence_dir(path: pathlib.Path, needs_sudo: bool) -> None:
         subprocess.run(
             ["sudo", "-n", "rm", "-rf", str(path)], check=False, capture_output=True
         )
+    for target, mode in reversed(TRAVERSAL_RESTORES):
+        subprocess.run(
+            ["sudo", "-n", "chmod", f"{mode:03o}", target],
+            check=False, capture_output=True,
+        )
+    TRAVERSAL_RESTORES.clear()
 
 
 def dir_listing(path: pathlib.Path) -> list[str]:
@@ -340,6 +435,140 @@ def dir_listing(path: pathlib.Path) -> list[str]:
         else:
             rows.append(f"{entry.relative_to(path)}/")
     return rows or ["(empty dir)"]
+
+
+# broker ``-v`` 日志里库文件打开/加载失败的特征片段（小写匹配）。
+DB_LOAD_FAILURE_MARKERS = (
+    "unable to open database",
+    "unable to read database",
+    "unable to open mosquitto.db",
+    "error loading persistent",
+    "corrupt",
+    "permission denied",
+)
+
+
+def errno_text(error: OSError) -> str:
+    """把 OSError 压成 ``strerror (EXXX)`` 形式，便于异常信息直接定位。"""
+    name = errno.errorcode.get(error.errno, "") if error.errno else ""
+    base = error.strerror or "OSError"
+    return f"{base} ({name})" if name else base
+
+
+def inspect_persist_db(path: pathlib.Path) -> dict[str, object]:
+    """在 OS 层探测库文件是否可打开读取，返回存在性/可读/定位描述。
+
+    只读前 16 字节，不解析 mosquitto.db 二进制格式；损坏判定交给 broker
+    启动日志（见 ``db_load_failure``）。
+    """
+    if not path.exists():
+        return {"exists": False, "readable": False, "detail": f"missing: {path}"}
+    try:
+        with open(path, "rb") as handle:
+            handle.read(16)
+        return {"exists": True, "readable": True, "detail": f"readable: {path}"}
+    except OSError as error:
+        return {
+            "exists": True,
+            "readable": False,
+            "detail": f"{errno_text(error)}: {path}",
+        }
+
+
+def db_load_failure(log_lines: list[str]) -> str | None:
+    """扫描 broker 重启日志里的库文件打开/加载失败行，返回首条定位行。"""
+    for line in log_lines:
+        lowered = line.lower()
+        if any(marker in lowered for marker in DB_LOAD_FAILURE_MARKERS):
+            return line
+    return None
+
+
+def assert_persist_db_recoverable(
+    db_file: pathlib.Path, log_lines: list[str]
+) -> dict[str, object]:
+    """二次启动后 fail-fast：库存在但打不开/不可读/损坏，带路径+errno 抛出。
+
+    返回 OS 层探测结果，供诊断包留档。正常可读且日志无加载失败时原样返回，
+    不改变 ``session_present=true`` 的断言。
+    """
+    inspection = inspect_persist_db(db_file)
+    if inspection["exists"] and not inspection["readable"]:
+        raise RuntimeError(
+            "persistence database unreadable after restart: "
+            f"{inspection['detail']}"
+        )
+    failure = db_load_failure(log_lines)
+    if failure is not None:
+        raise RuntimeError(
+            "persistence database failed to load after restart: "
+            f"{failure}; db={db_file}"
+        )
+    return inspection
+
+
+def _proc_uid_gid(pid: int) -> tuple[str, str]:
+    """读 ``/proc/<pid>/status`` 的 Uid/Gid；读不到回落到本进程身份。"""
+    try:
+        text = pathlib.Path(f"/proc/{pid}/status").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        uid = gid = "?"
+        for line in text.splitlines():
+            if line.startswith("Uid:"):
+                parts = line.split()
+                uid = parts[1] if len(parts) > 1 else "?"
+            elif line.startswith("Gid:"):
+                parts = line.split()
+                gid = parts[1] if len(parts) > 1 else "?"
+        return uid, gid
+    except OSError:
+        return str(os.getuid()), str(os.getgid())
+
+
+def _path_access(path: pathlib.Path) -> str:
+    """目录 mode 位 + 实测 ``access()`` 结果，压成一段可读片段。"""
+    if not path.exists():
+        return "missing"
+    mode = stat.S_IMODE(path.stat().st_mode)
+    ro = os.access(path, os.R_OK)
+    wo = os.access(path, os.W_OK)
+    xo = os.access(path, os.X_OK)
+    flags = "".join(ch for ok, ch in ((ro, "r"), (wo, "w"), (xo, "x")) if ok)
+    return f"mode={oct(mode)} access={flags or 'none'}"
+
+
+def _apparmor_status(pid: int) -> str:
+    """读进程当前 AppArmor 上下文；读不到写 ``apparmor=unknown``，并标注内核是否挂载。"""
+    kernel = pathlib.Path("/sys/kernel/security/apparmor").exists()
+    mounted = "yes" if kernel else "no"
+    if not kernel:
+        # 内核没挂载 AppArmor 时，``/proc/<pid>/attr/current`` 可能回落到
+        # 占位值（如 kernel），不应当成策略文件名输出。
+        return f"kernel={mounted} apparmor=unknown"
+    try:
+        current = pathlib.Path(f"/proc/{pid}/attr/current").read_text().strip()
+        if current:
+            return f"kernel={mounted} profile={current}"
+    except OSError:
+        pass
+    return f"kernel={mounted} apparmor=unknown"
+
+
+def persist_env_diag(persist_dir: pathlib.Path, pid: int) -> str:
+    """一行结构化诊断：broker 身份、目录与父目录权限实测、AppArmor 上下文。
+
+    格式固定到一行内读完，便于推送后直接在 CI 注解/日志里对账；只采集证据，
+    不放宽任何断言。
+    """
+    uid, gid = _proc_uid_gid(pid)
+    return (
+        "persist diag: "
+        f"uid={uid} gid={gid} "
+        f"dir={persist_dir} {_path_access(persist_dir)} "
+        f"parent={persist_dir.parent} {_path_access(persist_dir.parent)} "
+        f"apparmor={_apparmor_status(pid)}"
+    )
 
 
 def write_persist_diag(
@@ -1036,182 +1265,230 @@ def main() -> int:
         # the same id must report session_present=1 and receive the queued
         # messages. Contrast with R2-B, which restarts a broker without
         # persistence and degrades to resubscribe.
-        persist_work = interop_tmp("persist-")
-        persist_dir, persist_dir_sudo = persistence_dir(persist_work, broker)
+        persist_dir, persist_dir_sudo, persist_writable = persistence_dir(
+            pathlib.Path(), broker
+        )
         persist_port = free_port()
-        persist_conf, persist_conf_sudo = place_config(
-            f"listener {persist_port} 127.0.0.1\n"
-            "allow_anonymous true\n"
-            "persistence true\n"
-            # Windows 下子进程被硬终止时走不到优雅退出落盘，依赖变更触发
-            # autosave 把会话与排队消息写进 mosquitto.db。
-            "autosave_on_changes true\n"
-            "autosave_interval 1\n"
-            f"persistence_location {pathlib.Path(persist_dir).as_posix()}/\n"
-            "persistence_file mosquitto.db\n",
-            f"moon-mqtt-persist-{os.getpid()}.conf",
-            persist_work,
-            broker,
-        )
-        persist_server = subprocess.Popen(
-            [broker, "-c", str(persist_conf), "-v"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-        )
-        attach_reader(persist_server)
-        # 诊断现场：受限 runner 上该场景曾以 session_present=false 失败，旧版
-        # 失败时既没有 broker 内部日志，也没有库文件落盘证据。这里把前后 PID、
-        # 退出码、库文件存在性与字节数、目录清单、配置原文和两段 broker 日志
-        # 全部留档。只采集证据，不放宽 session_present=true 的断言，也不把
-        # 诊断化包装成「已修复」。
+        persist_conf: pathlib.Path | None = None
+        persist_conf_sudo = False
+        persist_server: subprocess.Popen[str] | None = None
         diag_facts: dict[str, object] = {}
         old_broker_log: list[str] = []
-        try:
-            wait_broker(persist_port, persist_server)
-            persist_sub = subprocess.Popen(
-                [exe, "sub", BROKER_HOST, str(persist_port), "interop/persist/#",
-                 "--no-clean", "--client-id", "moon-resume-persist",
-                 "--hold", "--qos", "1"],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                text=True, encoding="utf-8",
+        # 探针不可写时 R2-C 显式降级为 skipped：单列计数、不计入通过数；
+        # 不放宽 session_present=true 断言，也不把跳过包装成 PASS。
+        if not persist_writable:
+            registry.skip(
+                "recovery",
+                "broker persistence true session survives restart",
+                "persist-path-not-writable",
             )
-            wait_line(persist_sub, "SUBACK interop/persist/# QoS 1")
-            persist_sub.kill()
-            persist_sub.wait(timeout=5)
-
-            persist_pub = paho_client("moon-interop-persist-pub")
-            persist_pub.connect(BROKER_HOST, persist_port, 10)
-            persist_pub.loop_start()
-            for topic, payload, qos in (
-                ("interop/persist/a", "persisted-one", 1),
-                ("interop/persist/b", "persisted-qos2", 2),
-            ):
-                persist_pub.publish(topic, payload, qos=qos).wait_for_publish(timeout=5)
-            persist_pub.disconnect()
-            persist_pub.loop_stop()
-            # 等 autosave 把排队消息与会话刷进 mosquitto.db，再硬终止 broker。
-            time.sleep(1.5)
-
-            diag_facts["old_broker_pid"] = persist_server.pid
-            persist_server.terminate()
-            persist_server.wait(timeout=5)
-            diag_facts["old_broker_exit_code"] = persist_server.returncode
-            db_file = pathlib.Path(persist_dir) / "mosquitto.db"
-            diag_facts["db_after_old_stop_exists"] = db_file.exists()
-            diag_facts["db_after_old_stop_bytes"] = (
-                db_file.stat().st_size if db_file.exists() else 0
+            diag_facts["env_diag"] = persist_env_diag(persist_dir, os.getpid())
+            print(
+                f"R2-C skipped=1 reason=persist-path-not-writable dir={persist_dir}",
+                flush=True,
             )
-            diag_facts["persist_dir_listing"] = dir_listing(persist_dir)
-            diag_facts["config_text"] = persist_conf.read_text(
-                encoding="utf-8", errors="replace"
+            print(str(diag_facts["env_diag"]), flush=True)
+            drop_persistence_dir(persist_dir, persist_dir_sudo)
+        else:
+            persist_conf, persist_conf_sudo = place_config(
+                f"listener {persist_port} 127.0.0.1\n"
+                "allow_anonymous true\n"
+                "persistence true\n"
+                # Windows 下子进程被硬终止时走不到优雅退出落盘，依赖变更触发
+                # autosave 把会话与排队消息写进 mosquitto.db。
+                "autosave_on_changes true\n"
+                "autosave_interval 1\n"
+                f"persistence_location {pathlib.Path(persist_dir).as_posix()}\n"
+                "persistence_file mosquitto.db\n",
+                f"moon-mqtt-persist-{os.getpid()}.conf",
+                persist_dir,
+                broker,
             )
-            old_broker_log = list(getattr(persist_server, "drained", []))
-            if not db_file.exists():
-                # 目录属主或策略写权限不对时，mosquitto 只会在日志里报一句
-                # "Error saving in-memory database"，重启就悄悄退化成
-                # session_present=false。这里把日志带进异常，别再静默失败。
-                raise RuntimeError(
-                    "broker persistence directory has no mosquitto.db after shutdown: "
-                    f"{db_file}; broker log tail: "
-                    + " / ".join(old_broker_log[-8:])
-                )
-
-            # 重启带落盘持久化的 broker；会话应从 mosquitto.db 恢复。
             persist_server = subprocess.Popen(
                 [broker, "-c", str(persist_conf), "-v"],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
             )
             attach_reader(persist_server)
-            wait_broker(persist_port, persist_server)
-            diag_facts["new_broker_pid"] = persist_server.pid
-            diag_facts["db_after_new_start_bytes"] = (
-                db_file.stat().st_size if db_file.exists() else 0
-            )
-            diag_facts["persist_dir_listing_after_restart"] = dir_listing(persist_dir)
+            # 诊断现场：受限 runner 上该场景曾以 session_present=false 失败，旧版
+            # 失败时既没有 broker 内部日志，也没有库文件落盘证据。这里把前后 PID、
+            # 退出码、库文件存在性与字节数、目录清单、配置原文和两段 broker 日志
+            # 全部留档。只采集证据，不放宽 session_present=true 的断言，也不把
+            # 诊断化包装成「已修复」。
+            try:
+                wait_broker(persist_port, persist_server)
+                diag_facts["env_diag"] = persist_env_diag(
+                    persist_dir, persist_server.pid
+                )
+                print(str(diag_facts["env_diag"]), flush=True)
+                persist_sub = subprocess.Popen(
+                    [exe, "sub", BROKER_HOST, str(persist_port), "interop/persist/#",
+                     "--no-clean", "--client-id", "moon-resume-persist",
+                     "--hold", "--qos", "1"],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, encoding="utf-8",
+                )
+                wait_line(persist_sub, "SUBACK interop/persist/# QoS 1")
+                persist_sub.kill()
+                persist_sub.wait(timeout=5)
 
-            persist_re = subprocess.Popen(
-                [exe, "sub", BROKER_HOST, str(persist_port), "interop/persist/#",
-                 "--no-clean", "--client-id", "moon-resume-persist",
-                 "--hold", "--qos", "1"],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                text=True, encoding="utf-8",
-            )
-            attach_reader(persist_re)
-            # 逐轮记录等待窗口内观察到的客户端行；超时把现场落诊断包再抛出。
-            expected = "CONNECTED moon-resume-persist session_present=true"
-            observed: list[str] = []
-            deadline = time.monotonic() + 10.0
-            while time.monotonic() < deadline:
-                observed = list(getattr(persist_re, "drained", []))
-                if any(expected in line for line in observed):
-                    break
-                if persist_re.poll() is not None:
-                    break
-                time.sleep(0.02)
-            if not any(expected in line for line in observed):
-                persist_re.kill()
-                diag_facts["reconnect_observed_client_lines"] = observed
-                diag_dir = write_persist_diag(
-                    diag_facts,
-                    old_broker_log,
-                    list(getattr(persist_server, "drained", [])),
-                )
-                raise RuntimeError(
-                    f"timed out waiting for {expected!r}; observed={observed}; "
-                    f"persist diagnostics: {diag_dir}"
-                )
-            time.sleep(3.0)
-            persist_re.terminate()
-            persist_out, persist_err = finish(persist_re, 10)
-            for expected in (
-                "interop/persist/a persisted-one",
-                "interop/persist/b persisted-qos2",
-            ):
-                assert expected in persist_out, persist_out + persist_err
-            registry.record(
-                "recovery", "broker persistence true session survives restart"
-            )
-            print("Broker persistence: session and queued messages survive restart PASS")
-        except Exception:
-            # 失败路径同样落诊断包，避免 CI 红点只留下一行超时注解。
-            try:
-                diag_dir = write_persist_diag(
-                    diag_facts,
-                    old_broker_log,
-                    list(getattr(persist_server, "drained", [])),
-                )
-                print(
-                    f"persist scenario diagnostics dumped: {diag_dir}",
-                    file=sys.stderr,
-                )
-            except Exception:
-                pass
-            raise
-        finally:
-            persist_server.terminate()
-            try:
+                persist_pub = paho_client("moon-interop-persist-pub")
+                persist_pub.connect(BROKER_HOST, persist_port, 10)
+                persist_pub.loop_start()
+                for topic, payload, qos in (
+                    ("interop/persist/a", "persisted-one", 1),
+                    ("interop/persist/b", "persisted-qos2", 2),
+                ):
+                    persist_pub.publish(topic, payload, qos=qos).wait_for_publish(timeout=5)
+                persist_pub.disconnect()
+                persist_pub.loop_stop()
+                # 等 autosave 把排队消息与会话刷进 mosquitto.db，再硬终止 broker。
+                time.sleep(1.5)
+
+                diag_facts["old_broker_pid"] = persist_server.pid
+                persist_server.terminate()
                 persist_server.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                persist_server.kill()
-            # 提到 /etc/mosquitto 与 /var/lib/mosquitto 的副本必须清掉，否则
-            # 下一轮 runner 会看到上一次的 stale 库文件与散落的 conf。
-            drop_config(persist_conf, persist_conf_sudo)
-            drop_persistence_dir(persist_dir, persist_dir_sudo)
+                diag_facts["old_broker_exit_code"] = persist_server.returncode
+                db_file = pathlib.Path(persist_dir) / "mosquitto.db"
+                diag_facts["db_after_old_stop_exists"] = db_file.exists()
+                diag_facts["db_after_old_stop_bytes"] = (
+                    db_file.stat().st_size if db_file.exists() else 0
+                )
+                diag_facts["persist_dir_listing"] = dir_listing(persist_dir)
+                diag_facts["config_text"] = persist_conf.read_text(
+                    encoding="utf-8", errors="replace"
+                )
+                old_broker_log = list(getattr(persist_server, "drained", []))
+                if not db_file.exists():
+                    # 目录属主或策略写权限不对时，mosquitto 只会在日志里报一句
+                    # "Error saving in-memory database"，重启就悄悄退化成
+                    # session_present=false。这里把日志带进异常，别再静默失败。
+                    raise RuntimeError(
+                        "broker persistence directory has no mosquitto.db after shutdown: "
+                        f"{db_file}; broker log tail: "
+                        + " / ".join(old_broker_log[-8:])
+                        + f"; apparmor rules: {sandbox_path_rules()}"
+                    )
+
+                # 重启带落盘持久化的 broker；会话应从 mosquitto.db 恢复。
+                persist_server = subprocess.Popen(
+                    [broker, "-c", str(persist_conf), "-v"],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                )
+                attach_reader(persist_server)
+                wait_broker(persist_port, persist_server)
+                diag_facts["new_broker_pid"] = persist_server.pid
+                # 第二 fail-fast 分支：库文件存在但二次启动打不开/不可读/损坏，
+                # 异常必须带具体路径与 errno 文本，而不是笼统的「读库失败」。
+                # 与上一分支（库根本没写成）判据分开，互不吞掉。
+                db_inspection = assert_persist_db_recoverable(
+                    db_file, list(getattr(persist_server, "drained", []))
+                )
+                diag_facts["db_after_new_start_inspection"] = db_inspection
+                diag_facts["db_after_new_start_bytes"] = (
+                    db_file.stat().st_size if db_file.exists() else 0
+                )
+                diag_facts["persist_dir_listing_after_restart"] = dir_listing(persist_dir)
+
+                persist_re = subprocess.Popen(
+                    [exe, "sub", BROKER_HOST, str(persist_port), "interop/persist/#",
+                     "--no-clean", "--client-id", "moon-resume-persist",
+                     "--hold", "--qos", "1"],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, encoding="utf-8",
+                )
+                attach_reader(persist_re)
+                # 逐轮记录等待窗口内观察到的客户端行；超时把现场落诊断包再抛出。
+                expected = "CONNECTED moon-resume-persist session_present=true"
+                observed: list[str] = []
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    observed = list(getattr(persist_re, "drained", []))
+                    if any(expected in line for line in observed):
+                        break
+                    if persist_re.poll() is not None:
+                        break
+                    time.sleep(0.02)
+                if not any(expected in line for line in observed):
+                    persist_re.kill()
+                    diag_facts["reconnect_observed_client_lines"] = observed
+                    diag_dir = write_persist_diag(
+                        diag_facts,
+                        old_broker_log,
+                        list(getattr(persist_server, "drained", [])),
+                    )
+                    raise RuntimeError(
+                        f"timed out waiting for {expected!r}; observed={observed}; "
+                        f"persist diagnostics: {diag_dir}"
+                    )
+                time.sleep(3.0)
+                persist_re.terminate()
+                persist_out, persist_err = finish(persist_re, 10)
+                for expected in (
+                    "interop/persist/a persisted-one",
+                    "interop/persist/b persisted-qos2",
+                ):
+                    assert expected in persist_out, persist_out + persist_err
+                registry.record(
+                    "recovery", "broker persistence true session survives restart"
+                )
+                print("Broker persistence: session and queued messages survive restart PASS")
+            except Exception:
+                # 失败路径同样落诊断包，避免 CI 红点只留下一行超时注解。
+                try:
+                    diag_dir = write_persist_diag(
+                        diag_facts,
+                        old_broker_log,
+                        list(getattr(persist_server, "drained", [])),
+                    )
+                    print(
+                        f"persist scenario diagnostics dumped: {diag_dir}",
+                        file=sys.stderr,
+                    )
+                except Exception:
+                    pass
+                raise
+            finally:
+                if persist_server is not None:
+                    persist_server.terminate()
+                    try:
+                        persist_server.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        persist_server.kill()
+                # 提到 /etc/mosquitto 的配置副本必须清掉，否则下一轮 runner 会
+                # 看到上一次的 stale 散落 conf。
+                if persist_conf is not None:
+                    drop_config(persist_conf, persist_conf_sudo)
+                drop_persistence_dir(persist_dir, persist_dir_sudo)
     finally:
         server.terminate()
         try:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
             server.kill()
-    if len(registry.labels) != EXPECTED_TOTAL:
+    expected_total = EXPECTED_TOTAL - len(registry.skipped)
+    if len(registry.labels) != expected_total:
         raise RuntimeError(
-            f"expected {EXPECTED_TOTAL} scenarios, ran {len(registry.labels)}: "
+            f"expected {expected_total} scenarios, ran {len(registry.labels)}: "
             + ", ".join(registry.labels)
         )
-    if registry.categories != EXPECTED_CATEGORIES:
+    expected_categories = dict(EXPECTED_CATEGORIES)
+    for entry in registry.skipped:
+        expected_categories[entry["category"]] -= 1
+    if registry.categories != expected_categories:
         raise RuntimeError(
-            f"category counts mismatch: {registry.categories} != {EXPECTED_CATEGORIES}"
+            f"category counts mismatch: {registry.categories} != {expected_categories}"
         )
     print(registry.summary())
+    if registry.skipped:
+        reasons = ", ".join(
+            f"{entry['label']} ({entry['reason']})" for entry in registry.skipped
+        )
+        print(
+            f"Mosquitto interoperability: DEGRADED skipped={len(registry.skipped)}: "
+            f"{reasons}",
+            file=sys.stderr,
+        )
+        return 1
     print("Mosquitto interoperability: PASS (QoS1/2 + Will + session recovery, Mosquitto CLI + MQTT.js + Paho)")
     return 0
 

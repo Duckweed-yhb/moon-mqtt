@@ -11,9 +11,10 @@ count contract: it has its own one-line summary
 ``WEBSOCKET_INTEROP executed=1 ws=1`` and does not touch
 ``check_mosquitto_interop.py``'s ``EXPECTED_TOTAL`` / category baseline.
 
-Runner note: the `protocol websockets` listener has been verified on an
-Ubuntu 22.04 mosquitto 2.0.11 package; the GitHub runner's mosquitto build
-has not been exercised directly.
+Runner note: 已在 GitHub runner 上复现过一次失败——不是 broker 没编进 websockets，
+而是 Ubuntu 的 mosquitto AppArmor 策略只放行 /etc/mosquitto 下的配置文件，
+/tmp 里的 conf 让 broker 以 ``Unable to open config file`` 退出 3。检测到策略
+且有 sudo -n 时，配置改放 /etc/mosquitto，broker 仍以普通用户运行。
 """
 
 from __future__ import annotations
@@ -69,6 +70,57 @@ def annotate(message: str) -> None:
         return
     head = " ".join(message.strip().splitlines()[:1]) or message.strip()
     print(f"::error::{head[:900]}")
+
+
+# Ubuntu 的 mosquitto 包带 AppArmor 策略，enforce 模式只放行 /etc/mosquitto 与
+# /var/lib/mosquitto 下的文件。临时目录里的配置会让 broker 直接
+# `Unable to open config file /tmp/...` 退出 3——GitHub runner 就是这么红的。
+APPARMOR_PROFILE = pathlib.Path("/etc/apparmor.d/usr.sbin.mosquitto")
+APPARMOR_FORCE_ENV = "MOON_MQTT_APPMARMOR"  # force / off，便于复现
+BROKER_CONF_DIR = pathlib.Path("/etc/mosquitto")
+
+
+def sudo_available() -> bool:
+    if shutil.which("sudo") is None:
+        return False
+    return subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
+
+
+def apparmor_restricts_broker() -> bool:
+    """只看策略文件是否存在：profile 列表在 securityfs 里普通用户读不到，
+    误判成"没策略"就会退回 /tmp 再红一次。"""
+    force = os.environ.get(APPARMOR_FORCE_ENV, "").strip().lower()
+    if force == "off":
+        return False
+    if force == "force":
+        return True
+    return APPARMOR_PROFILE.exists() and sudo_available()
+
+
+def place_config(
+    text: str, name: str, directory: pathlib.Path
+) -> tuple[pathlib.Path, bool]:
+    """落一份 broker 配置，返回 (路径, 是否需要 sudo 清理)。"""
+    if not apparmor_restricts_broker():
+        path = directory / name
+        path.write_text(text, encoding="utf-8")
+        return path, False
+    path = BROKER_CONF_DIR / name
+    subprocess.run(
+        ["sudo", "-n", "tee", str(path)],
+        input=text, text=True, check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["sudo", "-n", "chmod", "644", str(path)], check=True, capture_output=True
+    )
+    return path, True
+
+
+def drop_config(path: pathlib.Path, needs_sudo: bool) -> None:
+    if needs_sudo:
+        subprocess.run(
+            ["sudo", "-n", "rm", "-f", str(path)], check=False, capture_output=True
+        )
 
 
 def free_port() -> int:
@@ -156,12 +208,12 @@ def main() -> int:
     broker = require("mosquitto")
     port = free_port()
     work_dir = tempfile.mkdtemp(prefix="moon-mqtt-ws-")
-    conf = pathlib.Path(work_dir) / "mosquitto-ws.conf"
-    conf.write_text(
+    conf, conf_sudo = place_config(
         f"listener {port} {BROKER_HOST}\n"
         "protocol websockets\n"
         "allow_anonymous true\n",
-        encoding="utf-8",
+        f"moon-mqtt-ws-{os.getpid()}.conf",
+        pathlib.Path(work_dir),
     )
 
     server = subprocess.Popen(
@@ -205,6 +257,7 @@ def main() -> int:
             server.wait(timeout=5)
         except subprocess.TimeoutExpired:
             server.kill()
+        drop_config(conf, conf_sudo)
 
 
 if __name__ == "__main__":

@@ -147,6 +147,94 @@ def interop_tmp(prefix: str) -> pathlib.Path:
     return pathlib.Path(tempfile.mkdtemp(prefix=prefix, dir=base))
 
 
+# Ubuntu 的 mosquitto 包带 AppArmor 策略，enforce 模式只放行 /etc/mosquitto 与
+# /var/lib/mosquitto 下的文件。临时目录里的配置会让 broker 直接
+# `Unable to open config file /tmp/...` 退出 3——GitHub runner 就是这么红的。
+# 本机 Windows / 未装策略的机器不受影响，所以只在检测到策略时才改走 sudo。
+APPARMOR_PROFILE = pathlib.Path("/etc/apparmor.d/usr.sbin.mosquitto")
+APPARMOR_FORCE_ENV = "MOON_MQTT_APPMARMOR"  # force / off，便于复现
+BROKER_CONF_DIR = pathlib.Path("/etc/mosquitto")
+BROKER_DATA_DIR = pathlib.Path("/var/lib/mosquitto")
+
+
+def sudo_available() -> bool:
+    if shutil.which("sudo") is None:
+        return False
+    return subprocess.run(
+        ["sudo", "-n", "true"], capture_output=True
+    ).returncode == 0
+
+
+def apparmor_restricts_broker() -> bool:
+    """broker 是否被 AppArmor 挡住读临时目录里的配置。
+
+    只看策略文件是否存在：profile 列表在 securityfs 里，普通用户读不到，
+    反过来误判成"没策略"就会退回 /tmp 再红一次。宁可在 complain 模式下
+    多走一次 sudo，也不要在 enforce 模式下走错。
+    """
+    force = os.environ.get(APPARMOR_FORCE_ENV, "").strip().lower()
+    if force == "off":
+        return False
+    if force == "force":
+        return True
+    return APPARMOR_PROFILE.exists() and sudo_available()
+
+
+def place_config(
+    text: str, name: str, directory: pathlib.Path
+) -> tuple[pathlib.Path, bool]:
+    """落一份 broker 配置，返回 (路径, 是否需要 sudo 清理)。
+
+    被 AppArmor 限制时写到 /etc/mosquitto（root 拥有、644 可读），broker 本身
+    仍是普通用户，读配置不需要提权。
+    """
+    if not apparmor_restricts_broker():
+        path = directory / name
+        path.write_text(text, encoding="utf-8")
+        return path, False
+    path = BROKER_CONF_DIR / name
+    subprocess.run(
+        ["sudo", "-n", "tee", str(path)],
+        input=text, text=True, check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["sudo", "-n", "chmod", "644", str(path)], check=True, capture_output=True
+    )
+    return path, True
+
+
+def drop_config(path: pathlib.Path, needs_sudo: bool) -> None:
+    if needs_sudo:
+        subprocess.run(
+            ["sudo", "-n", "rm", "-f", str(path)], check=False, capture_output=True
+        )
+
+
+def persistence_dir(directory: pathlib.Path) -> tuple[pathlib.Path, bool]:
+    """为 `persistence_location` 准备一个 broker 写得到的目录。
+
+    AppArmor 策略只给 /var/lib/mosquitto 写权限，而该目录默认属于 mosquitto
+    用户；这里用 sudo 建一个当前用户拥有的子目录，broker 仍以普通用户运行，
+    终止和清理都还是普通信号。
+    """
+    if not apparmor_restricts_broker():
+        return directory, False
+    user = os.environ.get("USER") or os.environ.get("LOGNAME") or "root"
+    path = BROKER_DATA_DIR / f"moon-mqtt-persist-{os.getpid()}-{int(time.time() * 1000)}"
+    subprocess.run(
+        ["sudo", "-n", "install", "-d", "-o", user, "-m", "700", str(path)],
+        check=True, capture_output=True,
+    )
+    return path, True
+
+
+def drop_persistence_dir(path: pathlib.Path, needs_sudo: bool) -> None:
+    if needs_sudo:
+        subprocess.run(
+            ["sudo", "-n", "rm", "-rf", str(path)], check=False, capture_output=True
+        )
+
+
 def attach_reader(process: subprocess.Popen[str]) -> list[str]:
     """常驻读取子进程 stdout，返回持续累积的行列表。
 
@@ -803,10 +891,10 @@ def main() -> int:
         # the same id must report session_present=1 and receive the queued
         # messages. Contrast with R2-B, which restarts a broker without
         # persistence and degrades to resubscribe.
-        persist_dir = interop_tmp("persist-")
+        persist_work = interop_tmp("persist-")
+        persist_dir, persist_dir_sudo = persistence_dir(persist_work)
         persist_port = free_port()
-        persist_conf = pathlib.Path(persist_dir) / "mosquitto.conf"
-        persist_conf.write_text(
+        persist_conf, persist_conf_sudo = place_config(
             f"listener {persist_port} 127.0.0.1\n"
             "allow_anonymous true\n"
             "persistence true\n"
@@ -816,7 +904,8 @@ def main() -> int:
             "autosave_interval 1\n"
             f"persistence_location {pathlib.Path(persist_dir).as_posix()}/\n"
             "persistence_file mosquitto.db\n",
-            encoding="utf-8",
+            f"moon-mqtt-persist-{os.getpid()}.conf",
+            persist_work,
         )
         persist_server = subprocess.Popen(
             [broker, "-c", str(persist_conf), "-v"],
@@ -887,6 +976,10 @@ def main() -> int:
                 persist_server.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 persist_server.kill()
+            # 提到 /etc/mosquitto 与 /var/lib/mosquitto 的副本必须清掉，否则
+            # 下一轮 runner 会看到上一次的 stale 库文件与散落的 conf。
+            drop_config(persist_conf, persist_conf_sudo)
+            drop_persistence_dir(persist_dir, persist_dir_sudo)
     finally:
         server.terminate()
         try:

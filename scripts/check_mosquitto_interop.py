@@ -147,14 +147,17 @@ def interop_tmp(prefix: str) -> pathlib.Path:
     return pathlib.Path(tempfile.mkdtemp(prefix=prefix, dir=base))
 
 
-# Ubuntu 的 mosquitto 包带 AppArmor 策略，enforce 模式只放行 /etc/mosquitto 与
-# /var/lib/mosquitto 下的文件。临时目录里的配置会让 broker 直接
-# `Unable to open config file /tmp/...` 退出 3——GitHub runner 就是这么红的。
-# 本机 Windows / 未装策略的机器不受影响，所以只在检测到策略时才改走 sudo。
-APPARMOR_PROFILE = pathlib.Path("/etc/apparmor.d/usr.sbin.mosquitto")
-APPARMOR_FORCE_ENV = "MOON_MQTT_APPMARMOR"  # force / off，便于复现
+# Ubuntu 的 mosquitto 包带 AppArmor 策略，enforce 模式下只放行策略里列出的
+# 配置与数据目录。临时目录里的配置会让 broker 直接 `Unable to open config
+# file /tmp/...` 退出 3——GitHub runner 上两次红都是这个。
+# 策略文件名随发行版变（22.04 没有、24.04 是 usr.sbin.mosquitto、26.04 叫
+# mosquitto），所以探测不押注文件名：先扫 /etc/apparmor.d，扫不到就直接拿
+# broker 试读一份 /tmp 配置，用实测结果决定走哪条路径。
+APPARMOR_DIR = pathlib.Path("/etc/apparmor.d")
+APPARMOR_FORCE_ENV = "MOON_MQTT_APPMARMOR"  # force / off，便于手工复现
 BROKER_CONF_DIR = pathlib.Path("/etc/mosquitto")
 BROKER_DATA_DIR = pathlib.Path("/var/lib/mosquitto")
+SANDBOX_CACHE: dict[str, bool] = {}
 
 
 def sudo_available() -> bool:
@@ -165,33 +168,107 @@ def sudo_available() -> bool:
     ).returncode == 0
 
 
-def apparmor_restricts_broker() -> bool:
-    """broker 是否被 AppArmor 挡住读临时目录里的配置。
+def apparmor_profiles() -> list[str]:
+    """列出 /etc/apparmor.d 下与 mosquitto 有关的策略文件名（不看加载状态）。"""
+    if not APPARMOR_DIR.is_dir():
+        return []
+    return sorted(
+        entry.name for entry in APPARMOR_DIR.glob("*mosquitto*") if entry.is_file()
+    )
 
-    只看策略文件是否存在：profile 列表在 securityfs 里，普通用户读不到，
-    反过来误判成"没策略"就会退回 /tmp 再红一次。宁可在 complain 模式下
-    多走一次 sudo，也不要在 enforce 模式下走错。
+
+def config_rejected(broker: str, conf: pathlib.Path, wait: float = 1.0) -> bool:
+    """启动 broker 试着读这份配置：起不来且报 `Unable to open config file` 即被拦。"""
+    probe = subprocess.Popen(
+        [broker, "-c", str(conf)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    try:
+        output, _ = probe.communicate(timeout=wait)
+    except subprocess.TimeoutExpired:
+        probe.terminate()
+        try:
+            probe.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            probe.kill()
+            probe.communicate()
+        return False  # 能跑住说明这份配置读得进来
+    return probe.returncode == 3 and "Unable to open config file" in (output or "")
+
+
+def probe_temp_config(broker: str) -> bool:
+    """扫不到策略文件时实测一次：临时目录里的配置能不能被 broker 读到。"""
+    probe_dir = pathlib.Path(tempfile.mkdtemp(prefix="moon-mqtt-probe-"))
+    try:
+        conf = probe_dir / "probe.conf"
+        conf.write_text(
+            f"listener {free_port()} {BROKER_HOST}\nallow_anonymous true\n",
+            encoding="utf-8",
+        )
+        return config_rejected(broker, conf)
+    finally:
+        shutil.rmtree(probe_dir, ignore_errors=True)
+
+
+def broker_sandboxed(broker: str) -> bool:
+    """broker 是否只能读策略目录里的配置；同一进程内按 broker 路径缓存。
+
+    没有 sudo 就搬不进策略目录，只能照旧用临时目录，让失败按原样报出来。
     """
+    if broker in SANDBOX_CACHE:
+        return SANDBOX_CACHE[broker]
     force = os.environ.get(APPARMOR_FORCE_ENV, "").strip().lower()
     if force == "off":
-        return False
-    if force == "force":
-        return True
-    return APPARMOR_PROFILE.exists() and sudo_available()
+        result = False
+    elif force == "force":
+        result = True
+    elif not sudo_available():
+        result = False
+    elif apparmor_profiles():
+        result = True
+    else:
+        result = probe_temp_config(broker)
+    SANDBOX_CACHE[broker] = result
+    return result
+
+
+def sandbox_summary(broker: str) -> str:
+    """一行说明本轮走了哪条路径，CI 日志里直接能对账。"""
+    restricted = broker_sandboxed(broker)
+    return (
+        f"broker config path: {'policy dirs' if restricted else 'temp dir'} "
+        f"(sudo={'yes' if sudo_available() else 'no'}, "
+        f"apparmor profiles={', '.join(apparmor_profiles()) or 'none'})"
+    )
+
+
+def ensure_broker_dir(path: pathlib.Path, mode: str) -> None:
+    """策略只放行固定目录，包没建好时补建一次（幂等）。"""
+    if path.is_dir():
+        return
+    subprocess.run(
+        ["sudo", "-n", "install", "-d", "-m", mode, str(path)],
+        check=True, capture_output=True,
+    )
 
 
 def place_config(
-    text: str, name: str, directory: pathlib.Path
+    text: str, name: str, directory: pathlib.Path, broker: str
 ) -> tuple[pathlib.Path, bool]:
     """落一份 broker 配置，返回 (路径, 是否需要 sudo 清理)。
 
-    被 AppArmor 限制时写到 /etc/mosquitto（root 拥有、644 可读），broker 本身
-    仍是普通用户，读配置不需要提权。
+    被策略限制时写到 /etc/mosquitto（root 拥有、644 可读），broker 本身仍是
+    普通用户，读配置不需要提权。
     """
-    if not apparmor_restricts_broker():
+    if not broker_sandboxed(broker):
         path = directory / name
         path.write_text(text, encoding="utf-8")
         return path, False
+    ensure_broker_dir(BROKER_CONF_DIR, "755")
     path = BROKER_CONF_DIR / name
     subprocess.run(
         ["sudo", "-n", "tee", str(path)],
@@ -210,15 +287,16 @@ def drop_config(path: pathlib.Path, needs_sudo: bool) -> None:
         )
 
 
-def persistence_dir(directory: pathlib.Path) -> tuple[pathlib.Path, bool]:
+def persistence_dir(directory: pathlib.Path, broker: str) -> tuple[pathlib.Path, bool]:
     """为 `persistence_location` 准备一个 broker 写得到的目录。
 
-    AppArmor 策略只给 /var/lib/mosquitto 写权限，而该目录默认属于 mosquitto
-    用户；这里用 sudo 建一个当前用户拥有的子目录，broker 仍以普通用户运行，
+    策略只给 /var/lib/mosquitto 写权限，而该目录默认属于 mosquitto 用户；
+    这里用 sudo 建一个当前用户拥有的子目录，broker 仍以普通用户运行，
     终止和清理都还是普通信号。
     """
-    if not apparmor_restricts_broker():
+    if not broker_sandboxed(broker):
         return directory, False
+    ensure_broker_dir(BROKER_DATA_DIR, "755")
     user = os.environ.get("USER") or os.environ.get("LOGNAME") or "root"
     path = BROKER_DATA_DIR / f"moon-mqtt-persist-{os.getpid()}-{int(time.time() * 1000)}"
     subprocess.run(
@@ -412,6 +490,7 @@ def main() -> int:
     broker, pub, sub = map(require, ("mosquitto", "mosquitto_pub", "mosquitto_sub"))
     port = resolve_port()
     registry = ScenarioRegistry()
+    print(sandbox_summary(broker), flush=True)
     # With no config file Mosquitto 2.x enters local-only mode and accepts
     # anonymous loopback clients. Passing only a random port avoids Ubuntu's
     # Mosquitto/AppArmor policy, which blocks daemon access to config files in
@@ -892,7 +971,7 @@ def main() -> int:
         # messages. Contrast with R2-B, which restarts a broker without
         # persistence and degrades to resubscribe.
         persist_work = interop_tmp("persist-")
-        persist_dir, persist_dir_sudo = persistence_dir(persist_work)
+        persist_dir, persist_dir_sudo = persistence_dir(persist_work, broker)
         persist_port = free_port()
         persist_conf, persist_conf_sudo = place_config(
             f"listener {persist_port} 127.0.0.1\n"
@@ -906,6 +985,7 @@ def main() -> int:
             "persistence_file mosquitto.db\n",
             f"moon-mqtt-persist-{os.getpid()}.conf",
             persist_work,
+            broker,
         )
         persist_server = subprocess.Popen(
             [broker, "-c", str(persist_conf), "-v"],

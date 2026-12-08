@@ -138,6 +138,13 @@ jobs:
         run: |
           npm install --prefix scripts/interop --ignore-scripts
           python3 -m pip install paho-mqtt==2.1.0
+      - name: Record Mosquitto sandbox facts
+        run: |
+          . /etc/os-release && echo "image: $PRETTY_NAME"
+          ls /etc/apparmor.d 2>/dev/null | grep -i mosquitto || echo "profile file: none"
+          command -v aa-status >/dev/null && sudo -n aa-status 2>/dev/null | grep -i mosquitto || echo "loaded profile: none"
+          ls -ld /etc/mosquitto /var/lib/mosquitto 2>/dev/null || echo "policy dirs: missing"
+          sudo -n true && echo "sudo -n: ok" || echo "sudo -n: unavailable"
       - name: Run bidirectional QoS1/QoS2 interoperability matrix
         run: |
           set -o pipefail
@@ -160,6 +167,13 @@ jobs:
           mosquitto -h 2>&1 | head -1
       - name: Install MQTT.js peer client
         run: npm install --prefix scripts/interop --ignore-scripts
+      - name: Record Mosquitto sandbox facts
+        run: |
+          . /etc/os-release && echo "image: $PRETTY_NAME"
+          ls /etc/apparmor.d 2>/dev/null | grep -i mosquitto || echo "profile file: none"
+          command -v aa-status >/dev/null && sudo -n aa-status 2>/dev/null | grep -i mosquitto || echo "loaded profile: none"
+          ls -ld /etc/mosquitto /var/lib/mosquitto 2>/dev/null || echo "policy dirs: missing"
+          sudo -n true && echo "sudo -n: ok" || echo "sudo -n: unavailable"
       - name: Run local WebSocket round trip
         run: |
           set -o pipefail

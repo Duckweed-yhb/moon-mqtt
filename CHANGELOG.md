@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+- CLI 优雅退出：长驻 `sub --hold` 与 `will --hold` 收到 SIGTERM / SIGINT 后走完快照落盘与 `DISCONNECT` 再以 0 退出，不再裸断 TCP。退出判定抽成纯计算函数 `core.serve_continue(hold, once, received, signaled)`（`core/signal_exit.mbt`），服务循环每轮读 `@async.is_being_cancelled()` 并 `@async.pause()` 让出，事件循环才能把取消标记置上；清理段用 `@async.handle_cancellation` 包住，避免取消在挂起点 unwind 掉断开流程，清理完显式 `@env.exit(0)` 跳过运行时的 `KilledBySignal` 重抛。补 7 条 `serve_continue` 纯计算用例，四后端 285/223→292/230。
+- 新增 `scripts/check_signal_graceful_exit.py` 真链路验收：起本地 Mosquitto、投递 POSIX `SIGTERM`，断言 broker `-v` 日志出现 `Received DISCONNECT from moon-sig-graceful`（裸断开只记 `closed its connection`）且进程退出码 0；Linux 实测 `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`，`SIGINT` 同样 rc=0。非 POSIX 平台（含 Windows）跳过并标 `skipped`，Windows Ctrl+C 控制台路径仍未验证。
+- Harness 语义隔离：持久会话恢复场景 R2-A 的异常掉线改为显式 `SIGKILL`（POSIX）/ `TerminateProcess`（Windows）。该场景语义就是进程被无条件杀死，不能让客户端收到 SIGTERM 后发 DISCONNECT，否则 broker 清掉持久会话、重投对照失效；`finish()` 超时补 SIGKILL 的兜底保留。
+- WebSocket harness 接入 CI：单列 `websocket-interop` job，与主 Mosquitto 19 场景契约分开，只断言 `WEBSOCKET_INTEROP executed=1 ws=1`。本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）均实测通过；runner 上首次运行待推送后确认。
+- 新增 `CONTRIBUTION.md`：接手基线、本轮新增能力、Linux 与 Windows 两侧实测数字、未覆盖边界。
 - 修复互操作 Harness 在两处平台差异上误判：POSIX 的 `terminate()` 发 SIGTERM，而 MoonBit native 运行时不处理该信号，长驻 CLI 不会因此退出，`finish()` 等到超时就把场景判成失败（Windows 的 `terminate()` 是 TerminateProcess，所以本机一直绿）；持久化场景的落盘目录含非 ASCII 字符时，Windows 版 Mosquitto 打不开 `persistence_location`，持久化静默失效、重启后 `session_present=false`。现在 `finish()` 超时后补一次 SIGKILL，落盘目录统一走系统临时目录并强制 ASCII（`MOON_MQTT_INTEROP_TMP` 可覆盖），broker 日志流按 UTF-8 容错解码。Ubuntu 22.04 复跑 19 场景全过，摘要行不变。
 - 新增独立本机 WebSocket 互操作脚本 `scripts/check_websocket_interop.py`：独立临时目录与随机端口起 Mosquitto `protocol websockets` listener，MQTT.js 双对端经 `ws://` 走完 CONNECT → SUBSCRIBE → PUBLISH → 收包 → 断开，摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`。脚本不并入主 Mosquitto 19 场景计数契约；MQTT.js 对端经 `MOON_MQTT_URL_SCHEME` 选 scheme（默认 `mqtt`，WS 脚本用 `ws`），原生 TCP 路径不变。本机实跑 PASS；未接入 CI，Ubuntu runner 的 mosquitto websocket 构建待确认。
 - TLS 设计稿 `docs/TLS_SCOPE.md` 与最小骨架 `transport/tls.mbt`：固定 `TlsConfig` / `TlsClient` 配置结构与 `write` / `read_some` / `wait_read` / `close` 字节接缝形状，对齐现有 `client.Conn` 接缝；握手与加解密后端未接入，所有入口返回未实现错误，不声明新的 extern C 符号，native 链接仍只走现有 TCP 存根。补 3 条骨架白盒回归（连接入口返回未实现、默认配置语义、字节接缝返回未实现），Native 282→285，其余三后端仍 223。真实握手未在本机跑通验证；证书链校验、SNI/主机名校验、OCSP、双向 TLS 均未做。

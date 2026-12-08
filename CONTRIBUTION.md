@@ -1,0 +1,111 @@
+# 贡献说明
+
+面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。版本仍为 `0.3.19`，本轮未发布、未改版本号。
+
+## ① 赛前基线
+
+接手时仓库已是一个可构建的 MQTT 3.1.1 阻塞客户端库，分层为：协议报文模型与编解码（`protocol/`）、QoS 0/1/2 与会话状态机（`session/`、`core/`）、原生 TCP 传输存根（`transport/`）、浏览器 WebSocket 适配（`browser/`）、版本化 JSON 快照与 Native 原子文件适配器（`persistence/`），以及 `pub` / `sub` / `will` 命令行入口（`cmd/moon-mqtt/`）。
+
+基线已具备的能力：
+
+- MQTT 3.1.1 控制报文编解码、QoS 0/1/2 发送与接收状态推进、持久会话与在途消息恢复；
+- 完整会话快照：出站 QoS 在途、入站 QoS2 去重集、订阅表与 packet-id 游标，四后端共享同一套纯计算 API；
+- CLI `sub --snapshot` 在启动时恢复快照、退出与服务循环中原子落盘；`--no-clean`、`--hold`、`--client-id`、`--qos`；
+- 本地 Mosquitto 双向互操作 harness，19 个场景（core 10 / will 5 / recovery 4），摘要行 `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`；
+- 独立本机 WebSocket 互操作脚本 `scripts/check_websocket_interop.py`，摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`，当时未接入 CI；
+- TLS 仅有设计稿与最小字节接缝骨架，真实握手未接入。
+
+## ② 本期新增
+
+按公开行为与能力列出，不按提交数统计。
+
+### CLI 优雅退出（SIGTERM / SIGINT）
+
+- 长驻 `sub --hold` 与 `will --hold` 进程收到退出信号后，在当前服务轮结束前检测到取消标记，走完快照落盘与 `DISCONNECT` 帧发送，再以退出码 0 返回；不再出现信号到达后裸 TCP 断开、进程被默认信号动作杀掉的情况。
+- 退出判定抽成纯计算函数 `core.serve_continue(hold, once, received, signaled)`：`signaled` 为真时无条件结束循环，否则沿用原有 `--hold` / `--once` / 已收消息判定。该函数不碰 I/O，四后端可直接单测。
+- 取消拦截由 MoonBit async 运行时的全局取消标记驱动；清理段用 `handle_cancellation` 包住，避免取消在挂起点直接 unwind 掉断开流程。清理完成后显式以 0 退出，跳过运行时按信号重抛的 `KilledBySignal`（那条路径退出码为 143）。
+
+### 信号真链路验收脚本
+
+- 新增 `scripts/check_signal_graceful_exit.py`：起本地 Mosquitto，native CLI 以 `--hold` 挂住订阅，投递 POSIX `SIGTERM`，断言两件事——broker 日志出现该 client 的显式 `Received DISCONNECT`（不是裸 TCP 断开的 `closed its connection`）；进程退出码为 0。非 POSIX 平台跳过并在摘要行标注 `skipped`。
+
+### Harness 异常掉线语义隔离
+
+- 持久会话恢复场景 R2-A 的异常掉线改为显式 `SIGKILL`：这类场景语义就是进程被无条件杀死、走不到优雅退出，不能让客户端收到 `SIGTERM` 后发 `DISCONNECT`，否则 broker 清掉持久会话，排队消息重投的对照失效。POSIX 直接送 `SIGKILL`，Windows 回退到 `TerminateProcess`。`finish()` 超时补 `SIGKILL` 的兜底逻辑保留未动。
+
+### WebSocket harness 接入 CI
+
+- 新增独立 `websocket-interop` job，与主 Mosquitto 19 场景契约完全分开：只起一个 `protocol websockets` 监听，跑一条 `ws://` QoS1 往返，grep `WEBSOCKET_INTEROP executed=1 ws=1`。主 harness 的 `EXPECTED_TOTAL=19`、分类基线与既有摘要行未改动。
+
+## ③ 验证命令与实测数字
+
+以下数字分两处实测：云主机 Linux（Ubuntu 22.04，mosquitto 2.0.11-1ubuntu1.2，MoonBit 工具链 0.1.20261207）与本机 Windows（mosquitto 2.1.4，moonc 1.0.0-rc1+3c0520448）。命令在仓库根目录执行。
+
+格式与类型检查：
+
+```sh
+moon fmt --check
+moon check --target all --deny-warn
+```
+
+四后端测试：
+
+```sh
+moon test --target all
+```
+
+实测计数：native 292/292，wasm 230/230，wasm-gc 230/230，js 230/230。相比基线 native 285、其余三后端 223，新增 7 条 `serve_continue` 纯计算用例，四后端跟随。**Windows 本机同样 292/230 全过**，`moon fmt --check` 与 `moon check --target all` 无告警。
+
+主互操作 harness：
+
+```sh
+python3 scripts/check_mosquitto_interop.py
+```
+
+实测摘要行：`MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`，19 场景全过。
+
+WebSocket harness：
+
+```sh
+python3 scripts/check_websocket_interop.py
+```
+
+实测摘要行：`WEBSOCKET_INTEROP executed=1 ws=1`；同一 Ubuntu 打包的 mosquitto 可起 `protocol websockets` listener，ws 往返连通、订阅、发布、收包全过。Windows 本机（Mosquitto 2.1.4）同样 `executed=1 ws=1` PASS——Windows 官方包自带 websockets 支持。
+
+信号优雅退出真链路：
+
+```sh
+python3 scripts/check_signal_graceful_exit.py
+```
+
+实测摘要行：`SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`。断言依据是 broker `-v` 日志：`Received DISCONNECT from moon-sig-graceful` 后接 `Client moon-sig-graceful disconnected.`；进程退出码 0。同一环境补测 `SIGINT`：退出码 0，broker 同样收到显式 `DISCONNECT`。
+
+发布一致性检查：
+
+```sh
+pwsh scripts/check-release.ps1
+```
+
+比对 `moon.mod` version、CHANGELOG 最新段标题与 README 安装版本。该脚本依赖 PowerShell，在本地 Windows 实跑通过（`release consistency OK: Duckweed/moon-mqtt@0.3.19 [README.md]`）；云主机 Linux 环境未安装 pwsh，此项未在 Linux 上执行。
+
+Windows 本机补充实跑（同一提交）：
+
+```sh
+python scripts/check_mosquitto_interop.py        # executed=19 core=10 will=5 recovery=4, PASS
+python scripts/check_websocket_interop.py        # executed=1 ws=1, PASS
+python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-sigterm（按设计跳过）
+python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
+python scripts/check_browser_e2e.py              # browser E2E PASS（连公共 EMQX 端点）
+python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
+pwsh scripts/check-release.ps1                    # release consistency OK @0.3.19
+```
+
+## ④ 未覆盖边界
+
+- **MQTT 5.0**：未解析 5.0 Properties 与专属报文，版本锚点对未实现级别返回 `None`，不宣称 5.0 兼容。
+- **TLS 握手**：原生传输当前为普通 TCP。证书链校验、SNI / 主机名校验、OCSP、双向 TLS 均未实现；骨架握手未在真实链路上跑通。
+- **快照介质**：落盘适配器仅提供 Native 原子文件实现；JS / Wasm / Wasm-GC 侧没有对应持久化介质，快照由应用自行选择存储后端。
+- **浏览器 E2E**：浏览器 demo 默认连公共 EMQX 端点（本机 Windows 实测 PASS）；完全本地的浏览器 WebSocket 端到端链路仍未跑过，本地 ws 链路由 Python+Mqtt.js 覆盖，不等同浏览器页面证据。
+- **Windows 信号路径**：SIGTERM 真链路只在 Linux（云主机 Ubuntu）跑通。Windows 上 `TerminateProcess` / `taskkill /F` 是无条件杀死、不投递信号；Ctrl+C 经控制台控制事件走运行时注册路径，但本轮未在真实 Windows 控制台验证，结论不在此冒充通过。
+- **CI runner 实跑**：新增的 `websocket-interop` job 未在 GitHub runner 上执行过；Linux 上按 CI 等价命令本地复跑通过，runner 环境差异待推送后由 CI 首次运行确认。
+- **QoS2 收敛证据**：R3-A 以入站去重集清空为收敛判据，未单独断言 PUBCOMP / PUBREL 的交互次数。

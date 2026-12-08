@@ -131,7 +131,15 @@ Besides the browser demo against the public EMQX, a fully local WebSocket link e
 python scripts/check_websocket_interop.py
 ```
 
-The script prints the summary `WEBSOCKET_INTEROP executed=1 ws=1`. It is a standalone harness and does not share the main Mosquitto 19-scenario count contract. It has been verified locally only and is not wired into CI yet (the Ubuntu runner's mosquitto websocket build is pending confirmation). It covers local broker ws routing, not a headless browser page over a local WS endpoint.
+The script prints the summary `WEBSOCKET_INTEROP executed=1 ws=1`. It is a standalone harness and does not share the main Mosquitto 19-scenario count contract. CI runs it in its own `websocket-interop` job; it passes locally on both Windows (Mosquitto 2.1.4) and Ubuntu 22.04 (mosquitto 2.0.11). It covers local broker ws routing, not a headless browser page over a local WS endpoint.
+
+### CLI graceful exit (SIGTERM / SIGINT)
+
+```sh
+python scripts/check_signal_graceful_exit.py
+```
+
+A long-running `sub --hold` / `will --hold` process no longer drops the TCP connection bare on exit signals: the serve loop checks the cancellation flag each round, then saves the snapshot and sends `DISCONNECT` before exiting with code 0. The script starts a local Mosquitto, delivers POSIX `SIGTERM`, and asserts on the broker's `-v` log line `Received DISCONNECT from moon-sig-graceful` (a bare drop only logs `closed its connection`) plus the exit code; on Linux it reports `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`, and `SIGINT` likewise exits 0 with an explicit DISCONNECT. Non-POSIX platforms (including Windows) skip and print `skipped`: on Windows `terminate()` / `taskkill /F` is TerminateProcess and delivers no signal, and the Ctrl+C console-control path has not been verified in a real Windows console, so it is not claimed here.
 
 ### Browser WebSocket E2E
 
@@ -161,7 +169,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `285/285`; JS, Wasm-GC, and Wasm each `223/223`. CI also runs the browser E2E, local Mosquitto interop, and release metadata checks.
+Current test scale: Native `292/292`; JS, Wasm-GC, and Wasm each `230/230`. CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, and release metadata checks.
 
 ## Known boundaries
 

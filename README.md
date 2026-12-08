@@ -130,7 +130,16 @@ Harness 使用临时端口与独立 broker 进程，覆盖 19 个场景：5 组 
 python scripts/check_websocket_interop.py
 ```
 
-脚本输出摘要 `WEBSOCKET_INTEROP executed=1 ws=1`。它是独立 harness，不并入主 Mosquitto 的 19 场景计数契约。当前只在本机验证，未接入 CI（Ubuntu runner 的 mosquitto websocket 构建待确认）；脚本覆盖本地 broker 的 ws 路由往返，不等同于无头浏览器页面走本地 WS。
+脚本输出摘要 `WEBSOCKET_INTEROP executed=1 ws=1`。它是独立 harness，不并入主 Mosquitto 的 19 场景计数契约。CI 里单列 `websocket-interop` job 跑这条链路；本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）两个环境均实测 PASS。脚本覆盖本地 broker 的 ws 路由往返，不等同于无头浏览器页面走本地 WS。
+
+### CLI 优雅退出（SIGTERM / SIGINT）
+
+```sh
+python scripts/check_signal_graceful_exit.py
+```
+
+长驻 `sub --hold` / `will --hold` 进程收到退出信号后不再裸断 TCP：服务循环每轮读取消标记，退出前走完快照落盘与 `DISCONNECT`，退出码 0。脚本起本地 Mosquitto、投递 POSIX `SIGTERM`，断言依据是 broker `-v` 日志里的 `Received DISCONNECT from moon-sig-graceful`（裸断开只会记 `closed its connection`），并核对退出码；Linux 实测摘要 `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`，`SIGINT` 同样 rc=0 且 broker 收到显式 DISCONNECT。非 POSIX 平台（含 Windows）该脚本跳过并标 `skipped`：Windows 的 `terminate()` / `taskkill /F` 是 TerminateProcess，不投递信号；Ctrl+C 走控制台控制事件路径，本轮未在真实 Windows 控制台验证，不在此冒充通过。
+
 
 ### 浏览器 WebSocket E2E
 
@@ -160,7 +169,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `285/285`，JS、Wasm-GC、Wasm 各 `223/223`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作和发布元数据检查。
+当前测试规模：Native `292/292`，JS、Wasm-GC、Wasm 各 `230/230`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作和发布元数据检查。
 
 ## 已知边界
 

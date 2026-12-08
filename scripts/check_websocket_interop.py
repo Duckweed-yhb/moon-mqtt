@@ -11,8 +11,9 @@ count contract: it has its own one-line summary
 ``WEBSOCKET_INTEROP executed=1 ws=1`` and does not touch
 ``check_mosquitto_interop.py``'s ``EXPECTED_TOTAL`` / category baseline.
 
-Runner note: the Ubuntu CI mosquitto package's WebSocket build has not been
-verified here, so this job is local-only for now; see README / CHANGELOG.
+Runner note: the `protocol websockets` listener has been verified on an
+Ubuntu 22.04 mosquitto 2.0.11 package; the GitHub runner's mosquitto build
+has not been exercised directly.
 """
 
 from __future__ import annotations

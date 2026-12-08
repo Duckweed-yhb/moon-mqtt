@@ -139,3 +139,21 @@ jobs:
           set -o pipefail
           python3 scripts/check_mosquitto_interop.py 2>&1 | tee /tmp/mosquitto-interop.log
           grep -Eq "MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4" /tmp/mosquitto-interop.log
+
+  websocket-interop:
+    name: local WebSocket interoperability
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # 独立于主 Mosquitto harness：只起一个 protocol websockets 监听，
+      # 跑一条 ws:// QoS1 往返。不并入主 harness 的 19 场景计数契约。
+      - name: Install Mosquitto broker
+        run: sudo apt-get update && sudo apt-get install -y mosquitto
+      - name: Install MQTT.js peer client
+        run: npm install --prefix scripts/interop --ignore-scripts
+      - name: Run local WebSocket round trip
+        run: |
+          set -o pipefail
+          python3 scripts/check_websocket_interop.py 2>&1 | tee /tmp/websocket-interop.log
+          grep -Eq "WEBSOCKET_INTEROP executed=1 ws=1" /tmp/websocket-interop.log

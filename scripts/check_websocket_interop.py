@@ -36,12 +36,39 @@ BROKER_HOST = os.environ.get("MOON_MQTT_BROKER_HOST", "127.0.0.1")
 
 SUMMARY = "WEBSOCKET_INTEROP executed=1 ws=1"
 
+# 与主 harness 同口径：apt 装的 mosquitto 在 /usr/sbin，而该目录不一定在 PATH 里。
+BIN_DIR_ENV = "MOON_MQTT_BIN_DIR"
+FALLBACK_BIN_DIRS = (
+    "/usr/sbin",
+    "/usr/local/sbin",
+    "/usr/local/bin",
+    "/opt/homebrew/bin",
+    "/opt/local/bin",
+)
+
 
 def require(name: str) -> str:
+    """PATH 未命中时再查常见 sbin 目录，失败时把 PATH 一起报出来。"""
     path = shutil.which(name)
-    if not path:
-        raise SystemExit(f"required executable not found: {name}")
-    return path
+    if path:
+        return path
+    extra = [p for p in (os.environ.get(BIN_DIR_ENV), *FALLBACK_BIN_DIRS) if p]
+    for directory in extra:
+        candidate = pathlib.Path(directory) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    raise SystemExit(
+        f"required executable not found: {name} "
+        f"(PATH={os.environ.get('PATH', '')}; also looked in {', '.join(extra)})"
+    )
+
+
+def annotate(message: str) -> None:
+    """把失败首行落成 check-run 注解（日志需要权限，注解匿名可读）。"""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    head = " ".join(message.strip().splitlines()[:1]) or message.strip()
+    print(f"::error::{head[:900]}")
 
 
 def free_port() -> int:
@@ -184,5 +211,10 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (AssertionError, RuntimeError, subprocess.SubprocessError) as error:
+        annotate(str(error))
         print(f"websocket interop failure: {error}", file=sys.stderr)
         raise SystemExit(1)
+    except SystemExit as error:
+        if error.code not in (0, None):
+            annotate(str(error.code))
+        raise

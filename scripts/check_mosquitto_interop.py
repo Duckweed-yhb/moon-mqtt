@@ -26,6 +26,17 @@ MQTTJS = ROOT / "scripts" / "interop" / "mqttjs_peer.mjs"
 BROKER_HOST = os.environ.get("MOON_MQTT_BROKER_HOST", "127.0.0.1")
 BROKER_PORT_ENV = os.environ.get("MOON_MQTT_BROKER_PORT")
 
+# 可执行文件兜底目录：apt 把 mosquitto 装到 /usr/sbin，而 sbin 不一定在 PATH 里。
+# 可用 MOON_MQTT_BIN_DIR 指定一个前置目录，便于在非标准安装位置复现。
+BIN_DIR_ENV = "MOON_MQTT_BIN_DIR"
+FALLBACK_BIN_DIRS = (
+    "/usr/sbin",
+    "/usr/local/sbin",
+    "/usr/local/bin",
+    "/opt/homebrew/bin",
+    "/opt/local/bin",
+)
+
 # Expected scenario counts by category. Adding a scenario without bumping
 # these numbers makes the final coverage assertion fail instead of passing
 # silently.
@@ -55,11 +66,38 @@ class ScenarioRegistry:
         )
 
 
+def annotate(message: str) -> None:
+    """在 GitHub Actions 里把首行失败原因落成 check-run 注解。
+
+    日志下载需要仓库权限，注解则匿名可读，所以失败时先把首行压成一条
+    ``::error::`` 注解，再照常往 stderr 打完整信息。
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    head = " ".join(message.strip().splitlines()[:1]) or message.strip()
+    print(f"::error::{head[:900]}")
+
+
 def require(name: str) -> str:
+    """查找外部可执行文件，PATH 未命中时再查常见 sbin 目录。
+
+    GitHub Ubuntu runner 上 apt 装的 mosquitto 落在 /usr/sbin，而该目录并不总在
+    步骤 PATH 里；只依赖 shutil.which 会让整条 harness 以"找不到可执行文件"退出，
+    报错还看不出是哪一层环境差异。所以保留 which 优先，再按固定目录兜底，
+    并在失败时把 PATH 与已查目录一起打出来。
+    """
     path = shutil.which(name)
-    if not path:
-        raise SystemExit(f"required executable not found: {name}")
-    return path
+    if path:
+        return path
+    extra = [p for p in (os.environ.get(BIN_DIR_ENV), *FALLBACK_BIN_DIRS) if p]
+    for directory in extra:
+        candidate = pathlib.Path(directory) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    raise SystemExit(
+        f"required executable not found: {name} "
+        f"(PATH={os.environ.get('PATH', '')}; also looked in {', '.join(extra)})"
+    )
 
 
 def free_port() -> int:
@@ -873,5 +911,12 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (AssertionError, RuntimeError, subprocess.SubprocessError) as error:
+        annotate(str(error))
         print(f"interop failure: {error}", file=sys.stderr)
         raise SystemExit(1)
+    except SystemExit as error:
+        # require() 找不到外部可执行文件时走的是 SystemExit，也要落注解，
+        # 否则 CI 上只剩「Process completed with exit code 1」。
+        if error.code not in (0, None):
+            annotate(str(error.code))
+        raise

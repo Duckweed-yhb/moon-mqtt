@@ -123,13 +123,17 @@ jobs:
   mosquitto-interop:
     name: local Mosquitto interoperability
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Setup MoonBit
         uses: hustcer/setup-moonbit@v1
       - name: Install Mosquitto broker and clients
-        run: sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients
+        run: |
+          sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients
+          # apt 把 broker 放在 /usr/sbin，该目录不保证在步骤 PATH 里；
+          # 缺了会让 harness 以"找不到可执行文件"整条退出。显式补进 PATH。
+          command -v mosquitto || { test -x /usr/sbin/mosquitto && echo "/usr/sbin" >> "$GITHUB_PATH"; }
       - name: Install MQTT.js and Paho clients
         run: |
           npm install --prefix scripts/interop --ignore-scripts
@@ -143,13 +147,17 @@ jobs:
   websocket-interop:
     name: local WebSocket interoperability
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       # 独立于主 Mosquitto harness：只起一个 protocol websockets 监听，
       # 跑一条 ws:// QoS1 往返。不并入主 harness 的 19 场景计数契约。
       - name: Install Mosquitto broker
-        run: sudo apt-get update && sudo apt-get install -y mosquitto
+        run: |
+          sudo apt-get update && sudo apt-get install -y mosquitto
+          command -v mosquitto || { test -x /usr/sbin/mosquitto && echo "/usr/sbin" >> "$GITHUB_PATH"; }
+          # 本地 mosquitto 必须编译进 websockets 支持，否则监听器起不来。
+          mosquitto -h 2>&1 | head -1
       - name: Install MQTT.js peer client
         run: npm install --prefix scripts/interop --ignore-scripts
       - name: Run local WebSocket round trip

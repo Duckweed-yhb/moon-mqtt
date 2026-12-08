@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -176,10 +177,9 @@ def wait_line(process: subprocess.Popen[str], expected: str, timeout: float = 10
 def finish(process: subprocess.Popen[str], timeout: float = 15.0) -> tuple[str, str]:
     """回收经 `wait_line` 接管的子进程，返回合并后的 stdout 行与 stderr。
 
-    POSIX 上 `terminate()` 发的是 SIGTERM，MoonBit native 运行时没有安装该信号
-    的处理函数，进程不会因为 SIGTERM 退出；Windows 的 `terminate()` 是
-    TerminateProcess，立刻生效。等了超时还没退就补一次 SIGKILL，别把平台差异
-    当成场景失败。
+    POSIX 上 `terminate()` 发 SIGTERM，CLI 收到后走优雅退出（发 DISCONNECT 再退出）；
+    若到点仍未退出（卡住或平台差异）补一次 SIGKILL，避免把未回收进程当成场景失败。
+    Windows 的 `terminate()` 是 TerminateProcess，立即生效、拦不住。
     """
     try:
         process.wait(timeout=timeout)
@@ -192,6 +192,20 @@ def finish(process: subprocess.Popen[str], timeout: float = 15.0) -> tuple[str, 
     error = process.stderr.read().strip() if process.stderr else ""
     output = "\n".join(getattr(process, "drained", []))
     return output, error
+
+
+def sigkill(process: subprocess.Popen[str]) -> None:
+    """显式投递 SIGKILL，用于「异常掉线」场景。
+
+    这类场景的语义就是进程被无条件杀死、走不到优雅退出：不能让客户端收到
+    SIGTERM 后发 DISCONNECT，否则 broker 会话被正常关闭，遗嘱 / 排队消息的
+    断言就失去对照。POSIX 下直接送 SIGKILL；Windows 没有 POSIX 信号，
+    ``kill()`` 即 TerminateProcess，等价于无条件杀死。
+    """
+    if os.name == "posix":
+        process.send_signal(signal.SIGKILL)
+    else:
+        process.kill()
 
 
 def mqttjs(*args: str) -> subprocess.Popen[str]:
@@ -605,7 +619,10 @@ def main() -> int:
             text=True, encoding="utf-8",
         )
         wait_line(resume_sub, "SUBACK interop/resume/# QoS 1")
-        resume_sub.kill()
+        # 异常掉线：显式 SIGKILL，不走优雅退出（不发 DISCONNECT）。这里必须硬杀，
+        # 若让客户端收到 SIGTERM 后正常关闭，broker 会清掉持久会话，后面排队
+        # 消息重投的恢复对照就不成立。
+        sigkill(resume_sub)
         resume_sub.wait(timeout=5)
 
         resume_pub = paho_client("moon-interop-resume-pub")

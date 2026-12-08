@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""CLI 优雅退出真链路：SIGTERM 后 broker 必须收到 DISCONNECT。
+
+起本地 Mosquitto，native CLI 以 ``--hold`` 挂住订阅，随后向进程投递
+POSIX SIGTERM。断言两件事：
+
+(a) broker 侧日志里出现该 client 显式的 ``DISCONNECT``，而不是裸 TCP
+    断开（裸断开在 Mosquitto ``-v`` 日志里只记 "Closed connection"，
+    不会有 "Received DISCONNECT" 行）；
+(b) 进程自己退出，退出码为 0（正常退出路径，不是被兜底杀死）。
+
+平台说明：
+- POSIX（Linux/macOS，CI 与 WSL 都走这条）：投递 ``SIGTERM``，真链路断言。
+- Windows：没有 POSIX ``kill`` / SIGTERM，``TerminateProcess`` /
+  ``taskkill /F`` 无条件杀死、不投递信号；本脚本在 Windows 上跳过真链路，
+  摘要行记 ``skipped``。Windows 的 Ctrl+C 走 ``SetConsoleCtrlHandler``，
+  该路径本轮未在真实控制台验证，结论以文档为准，不在此脚本里冒充通过。
+
+本脚本独立于主 harness 的 19 场景计数契约，不改动
+``check_mosquitto_interop.py`` 的 ``EXPECTED_TOTAL`` 与类别基线。
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+BROKER_HOST = os.environ.get("MOON_MQTT_BROKER_HOST", "127.0.0.1")
+CLIENT_ID = "moon-sig-graceful"
+
+
+def require(name: str) -> str:
+    path = shutil.which(name)
+    if not path:
+        raise SystemExit(f"required executable not found: {name}")
+    return path
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind((BROKER_HOST, 0))
+        return sock.getsockname()[1]
+
+
+def attach_reader(process: subprocess.Popen[str]) -> list[str]:
+    existing = getattr(process, "drained", None)
+    if isinstance(existing, list):
+        return existing
+    lines: list[str] = []
+
+    def read() -> None:
+        if process.stdout:
+            for line in process.stdout:
+                lines.append(line.rstrip())
+
+    thread = threading.Thread(target=read, daemon=True)
+    thread.start()
+    process.drained = lines  # type: ignore[attr-defined]
+    process._reader = thread  # type: ignore[attr-defined]
+    return lines
+
+
+def wait_broker(port: int, server: subprocess.Popen[str]) -> None:
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if server.poll() is not None:
+            output = "\n".join(getattr(server, "drained", []))
+            raise RuntimeError(
+                f"Mosquitto exited with code {server.returncode}:\n{output.strip()}"
+            )
+        try:
+            with socket.create_connection((BROKER_HOST, port), timeout=0.2):
+                return
+        except OSError:
+            time.sleep(0.05)
+    raise RuntimeError("Mosquitto did not start")
+
+
+def wait_line(process: subprocess.Popen[str], expected: str, timeout: float = 10.0) -> None:
+    lines = attach_reader(process)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if any(expected in line for line in lines):
+            return
+        if process.poll() is not None:
+            break
+        time.sleep(0.02)
+    error = process.stderr.read().strip() if process.stderr else ""
+    raise RuntimeError(
+        f"timed out waiting for {expected!r}; got {lines}: {error}"
+    )
+
+
+def moon_native_exe() -> str:
+    build = subprocess.run(
+        ["moon", "build", "--target", "native", "cmd/moon-mqtt"],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=90,
+    )
+    if build.returncode != 0:
+        raise RuntimeError("native CLI build failed: " + build.stderr + build.stdout)
+    hits: list[pathlib.Path] = []
+    for name in ("moon-mqtt.exe", "moon-mqtt"):
+        hits.extend((ROOT / "_build" / "native").rglob(name))
+    if not hits:
+        raise RuntimeError("built CLI executable not found under _build/native")
+    return str(hits[0])
+
+
+def main() -> int:
+    if os.name != "posix":
+        print(
+            "SIGTERM 真链路未执行：当前平台无 POSIX SIGTERM；"
+            "Windows Ctrl+C 路径未在真实控制台验证。"
+        )
+        print("SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-sigterm")
+        return 0
+
+    broker = require("mosquitto")
+    exe = moon_native_exe()
+    port = free_port()
+
+    server = subprocess.Popen(
+        [broker, "-p", str(port), "-v"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    broker_lines = attach_reader(server)
+    try:
+        wait_broker(port, server)
+
+        sub = subprocess.Popen(
+            [exe, "sub", BROKER_HOST, str(port), "interop/sig/#",
+             "--no-clean", "--hold", "--client-id", CLIENT_ID, "--qos", "1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8",
+        )
+        client_lines = attach_reader(sub)
+        wait_line(sub, "SUBACK interop/sig/# QoS 1")
+
+        # 投递 SIGTERM：MoonBit async 运行时把信号转成全局取消标记，服务
+        # 循环在下一轮挂起点读到取消，handle_cancellation 拦截 unwind 后
+        # 走完 disconnect() 发 DISCONNECT，再以退出码 0 返回。
+        sub.send_signal(signal.SIGTERM)
+        try:
+            sub.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            sub.kill()
+            sub.wait(timeout=5)
+            raise RuntimeError("SIGTERM 后进程未在 10s 内优雅退出")
+
+        # (b) 正常退出码：清理完成后 CLI 显式以 0 退出，不走运行时按信号
+        # 重抛的 KilledBySignal（那条路径退出码是 143）。
+        if sub.returncode != 0:
+            client_out = "\n".join(client_lines)
+            raise RuntimeError(
+                f"进程退出码 {sub.returncode}（期望 0）:\n{client_out}"
+            )
+
+        # 给 broker 处理并落一行 DISCONNECT 日志留一点时间。
+        deadline = time.monotonic() + 3.0
+        disconnect_line = ""
+        while time.monotonic() < deadline:
+            disconnect_line = next(
+                (line for line in broker_lines
+                 if "DISCONNECT" in line and CLIENT_ID in line),
+                "",
+            )
+            if disconnect_line:
+                break
+            time.sleep(0.05)
+
+        # (a) broker 侧显式 DISCONNECT。若只有 "Closed connection" 而无
+        # "Received DISCONNECT"，说明是裸 TCP 断开，优雅路径没走到。
+        if not disconnect_line:
+            raise RuntimeError(
+                "broker 日志未收到该 client 的显式 DISCONNECT；\n"
+                + "\n".join(broker_lines)
+            )
+
+        print(f"broker 收到显式 DISCONNECT: {disconnect_line.strip()}")
+        print("SIGTERM 优雅退出：进程退出码 0，broker 收到 DISCONNECT PASS")
+        print("SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1")
+        return 0
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (AssertionError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"signal graceful exit failure: {error}", file=sys.stderr)
+        raise SystemExit(1)

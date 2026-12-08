@@ -287,6 +287,21 @@ def drop_config(path: pathlib.Path, needs_sudo: bool) -> None:
         )
 
 
+def current_user() -> str:
+    """broker 持久化目录的属主。runner 的 run step 不保证设置 USER，
+    回落到真实 uid 的用户名，别把目录留成 root:700 让 broker 写不进去。"""
+    for key in ("USER", "LOGNAME"):
+        value = os.environ.get(key)
+        if value:
+            return value
+    try:
+        import pwd
+
+        return pwd.getpwuid(os.getuid()).pw_name
+    except (ImportError, KeyError):
+        return str(os.getuid())
+
+
 def persistence_dir(directory: pathlib.Path, broker: str) -> tuple[pathlib.Path, bool]:
     """为 `persistence_location` 准备一个 broker 写得到的目录。
 
@@ -297,12 +312,13 @@ def persistence_dir(directory: pathlib.Path, broker: str) -> tuple[pathlib.Path,
     if not broker_sandboxed(broker):
         return directory, False
     ensure_broker_dir(BROKER_DATA_DIR, "755")
-    user = os.environ.get("USER") or os.environ.get("LOGNAME") or "root"
+    user = current_user()
     path = BROKER_DATA_DIR / f"moon-mqtt-persist-{os.getpid()}-{int(time.time() * 1000)}"
     subprocess.run(
         ["sudo", "-n", "install", "-d", "-o", user, "-m", "700", str(path)],
         check=True, capture_output=True,
     )
+    print(f"broker persistence dir: {path} (owner {user})", flush=True)
     return path, True
 
 
@@ -1021,6 +1037,16 @@ def main() -> int:
             # 重启带落盘持久化的 broker；会话应从 mosquitto.db 恢复。
             persist_server.terminate()
             persist_server.wait(timeout=5)
+            db_file = pathlib.Path(persist_dir) / "mosquitto.db"
+            if not db_file.exists():
+                # 目录属主或策略写权限不对时，mosquitto 只会在日志里报一句
+                # "Error saving in-memory database"，重启就悄悄退化成
+                # session_present=false。这里把日志带进异常，别再静默失败。
+                raise RuntimeError(
+                    "broker persistence directory has no mosquitto.db after shutdown: "
+                    f"{db_file}; broker log tail: "
+                    + " / ".join(getattr(persist_server, "drained", [])[-8:])
+                )
             persist_server = subprocess.Popen(
                 [broker, "-c", str(persist_conf), "-v"],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",

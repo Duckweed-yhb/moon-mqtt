@@ -139,7 +139,7 @@ The script prints the summary `WEBSOCKET_INTEROP executed=1 ws=1`. It is a stand
 python scripts/check_signal_graceful_exit.py
 ```
 
-A long-running `sub --hold` / `will --hold` process no longer drops the TCP connection bare on exit signals: the serve loop checks the cancellation flag each round, then saves the snapshot and sends `DISCONNECT` before exiting with code 0. The script starts a local Mosquitto, delivers POSIX `SIGTERM`, and asserts on the broker's `-v` log line `Received DISCONNECT from moon-sig-graceful` (a bare drop only logs `closed its connection`) plus the exit code; on Linux it reports `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`, and `SIGINT` likewise exits 0 with an explicit DISCONNECT. Non-POSIX platforms (including Windows) skip and print `skipped`: on Windows `terminate()` / `taskkill /F` is TerminateProcess and delivers no signal, and the Ctrl+C console-control path has not been verified in a real Windows console, so it is not claimed here.
+A long-running `sub --hold` / `will --hold` process no longer drops the TCP connection bare on exit signals: the serve loop checks the cancellation flag each round, then saves the snapshot and sends `DISCONNECT` before exiting with code 0. The script starts a local Mosquitto, delivers POSIX `SIGTERM`, and asserts on the broker's `-v` log line `Received DISCONNECT from moon-sig-graceful` (a bare drop only logs `closed its connection`) plus the exit code; on Linux it reports `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`. SIGINT and Ctrl+C share the same global cancellation branch in the runtime, but the script only asserts SIGTERM; no separate SIGINT case is run. Non-POSIX platforms (including Windows) skip and print `skipped`: on Windows `terminate()` / `taskkill /F` is TerminateProcess and delivers no signal. The agent and CI environments redirect stdin/stdout and have no attached real console, so `CTRL_C_EVENT` cannot be stably injected into the child process group; the real-console Ctrl+C graceful-disconnect path has therefore not been verified locally and is not claimed here.
 
 ### Browser WebSocket E2E
 
@@ -177,7 +177,8 @@ Current test scale: Native `292/292`; JS, Wasm-GC, and Wasm each `230/230`. CI a
 - The native transport is plain TCP today; TLS has a design draft and a minimal handshake skeleton only — the handshake is not verified, and certificate chain validation, hostname/SNI validation, OCSP, and mutual TLS are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
-- A standalone local WebSocket broker harness verifies ws round trips (not in CI); the browser E2E page itself still defaults to the public EMQX endpoint and has not been switched local;
+- The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E page itself still defaults to the public EMQX endpoint and has not been switched to a local endpoint;
+- The real-console Ctrl+C graceful-disconnect path on Windows is unverified: agent/CI environments have no attached real console, so `CTRL_C_EVENT` cannot be stably injected; the POSIX SIGTERM real-link path is covered instead. The runtime console handler and cancellation-mask registration are noted in `scripts/check_signal_graceful_exit.py`;
 - The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet.
 
 ## Open source and provenance

@@ -13,8 +13,11 @@ POSIX SIGTERM。断言两件事：
 - POSIX（Linux/macOS，CI 与 WSL 都走这条）：投递 ``SIGTERM``，真链路断言。
 - Windows：没有 POSIX ``kill`` / SIGTERM，``TerminateProcess`` /
   ``taskkill /F`` 无条件杀死、不投递信号；本脚本在 Windows 上跳过真链路，
-  摘要行记 ``skipped``。Windows 的 Ctrl+C 走 ``SetConsoleCtrlHandler``，
-  该路径本轮未在真实控制台验证，结论以文档为准，不在此脚本里冒充通过。
+  摘要行记 ``skipped``。MoonBit 运行时在 Windows 注册了控制台处理器并默认
+  把 SIGINT 纳入全局取消掩码，但本机代理与 CI 环境的 stdin/stdout 被重定向、
+  进程没有附加真实控制台（``GetConsoleWindow`` 为空），无法稳定向子进程
+  进程组投递 ``CTRL_C_EVENT``，因此「真实控制台 Ctrl+C → 优雅断连」这条
+  链路未在本机跑通，结论以文档限制清单为准，不在此脚本里冒充通过。
 
 本脚本独立于主 harness 的 19 场景计数契约，不改动
 ``check_mosquitto_interop.py`` 的 ``EXPECTED_TOTAL`` 与类别基线。
@@ -120,9 +123,10 @@ def main() -> int:
     if os.name != "posix":
         print(
             "SIGTERM 真链路未执行：当前平台无 POSIX SIGTERM；"
-            "Windows Ctrl+C 路径未在真实控制台验证。"
+            "Windows 真实控制台 Ctrl+C 未验证：代理/CI 环境无附加控制台，"
+            "无法稳定注入 CTRL_C_EVENT；已由 POSIX SIGTERM 真链路覆盖。"
         )
-        print("SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-sigterm")
+        print("SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-console-ctrlc")
         return 0
 
     broker = require("mosquitto")

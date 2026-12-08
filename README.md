@@ -138,7 +138,7 @@ python scripts/check_websocket_interop.py
 python scripts/check_signal_graceful_exit.py
 ```
 
-长驻 `sub --hold` / `will --hold` 进程收到退出信号后不再裸断 TCP：服务循环每轮读取消标记，退出前走完快照落盘与 `DISCONNECT`，退出码 0。脚本起本地 Mosquitto、投递 POSIX `SIGTERM`，断言依据是 broker `-v` 日志里的 `Received DISCONNECT from moon-sig-graceful`（裸断开只会记 `closed its connection`），并核对退出码；Linux 实测摘要 `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`，`SIGINT` 同样 rc=0 且 broker 收到显式 DISCONNECT。非 POSIX 平台（含 Windows）该脚本跳过并标 `skipped`：Windows 的 `terminate()` / `taskkill /F` 是 TerminateProcess，不投递信号；Ctrl+C 走控制台控制事件路径，本轮未在真实 Windows 控制台验证，不在此冒充通过。
+长驻 `sub --hold` / `will --hold` 进程收到退出信号后不再裸断 TCP：服务循环每轮读取消标记，退出前走完快照落盘与 `DISCONNECT`，退出码 0。脚本起本地 Mosquitto、投递 POSIX `SIGTERM`，断言依据是 broker `-v` 日志里的 `Received DISCONNECT from moon-sig-graceful`（裸断开只会记 `closed its connection`），并核对退出码；Linux 实测摘要 `SIGNAL_GRACEFUL_EXIT executed=1 sigterm=1`。SIGINT 与 Ctrl+C 在运行时走同一套全局取消分支，但本脚本只独立断言了 SIGTERM，未单独跑 SIGINT 用例。非 POSIX 平台（含 Windows）该脚本跳过并标 `skipped`：Windows 的 `terminate()` / `taskkill /F` 是 TerminateProcess，不投递信号；本机代理与 CI 环境的 stdin/stdout 被重定向、进程没有附加真实控制台，无法稳定向子进程进程组投递 `CTRL_C_EVENT`，所以「真实控制台 Ctrl+C → 优雅断连」未在本机验证，不在此冒充通过。
 
 
 ### 浏览器 WebSocket E2E
@@ -177,7 +177,8 @@ pwsh scripts/check-release.ps1
 - 原生传输当前为普通 TCP；TLS 仅有设计稿与最小握手骨架，握手未验证，证书链校验、SNI/主机名校验、OCSP、双向 TLS 均未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
-- 本机已有独立 WebSocket broker harness 验证 ws 往返（未接入 CI）；浏览器 E2E 页面本身仍默认连公共 EMQX，尚未改走本地端点；
+- 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E 页面本身仍默认连公共 EMQX，尚未改走本地端点；
+- Windows 真实控制台 Ctrl+C 的优雅断连未验证：代理/CI 环境无附加真实控制台，无法稳定注入 `CTRL_C_EVENT`；已由 POSIX SIGTERM 真链路覆盖，运行时控制台处理器与取消掩码的注册状态见 `scripts/check_signal_graceful_exit.py` 注释；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源

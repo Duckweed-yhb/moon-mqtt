@@ -16,8 +16,9 @@
 #   1. moon.mod 有且只有一个 version，且是 x.y.z；
 #   2. CHANGELOG 最新版本段标题 == moon.mod 的 version；
 #   3. CHANGELOG 没有重复版本段；
-#   4. README.md（必需）与 README.en.md（存在才查）里所有 `<模块名>@x.y.z`
-#      与 `Latest x.y.z` 都等于当前版本。
+#   4. README.md（必需）与英文 README（README.en.md / README_EN.md，存在才查）里
+#      所有 `<模块名>@x.y.z` 与 `Latest x.y.z` 都等于当前版本。
+#      两种英文文件名都查：本仓用的是 README_EN.md，只认 README.en.md 会静默跳过。
 
 $ErrorActionPreference = 'Stop'
 
@@ -26,6 +27,7 @@ $modPath = Join-Path $root 'moon.mod'
 $clPath = Join-Path $root 'CHANGELOG.md'
 $readmePath = Join-Path $root 'README.md'
 $readmeEnPath = Join-Path $root 'README.en.md'
+$readmeEnAltPath = Join-Path $root 'README_EN.md'
 
 foreach ($p in @($modPath, $clPath, $readmePath)) {
   if (-not (Test-Path $p)) { throw ('missing file: ' + $p) }
@@ -72,7 +74,8 @@ $escaped = [regex]::Escape($moduleName)
 
 foreach ($readme in @(
     @{ path = $readmePath; name = 'README.md' },
-    @{ path = $readmeEnPath; name = 'README.en.md' }
+    @{ path = $readmeEnPath; name = 'README.en.md' },
+    @{ path = $readmeEnAltPath; name = 'README_EN.md' }
   )) {
   if (-not (Test-Path $readme.path)) { continue }
   $text = Get-Content $readme.path -Raw

@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.3.19
+moon add Duckweed/moon-mqtt@0.3.20
 ```
 
 ## 从源码复现

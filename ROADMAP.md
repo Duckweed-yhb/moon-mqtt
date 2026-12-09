@@ -1,7 +1,7 @@
 # moon-mqtt Roadmap
 
-> 更新：2026-12-08
-> 当前版本：0.3.19（Mooncakes latest）
+> 更新：2026-12-09
+> 当前版本：0.3.20（Mooncakes latest）
 > 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵和跨进程会话持久化均已发布
 
 ## 总评
@@ -25,7 +25,7 @@
 | WS harness 进 CI | P1 | `check_websocket_interop.py` 本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）实测 PASS；CI 单列 `websocket-interop` job，run `48021802811` 该 job success。 | 本地 ws 往返在 CI 持续通过；与主 19 场景计数契约保持分离，互不漂移。 | `.github/workflows/ci.yml` `websocket-interop`；run `48021802811`；README 本机 WS 小节。 | 已完成 |
 | 浏览器 E2E 切本地端点 | P1 | `check_browser_e2e.py` 默认在回环随机端口起独立 Mosquitto WS listener，无头浏览器页面连本地 `ws://127.0.0.1:<port>`；公共 EMQX 保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，`MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 可注入外部 broker。本机 Windows（Mosquitto 2.1.4）两轮实测 PASS，日志端点形如 `local 127.0.0.1:<port>`。CI `browser-e2e` job 已改为先装 mosquitto 再起本地 broker；runner 首跑待推送后由 CI 确认，本轮未在 runner 上执行。 | 无头浏览器页面链路走本地 Mosquitto WS 端点，移除对公共 EMQX 的网络依赖；本地往返在 CI 持续通过；公共端点仅作兜底。 | 本机两轮 E2E 日志 `browser E2E: PASS (local 127.0.0.1:52456 / :59482; connect, subscribe, publish, reconnect, resubscribe)`；`.github/workflows/ci.yml` `browser-e2e`；`scripts/check_browser_e2e.py`。 | 已完成：本机本地端点链路验证通过；CI runner 首跑待下一次推送。 |
 | TLS 最小实现 | P3 | 仅设计稿 `docs/TLS_SCOPE.md` 与 `transport/tls.mbt` 占位骨架；握手/加解密后端未接入，入口返回未实现错误；本轮不实现握手。 | 按 `docs/TLS_SCOPE.md`「最小实现前置条件与验收标准」：本地自签证书测试向量、本地 Mosquitto TLS 端口互操作、握手成功与校验失败两类端到端用例、文档状态同步。 | `docs/TLS_SCOPE.md`；`transport/tls.mbt`；CHANGELOG 0.3.19 段。 | 未开始 |
-| 发布版本与源码分叉 | P2 | README 安装锚点 `@0.3.19`；源码已含会话快照 API、`will` 子命令、QoS2 去重、恢复指标等未单独发版的能力；本仓不改版本号、不建 tag，是否发版由用户决定。 | 发版前由 `check-release.ps1` 核对 `moon.mod` / CHANGELOG / README 三处版本一致；未发布改动并入下一版本号。 | `moon.mod`；`CHANGELOG.md`；`scripts/check-release.ps1`。 | 进行中 |
+| 发布版本与源码分叉 | P2 | 2026-12-09 已发 `0.3.20`：原未发布改动（CLI 优雅退出、`will` 子命令、会话快照跨进程恢复、WebSocket harness、TLS 骨架等）并入该版本，`moon.mod` / CHANGELOG / README 中英 / DELIVERY 版本一致，annotated tag `v0.3.20` 指向发布提交。 | 后续每轮发版前由 `check-release.ps1` 核对 `moon.mod` / CHANGELOG / README 中英版本一致；未发布改动并入下一版本号后再打 tag 与 publish。 | `moon.mod`；`CHANGELOG.md`；`scripts/check-release.ps1`。 | 已完成 |
 
 ## 已完成
 
@@ -106,7 +106,7 @@
 - Native 275/275，JavaScript、Wasm、Wasm-GC 各 219/219。
 - 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.19`。
 
-### 未发布维护（2026-12-08，并入下一个版本号）
+### 0.3.20（2026-12-09）
 
 - 独立本机 WebSocket 互操作脚本：随机端口 + 临时目录起 Mosquitto WS listener，MQTT.js 双对端 `ws://` 往返；本机实跑 `WEBSOCKET_INTEROP executed=1 ws=1`，已进 CI 单列 `websocket-interop` job。
 - TLS 设计稿 `docs/TLS_SCOPE.md` 与 `transport/` 最小骨架：配置结构与字节接缝就位，握手未验证；补 3 条骨架白盒回归，Native 282→285，JS/Wasm/Wasm-GC 各 223。
@@ -114,6 +114,10 @@
 - Ubuntu 22.04.5 云主机装 MoonBit 工具链复跑完整互操作 harness：`MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4` PASS（约 50.7s），R2-C 持久化重启普通 Ubuntu 上为绿；信号双用例 `SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`（SIGINT/SIGTERM 退出码与断连路径一致）、WS `executed=1 ws=1` 同环境复测通过；四后端 native 292/292、其余各 230/230。
 - 诊断包 Linux 形态验证：成功路径不落诊断目录；人为制造一次失败后诊断目录五项文件齐全、目录前缀与 CI 上传 glob 对齐，库文件字节数为采集时点口径；人为失败改动跑完即还原、未进提交。
 - 受限持久化目录对照探针 `scripts/check_persist_degraded.py`：四种情形（可读写基线 / 目录不可写 / 父目录不可写且目标缺失 / 旧库只读）跑 R2-C 最小流程，记录 broker 行为、db 落盘与字节数、`session_present` 与 fail-fast 覆盖判定；Ubuntu 22.04.5 实测两种写受限路径复现 `session_present=false`，机制与 CI 现象链吻合，强制来源待 runner artifact；四后端 native 292/292、其余各 230/230。
+- CLI 优雅退出：`sub --hold` / `will --hold` 收到 SIGTERM / SIGINT 后走完快照落盘与 `DISCONNECT` 再以 0 退出；退出判定抽为纯计算 `core.serve_continue`，新增 `scripts/check_signal_graceful_exit.py` 真链路双信号验收。
+- 修复 GitHub runner 上 Mosquitto 持久化互操作的 AppArmor 路径拒绝：受限环境改用策略放行的标准数据目录并以 `mosquitto` 账号启动该独立 broker，普通环境仍用隔离临时目录。
+- 本机四后端复测（2026-12-09）：Native 292/292，JavaScript、Wasm、Wasm-GC 各 230/230；`moon check --target all --deny-warn` 与 `moon fmt --check` 均通过。
+- 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.20`。
 
 ## 下一阶段（12 月起）
 

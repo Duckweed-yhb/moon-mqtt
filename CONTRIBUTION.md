@@ -1,6 +1,6 @@
 # 贡献说明
 
-面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。版本仍为 `0.3.19`，本轮未发布、未改版本号。
+面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。本文记录的能力已于 2026-12-09 随 `0.3.20` 发布到 Mooncakes。
 
 ## ① 赛前基线
 
@@ -97,7 +97,7 @@ python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-c
 python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
 python scripts/check_browser_e2e.py              # browser E2E PASS（默认本地 Mosquitto WS 端点）
 python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
-pwsh scripts/check-release.ps1                    # release consistency OK @0.3.19
+pwsh scripts/check-release.ps1                    # release consistency OK @0.3.20
 ```
 
 ## ④ 未覆盖边界

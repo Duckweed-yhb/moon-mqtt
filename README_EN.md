@@ -18,7 +18,7 @@ The current implementation targets MQTT 3.1.1. MQTT 5.0 is a later roadmap item 
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.3.20
+moon add Duckweed/moon-mqtt@0.4.0
 ```
 
 ## Quick start
@@ -89,7 +89,20 @@ The core protocol can be tested without any network API, which also makes it eas
 - Fragmented input, packet coalescing, malformed remaining length, illegal fixed-header flags, UTF-8 forbidden characters (NUL, surrogate range, noncharacters), and topic name/filter boundary checks; trailing bytes after a frame are rejected as a bad frame.
 - Fault-injection and long-running regressions: packet-id wrap-around at 65535, duplicate PUBACK/PUBREC/PUBREL/PUBCOMP idempotency, wrong-stage acknowledgments, disconnect at different handshake phases, and the `session_present` true/false difference.
 - The MQTT 5.0 extension boundary is documented in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md). This cycle only pins the 3.1.1 version anchor; 5.0 properties and dedicated 5.0 packets are not parsed.
-- The TLS transport boundary is documented in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). The native transport is plain TCP today; the skeleton fixes the config shape and byte seam, but the real handshake is neither implemented nor verified.
+- The TLS transport is documented in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). `transport/tls` completes real handshakes; certificate chain, hostname and SNI validation are performed by the toolchain's Schannel/OpenSSL backend, and all seven local positive/negative scenarios pass. The CLI `--tls` switch and Mosquitto TLS interop are not done yet.
+
+### MQTT over TLS
+
+`transport/tls` is a separate async subpackage (`native` / `wasm`). The handshake and record-layer crypto come from the toolchain's `moonbitlang/core/async/tls`; this repo does not implement cryptography. `protocol/`, `session/` and `core/` stay unaware of encryption.
+
+```moonbit
+let config = @tls.TlsConfig::new("broker.example.com", 8883)
+// No with_ca means the system trust store; with_sni overrides SNI;
+// without_verification is for local testing only.
+let conn = @tls.connect_tls(config) // Err means handshake/validation failed; no plaintext fallback
+```
+
+Feed the resulting `TlsConn` into `async.AsyncClient` through `write` / `read_some` — the same state machine as the plaintext path. See `examples/tls-probe` for a runnable example, and `python scripts/tls/run_tls_probe.py` for the local acceptance harness.
 
 ### Session recovery across process restarts
 
@@ -169,12 +182,12 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `292/292`; JS, Wasm-GC, and Wasm each `230/230`. CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, and release metadata checks.
+Current test scale: Native `293/293`; Wasm `234/234`; JS and Wasm-GC each `230/230`. CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance (Ubuntu/Windows, two backends), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7.
 
 ## Known boundaries
 
 - Only MQTT 3.1.1 is implemented; MQTT 5.0 is not supported yet;
-- The native transport is plain TCP today; TLS has a design draft and a minimal handshake skeleton only — the handshake is not verified, and certificate chain validation, hostname/SNI validation, OCSP, and mutual TLS are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
+- The native CLI transport is still plain TCP; TLS is reachable only through the `transport/tls` async API. `cmd/moon-mqtt` has no `--tls` switch, `mqtts://` interop with Mosquitto is not done, and mutual TLS, OCSP and session resumption are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
 - The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E harness defaults to a local Mosquitto WS endpoint, with public EMQX kept only as the `MOON_MQTT_E2E_BROKER=public` fallback; the manually opened demo page still defaults to public EMQX;

@@ -101,7 +101,7 @@ C FFI 原生 socket。Windows 用 winsock2，Linux/macOS 用 POSIX socket。
 - `wait_read(timeout_ms)`：select 等待可读，用于 poll_once 超时
 - `close()`：关闭 socket
 
-字节经 MoonBit `String` 的 UTF-16 单元承载（每个单元存一个 0-255 字节值），避免 C 侧构造/返回数组。`tls.mbt` 是 TLS 配置与字节接缝的占位骨架，握手与加解密后端未接入，见 `docs/TLS_SCOPE.md`。
+字节经 MoonBit `String` 的 UTF-16 单元承载（每个单元存一个 0-255 字节值），避免 C 侧构造/返回数组。TLS 走独立的 `transport/tls` 子包（async，复用工具链 Schannel/OpenSSL 后端），与本包的同步明文 TCP 并列，见 `docs/TLS_SCOPE.md`。
 
 ### `client/`（native only）
 

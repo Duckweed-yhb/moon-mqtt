@@ -1,0 +1,14 @@
+///|
+/// examples/tls-probe — MQTT over TLS 真实握手验收（native）
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/async" @masync,
+  "Duckweed/moon-mqtt/core" @mcore,
+  "Duckweed/moon-mqtt/protocol" @mproto,
+  "Duckweed/moon-mqtt/transport/tls" @mtls,
+  "moonbitlang/core/async" @aio,
+  "moonbitlang/core/env",
+}

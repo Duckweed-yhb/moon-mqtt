@@ -7,6 +7,10 @@ __pycache__/
 *.mbti
 _probe_import/
 
+# 本地 TLS 验收生成的证书与私钥：一次性材料，绝不入库。
+# 用 scripts/tls/make_certs.py 现生成，私钥没有长期保存的理由。
+scripts/tls/generated/
+
 # OS / editor / temp files
 Thumbs.db
 Desktop.ini

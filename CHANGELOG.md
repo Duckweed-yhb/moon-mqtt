@@ -4,6 +4,35 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+### 从 0.3.20 升级必读（破坏性）
+
+- 删除 `transport` 包里的同步 TLS 占位骨架：`transport.TlsConfig`、`transport.TlsClient`、`transport.connect_tls` 及其 `write` / `read_some` / `wait_read` / `close` 全部移除。这些入口从未工作过，一律返回 `Err("TLS transport skeleton: ... not implemented")`，删除它们不会让任何原本能跑的程序跑不起来，但引用过这些类型的代码需要改指到新的 `transport/tls` 子包。
+- 原骨架预留的 `cert_file` / `key_file`（双向 TLS）字段一并删除，不留假装支持的配置项。双向 TLS 仍未实现。
+- 明文 TCP 路径（`transport.TcpClient`、`client/`、`cmd/moon-mqtt`）的公开签名与行为完全不变。
+
+### 新增
+
+- `transport/tls` 子包：MQTT over TLS 的真实传输，支持 `native` 与 `wasm`。`TlsConfig::new(host, port)` 加 `with_ca` / `with_sni` / `without_verification` 三个 builder；`connect_tls` 完成 TCP 连接 + TLS 握手 + 证书链与主机名/SNI 校验，失败返回 `Err` 且不回落明文；`TlsConn::write` / `read_some` / `close` 沿用全仓 `Array[Int32]` 字节接缝，`read_some` 按 max 截断并把多读到的字节留在本地缓冲，对端关闭返回空数组。
+- TLS 后端复用工具链 `moonbitlang/core/async/tls`（Apache-2.0，Windows Schannel / POSIX OpenSSL），不自写 Schannel/OpenSSL 的 C 存根。原设计稿打算自写 FFI，落地时改路线：本仓的自研价值在 MQTT 协议与会话状态机，自写密码学代码只会增加未经审计的攻击面，且本机没有 C 工具链、写了也无法编译验证。依赖边界在 `docs/TLS_SCOPE.md` 写明。
+- `protocol/`、`session/`、`core/` 零改动：TLS 路径直接驱动本来就传输无关的 `async.AsyncClient`，加密只存在于 socket 边界。
+- `examples/tls-probe`：七场景验收探针（指定 CA 成功往返、关闭校验成功往返、系统信任库拒绝、自签名拒绝、主机名不匹配拒绝、SNI 不符拒绝、过期证书拒绝），逐条打印 PASS/FAIL，有失败则退出码 1。每轮读套 3 秒超时，broker 不回包时收敛而不是挂死；负路径只有拿到 `tls: handshake failed` 前缀才算通过，连不上 broker 不会被伪造成「证书校验拒绝」。
+- `scripts/tls/`：`make_certs.py` 生成测试 CA 与 good/self/mismatch/expired 四套服务端证书；`tls_broker.py` 是最小 MQTT 3.1.1 over TLS broker（CONNECT/CONNACK、SUBSCRIBE/SUBACK、QoS0 转发与 QoS1 PUBACK、PINGREQ/PINGRESP、DISCONNECT）；`run_tls_probe.py` 是 harness，拉起四个 broker、跑探针、再从 broker 日志核对真实协商出的 TLS 版本与密码套件。生成的证书与私钥进 `.gitignore`，不入库。
+- CI 新增 `tls-handshake` job，ubuntu-latest 与 windows-latest 双矩阵，对应 OpenSSL 与 Schannel 两个后端，同一套断言两边都跑。
+
+### 实测
+
+- 本机 Windows / Schannel：`python scripts/tls/run_tls_probe.py` 输出 `tls-probe: 7/7 scenarios passed`，broker 侧协商 `version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384`。正路径完整走完 CONNECT → CONNACK(rc=0) → SUBSCRIBE → SUBACK → PUBLISH(QoS1) → PUBACK → 收到订阅回声 → 客户端 PUBACK → DISCONNECT，broker 日志逐条可见。
+- 四后端 `moon test`：native 292→293、wasm 230→234、wasm-gc 230、js 230，失败 0。native 净 +1 是删掉 3 条骨架白盒、补 4 条新包配置语义白盒；wasm 因为新包声明支持 wasm 而多出这 4 条。
+- Linux / macOS 的 OpenSSL 后端未在本机跑过，结果以 CI 为准。
+
+### 未做
+
+- CLI `--tls` 开关未加，`cmd/moon-mqtt` 仍只有明文 TCP，TLS 目前只能从 async API 用。
+- 与 Mosquitto 的 `mqtts://` 互操作未做（本机无 Mosquitto 与 Docker），当前对端是自写的最小 Python TLS broker，不是通用 broker。原验收标准第 2 条因此只算等价替代，未原样达成。
+- 双向 TLS、OCSP、吊销检查、会话复用、密码套件白名单均未做。
+
 ## [0.3.20] - 2026-12-09
 
 - 修复 GitHub runner 上 Mosquitto 持久化互操作的 AppArmor 路径拒绝：run `48055739632` 已证明 runner 临时目录对 uid 1001 的 DAC 探针可写，但 broker 处于 `mosquitto (enforce)` profile，策略只放行 `/var/lib/mosquitto/mosquitto.db{,.new}`，因此仍在写 `db.new` 时 EACCES。受限环境现在只让 R2-C 使用策略精确放行的标准数据目录，并以 `mosquitto` 账号启动该独立 broker；普通环境仍使用隔离临时目录。进入场景前拒绝覆盖已有数据库，期间只临时补 runner 的只读诊断权限，结束后仅删除本场景的两个数据库文件并恢复目录 mode，绝不递归删除包管理目录。配置、QoS/会话断言与失败诊断保持不变。

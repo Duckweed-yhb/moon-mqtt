@@ -1,0 +1,20 @@
+///|
+/// transport/tls — MQTT over TLS 的字节接缝（native / wasm）
+///
+/// 加密属于 socket 边界职责：握手、记录层加解密、证书链与主机名校验都在
+/// 这一层完成，`protocol/`、`session/`、`core/` 继续只看明文 MQTT 字节。
+///
+/// TLS 后端不自研：直接用工具链自带的 `moonbitlang/core/async/tls`
+/// （Apache-2.0），Windows 走 Schannel、POSIX 走 OpenSSL。本仓的价值在
+/// MQTT 协议与会话状态机，不在 TLS 实现；自写一套 Schannel/OpenSSL FFI
+/// 只会增加未经审计的密码学代码面。
+///
+/// 与 `transport/`（同步 C FFI 明文 TCP）并列而不是替换它：明文路径的
+/// 公开签名保持不变，3.1.1 用户代码不需要随 TLS 改动迁移。
+supported_targets = "native+wasm"
+
+import {
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/tls" @mtls,
+  "moonbitlang/core/debug",
+}

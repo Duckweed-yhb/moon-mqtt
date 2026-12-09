@@ -1,7 +1,7 @@
 # moon-mqtt Roadmap
 
 > 更新：2026-12-09
-> 当前版本：0.3.20（Mooncakes latest）
+> 当前版本：0.4.0（Mooncakes latest）
 > 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵和跨进程会话持久化均已发布
 
 ## 总评
@@ -24,8 +24,8 @@
 | Windows 真实控制台 Ctrl+C 优雅断连 | P2 | 产品层优雅退出已落地：CLI 服务循环每轮读运行时全局取消标记，信号打断后走完快照落盘与 `DISCONNECT`，退出码 0；退出判定抽成纯计算 `core.serve_continue`（7 条单测）。POSIX 侧 `check_signal_graceful_exit.py` 已扩成 SIGTERM / SIGINT 两个独立真链路用例，Ubuntu 22.04.5（mosquitto 2.0.11）实测 `SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`，两类信号退出码均为 0、broker 均收到显式 `DISCONNECT`，行为一致；POSIX SIGINT 缺口已收口。代理/CI 环境 stdin/stdout 被重定向、无附加真实控制台（`GetConsoleWindow` 为空），无法稳定向子进程进程组注入 `CTRL_C_EVENT`；真实控制台 Ctrl+C 链路未在本机跑通。 | 在带真实控制台的受控环境向 `CREATE_NEW_PROCESS_GROUP` 子进程发 `CTRL_C_EVENT`，断言 CLI 退出码 0 且 broker 收到显式 `DISCONNECT`；否则长期保留为已知限制。POSIX 侧独立 SIGINT 用例已与 SIGTERM 分别断言（本轮完成）。 | 本机探针：父进程 `GetConsoleWindow=0`，`GenerateConsoleCtrlEvent` 返回成功但子进程 10s 未退出、无 DISCONNECT；Ubuntu 22.04.5 复测 `executed=2 sigterm=1 sigint=1`；`scripts/check_signal_graceful_exit.py` skip 分支（Windows `skipped=1 reason=windows-no-console-ctrlc`，退出码 0）；README / README_EN「已知边界」。 | 未开始：Windows 真实控制台验证待有控制台环境；当前以限制清单收口；POSIX 双信号真链路已完成。 |
 | WS harness 进 CI | P1 | `check_websocket_interop.py` 本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）实测 PASS；CI 单列 `websocket-interop` job，run `48021802811` 该 job success。 | 本地 ws 往返在 CI 持续通过；与主 19 场景计数契约保持分离，互不漂移。 | `.github/workflows/ci.yml` `websocket-interop`；run `48021802811`；README 本机 WS 小节。 | 已完成 |
 | 浏览器 E2E 切本地端点 | P1 | `check_browser_e2e.py` 默认在回环随机端口起独立 Mosquitto WS listener，无头浏览器页面连本地 `ws://127.0.0.1:<port>`；公共 EMQX 保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，`MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 可注入外部 broker。本机 Windows（Mosquitto 2.1.4）两轮实测 PASS，日志端点形如 `local 127.0.0.1:<port>`。CI `browser-e2e` job 已改为先装 mosquitto 再起本地 broker；runner 首跑待推送后由 CI 确认，本轮未在 runner 上执行。 | 无头浏览器页面链路走本地 Mosquitto WS 端点，移除对公共 EMQX 的网络依赖；本地往返在 CI 持续通过；公共端点仅作兜底。 | 本机两轮 E2E 日志 `browser E2E: PASS (local 127.0.0.1:52456 / :59482; connect, subscribe, publish, reconnect, resubscribe)`；`.github/workflows/ci.yml` `browser-e2e`；`scripts/check_browser_e2e.py`。 | 已完成：本机本地端点链路验证通过；CI runner 首跑待下一次推送。 |
-| TLS 最小实现 | P3 | 仅设计稿 `docs/TLS_SCOPE.md` 与 `transport/tls.mbt` 占位骨架；握手/加解密后端未接入，入口返回未实现错误；本轮不实现握手。 | 按 `docs/TLS_SCOPE.md`「最小实现前置条件与验收标准」：本地自签证书测试向量、本地 Mosquitto TLS 端口互操作、握手成功与校验失败两类端到端用例、文档状态同步。 | `docs/TLS_SCOPE.md`；`transport/tls.mbt`；CHANGELOG 0.3.19 段。 | 未开始 |
-| 发布版本与源码分叉 | P2 | 2026-12-09 已发 `0.3.20`：原未发布改动（CLI 优雅退出、`will` 子命令、会话快照跨进程恢复、WebSocket harness、TLS 骨架等）并入该版本，`moon.mod` / CHANGELOG / README 中英 / DELIVERY 版本一致，annotated tag `v0.3.20` 指向发布提交。 | 后续每轮发版前由 `check-release.ps1` 核对 `moon.mod` / CHANGELOG / README 中英版本一致；未发布改动并入下一版本号后再打 tag 与 publish。 | `moon.mod`；`CHANGELOG.md`；`scripts/check-release.ps1`。 | 已完成 |
+| TLS 最小实现 | P3 | 2026-12-09 已落地 `transport/tls`（async）：复用工具链 `moonbitlang/core/async/tls`（Windows Schannel / POSIX OpenSSL），真实握手 + 证书链 / 主机名 / SNI 校验。本机 `scripts/tls/run_tls_probe.py` 拉起四个本地 TLS broker，`examples/tls-probe` 7/7 通过，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。同步占位骨架已删除，配置语义覆盖移植为 4 条白盒。 | 补 CLI `--tls` 开关；补与 Mosquitto 的 `mqtts://` 互操作（本机无 Mosquitto/Docker，需 CI 或换机器）；双向 TLS、OCSP、会话复用另排。 | `docs/TLS_SCOPE.md`；`transport/tls/`；`examples/tls-probe/`；`scripts/tls/`。 | 部分完成 |
+| 发布版本与源码分叉 | P2 | 2026-12-09 已发 `0.4.0`：`transport/tls` 真实握手落地，同步 TLS 占位骨架删除（破坏性，故次版本号递增）。`moon.mod` / CHANGELOG / README 中英 / DELIVERY 版本一致，annotated tag `v0.4.0` 指向发布提交。上一版 `0.3.20` 同日发出。 | 后续每轮发版前由 `check-release.ps1` 核对 `moon.mod` / CHANGELOG / README 中英版本一致；未发布改动并入下一版本号后再打 tag 与 publish。 | `moon.mod`；`CHANGELOG.md`；`scripts/check-release.ps1`。 | 已完成 |
 
 ## 已完成
 
@@ -106,6 +106,16 @@
 - Native 275/275，JavaScript、Wasm、Wasm-GC 各 219/219。
 - 发布至 Mooncakes：`Duckweed/moon-mqtt@0.3.19`。
 
+### 0.4.0（2026-12-09）
+
+- `transport/tls` 子包落地真实 MQTT over TLS：复用工具链 `moonbitlang/core/async/tls`（Windows Schannel / POSIX OpenSSL），完成 TCP 连接 + 握手 + 证书链与主机名/SNI 校验，失败不回落明文。`protocol/`、`session/`、`core/` 零改动，TLS 直接驱动传输无关的 `async.AsyncClient`。
+- 删除同步 TLS 占位骨架（`transport.TlsConfig` / `TlsClient` / `connect_tls` 及字节接缝占位）。这些入口从未工作过，删除属破坏性变更，故版本号从 0.3.20 递增到 0.4.0；双向 TLS 的 `cert_file` / `key_file` 预留字段一并删除，不留假装支持的配置项。
+- `examples/tls-probe` 七场景 + `scripts/tls/`（证书生成、最小 TLS broker、harness）。本机 Windows/Schannel 实测 `7/7 scenarios passed`，broker 协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`，正路径走完 CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→回声→DISCONNECT。
+- CI 新增 `tls-handshake` job（ubuntu + windows 双矩阵，覆盖 OpenSSL 与 Schannel 两个后端）。OpenSSL 侧本机未跑，以 CI 为准。
+- 四后端：native 293、wasm 234、wasm-gc 230、js 230，失败 0。
+- 仍缺：CLI `--tls` 开关、Mosquitto `mqtts://` 互操作、双向 TLS、OCSP、会话复用。
+- 发布至 Mooncakes：`Duckweed/moon-mqtt@0.4.0`。
+
 ### 0.3.20（2026-12-09）
 
 - 独立本机 WebSocket 互操作脚本：随机端口 + 临时目录起 Mosquitto WS listener，MQTT.js 双对端 `ws://` 往返；本机实跑 `WEBSOCKET_INTEROP executed=1 ws=1`，已进 CI 单列 `websocket-interop` job。
@@ -122,7 +132,7 @@
 ## 下一阶段（12 月起）
 
 - [ ] MQTT 5.0 基础字段（CONNECT/PUBLISH properties、CONNACK reason code）：完成 MQTT 3.1.1 的恢复 E2E 与可靠性基准后再启动，完整 5.0 后续评估；扩展边界与分期判据见 [`docs/MQTT5_SCOPE.md`](docs/MQTT5_SCOPE.md)
-- [ ] native TLS 接入：设计稿与最小握手骨架已立（`docs/TLS_SCOPE.md`、`transport/tls.mbt`），真实握手、证书链/SNI/OCSP 与双向 TLS 未做，后端（Schannel / OpenSSL）视工具链在 2027 评估
+- [ ] TLS 收尾：`transport/tls` 真实握手已跑通（本地 broker 7/7，Schannel 后端）；仍缺 CLI `--tls` 开关与 Mosquitto `mqtts://` 互操作，双向 TLS / OCSP / 会话复用未做，OpenSSL 后端待 CI 验证
 - [x] Will message 的端到端测试（异常断链 QoS1/QoS0 retained/QoS2 均由真实 broker 投递给独立订阅者）。
 - [x] 会话快照、版本化 JSON 与 Native 原子文件落盘；恢复路径覆盖 QoS 1/2、入站去重、订阅和 Packet ID。
 - [x] 真实 broker 崩溃/重启的端到端场景：客户端进程在 QoS2 PUBREC 后退出、重启加载文件快照对重发 DUP PUBLISH 去重（R3-A）；`persistence true` broker 重启后从落盘会话恢复并送达排队 QoS1/QoS2（R2-C）。

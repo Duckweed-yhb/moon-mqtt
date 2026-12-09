@@ -98,6 +98,29 @@ jobs:
       - name: Run example (reject-demo)
         run: moon run examples/reject_demo --target native
 
+  tls-handshake:
+    name: TLS handshake (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 两个 OS 对应工具链的两个 TLS 后端：windows 走 Schannel，
+        # ubuntu 走 OpenSSL。同一套断言在两个后端都跑，避免只在
+        # 开发机上绿。
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MoonBit
+        uses: hustcer/setup-moonbit@v1
+      - name: Install certificate generator dependency
+        run: python -m pip install cryptography
+      # harness 自己生成自签 CA 与四套服务端证书、拉起四个本地 TLS broker、
+      # 跑 examples/tls-probe，再从 broker 日志核对协商出的 TLS 版本与套件。
+      # 不访问任何公共 broker。
+      - name: Run TLS acceptance harness
+        run: python scripts/tls/run_tls_probe.py
+
   release-meta:
     name: release metadata
     runs-on: ubuntu-latest

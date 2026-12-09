@@ -18,7 +18,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.3.20
+moon add Duckweed/moon-mqtt@0.4.0
 ```
 
 ## 快速开始
@@ -88,7 +88,19 @@ python -m http.server 8765
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
 - 分片输入、粘包、畸形剩余长度、非法固定头标志、UTF-8 禁止字符（NUL、代理区、非字符）与主题名/过滤器边界检查；帧尾多余字节按坏帧拒绝。
 - MQTT 5.0 扩展边界见 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)：本周期只固化 3.1.1 版本锚点，不解析 5.0 Properties 与专属报文。
-- TLS 传输设计边界见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)：现状为普通 TCP，骨架固定配置结构与字节接缝形状，真实握手未接入、未验证。
+- TLS 传输见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)：`transport/tls` 已跑通真实握手，证书链、主机名与 SNI 校验均由工具链 Schannel/OpenSSL 后端执行，本地七个正负场景全部通过；CLI `--tls` 与 Mosquitto TLS 互操作尚未做。
+
+### MQTT over TLS
+
+`transport/tls` 是独立的 async 子包（`native` / `wasm`），握手与加解密由工具链 `moonbitlang/core/async/tls` 承担，本仓不自写密码学代码。上层 `protocol/`、`session/`、`core/` 不感知加密。
+
+```moonbit
+let config = @tls.TlsConfig::new("broker.example.com", 8883)
+// 不调 with_ca 就用系统信任库；with_sni 覆盖 SNI；without_verification 仅供本地自测
+let conn = @tls.connect_tls(config) // Err 表示握手或校验失败，不会回落明文
+```
+
+拿到 `TlsConn` 后用 `write` / `read_some` 喂给 `async.AsyncClient`，与明文路径同一套状态机。完整可运行示例见 `examples/tls-probe`，本机验收跑 `python scripts/tls/run_tls_probe.py`。
 
 ### 进程重启后的会话恢复
 
@@ -169,12 +181,12 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `292/292`，JS、Wasm-GC、Wasm 各 `230/230`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作和发布元数据检查。
+当前测试规模：Native `293/293`，Wasm `234/234`，JS 与 Wasm-GC 各 `230/230`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，本机实测 7/7。
 
 ## 已知边界
 
 - 仅实现 MQTT 3.1.1，尚不支持 MQTT 5.0；
-- 原生传输当前为普通 TCP；TLS 仅有设计稿与最小握手骨架，握手未验证，证书链校验、SNI/主机名校验、OCSP、双向 TLS 均未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
+- 原生 CLI 传输仍为普通 TCP；TLS 只能从 `transport/tls` 的 async API 使用，`cmd/moon-mqtt` 未加 `--tls`，与 Mosquitto 的 `mqtts://` 互操作未做，双向 TLS、OCSP、会话复用均未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
 - 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E harness 默认走本地 Mosquitto WS 端点，公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关；人工打开的演示页面默认仍连公共 EMQX；

@@ -1,6 +1,6 @@
 # 贡献说明
 
-面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。本文记录的能力已于 2026-12-09 随 `0.3.20` 发布到 Mooncakes。
+面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。本文记录的能力已于 2026-12-09 随 `0.4.0` 发布到 Mooncakes。
 
 ## ① 赛前基线
 
@@ -13,7 +13,7 @@
 - CLI `sub --snapshot` 在启动时恢复快照、退出与服务循环中原子落盘；`--no-clean`、`--hold`、`--client-id`、`--qos`；
 - 本地 Mosquitto 双向互操作 harness，19 个场景（core 10 / will 5 / recovery 4），摘要行 `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`；
 - 独立本机 WebSocket 互操作脚本 `scripts/check_websocket_interop.py`，摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`，已进 CI 单列 `websocket-interop` job；
-- TLS 仅有设计稿与最小字节接缝骨架，真实握手未接入。
+- TLS 走 `transport/tls`（async，复用工具链后端），真实握手已跑通；CLI `--tls` 与 Mosquitto TLS 互操作未做。
 
 ## ② 本期新增
 
@@ -54,7 +54,7 @@ moon check --target all --deny-warn
 moon test --target all
 ```
 
-实测计数：native 292/292，wasm 230/230，wasm-gc 230/230，js 230/230。相比基线 native 285、其余三后端 223，新增 7 条 `serve_continue` 纯计算用例，四后端跟随。**Windows 本机同样 292/230 全过**，`moon fmt --check` 与 `moon check --target all` 无告警。
+实测计数：native 293/293，wasm 234/234，wasm-gc 230/230，js 230/230。相比 0.3.20 的 native 292、其余三后端 230：删掉 3 条同步 TLS 骨架白盒、补 4 条 `transport/tls` 配置语义白盒，native 净 +1；wasm 因新包声明支持 wasm 而多出这 4 条。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，本机 Windows/Schannel 实测 7/7，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。**Windows 本机四后端全过**，`moon fmt --check` 与 `moon check --target js --deny-warn` 无告警。
 
 主互操作 harness：
 
@@ -97,13 +97,13 @@ python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-c
 python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
 python scripts/check_browser_e2e.py              # browser E2E PASS（默认本地 Mosquitto WS 端点）
 python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
-pwsh scripts/check-release.ps1                    # release consistency OK @0.3.20
+pwsh scripts/check-release.ps1                    # release consistency OK @0.4.0
 ```
 
 ## ④ 未覆盖边界
 
 - **MQTT 5.0**：未解析 5.0 Properties 与专属报文，版本锚点对未实现级别返回 `None`，不宣称 5.0 兼容。
-- **TLS 握手**：原生传输当前为普通 TCP。证书链校验、SNI / 主机名校验、OCSP、双向 TLS 均未实现；骨架握手未在真实链路上跑通。
+- **TLS 握手**：`transport/tls` 已完成真实握手与证书链 / 主机名 / SNI 校验（本地 broker 7/7）。CLI 仍是明文 TCP，未加 `--tls`；与 Mosquitto 的 `mqtts://` 互操作、双向 TLS、OCSP、会话复用均未做。
 - **快照介质**：落盘适配器仅提供 Native 原子文件实现；JS / Wasm / Wasm-GC 侧没有对应持久化介质，快照由应用自行选择存储后端。
 - **浏览器 E2E**：E2E harness 默认起本地 Mosquitto WS listener，无头浏览器页面连本地端点（本机 Windows 实测 PASS，端点 `local 127.0.0.1:<port>`）；公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，人工打开的演示页面仍默认公共 EMQX。
 - **Windows 信号路径**：POSIX SIGTERM / SIGINT 双用例真链路只在 Linux（云主机 Ubuntu 22.04.5）跑通。Windows 上 `TerminateProcess` / `taskkill /F` 是无条件杀死、不投递信号；Ctrl+C 经控制台控制事件走运行时注册路径，但本轮未在真实 Windows 控制台验证，结论不在此冒充通过。

@@ -26,10 +26,15 @@ jobs:
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
 
+      # 两次接连失败通常是下载限流；先等一会儿再重试。
+      - name: Wait before retrying MoonBit setup
+        if: steps.setup-moonbit.outcome == 'failure'
+        shell: bash
+        run: sleep 30
+
       - name: Setup MoonBit (retry)
         if: steps.setup-moonbit.outcome == 'failure'
         uses: hustcer/setup-moonbit@v1
-
       # 本仓从 0.4.0 之后第一次引入注册表依赖（moonbitstack/moontls 等）。
       # runner 上的索引是 setup 那一刻的快照；不先同步索引，`moon check` 会在
       # 依赖解析阶段直接失败（"module was not found in the registry"），而只读
@@ -180,6 +185,11 @@ jobs:
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
 
+      - name: Wait before retrying MoonBit setup
+        if: steps.setup-moonbit.outcome == 'failure'
+        shell: bash
+        run: sleep 30
+
       - name: Setup MoonBit (retry)
         if: steps.setup-moonbit.outcome == 'failure'
         uses: hustcer/setup-moonbit@v1
@@ -223,6 +233,11 @@ jobs:
         id: setup-moonbit
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
+
+      - name: Wait before retrying MoonBit setup
+        if: steps.setup-moonbit.outcome == 'failure'
+        shell: bash
+        run: sleep 30
 
       - name: Setup MoonBit (retry)
         if: steps.setup-moonbit.outcome == 'failure'
@@ -286,6 +301,11 @@ jobs:
         id: setup-moonbit
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
+
+      - name: Wait before retrying MoonBit setup
+        if: steps.setup-moonbit.outcome == 'failure'
+        shell: bash
+        run: sleep 30
 
       - name: Setup MoonBit (retry)
         if: steps.setup-moonbit.outcome == 'failure'

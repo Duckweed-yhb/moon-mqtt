@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 285/285，JavaScript、Wasm、Wasm-GC 各 223/223。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 300/300，Wasm 241/241，JavaScript 与 Wasm-GC 各 230/230。
 
 ## 验证本地 WebSocket 链路
 
@@ -36,12 +36,14 @@ python scripts/check_websocket_interop.py
 
 在独立临时目录、随机端口起 Mosquitto WebSocket listener，MQTT.js 双对端经 `ws://` 完成连接、订阅、发布与收包往返；摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`。该脚本本机已验证，并在 CI 单列 `websocket-interop` job 运行。
 
-## TLS 状态
+## TLS 与双向 TLS 状态
 
-`transport/tls` 提供 MQTT over TLS，握手、记录层加解密、证书链与主机名/SNI 校验由工具链 `moonbitlang/core/async/tls` 真实执行（Windows Schannel / POSIX OpenSSL），本仓不自写密码学代码。
+`transport/tls` 提供 MQTT over TLS，握手、记录层加解密、证书链与主机名/SNI 校验由工具链 `moonbitlang/core/async/tls` 真实执行（Windows Schannel / POSIX OpenSSL），本仓不自写密码学代码。2026-12-09 本机 Windows 实测：`python scripts/tls/run_tls_probe.py` 七个正负场景全部通过，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。
 
-2026-12-09 本机 Windows 实测：`python scripts/tls/run_tls_probe.py` 拉起四个本地 TLS broker，`examples/tls-probe` 七个正负场景全部通过（7/7）。正路径走完 CONNECT → CONNACK → SUBSCRIBE/SUBACK → PUBLISH(QoS1)/PUBACK → 回声 → DISCONNECT，broker 日志协商结果为 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。不受信 CA、自签名、主机名不匹配、SNI 不符、过期证书五种情况均被拒绝，且不回落明文。
+`transport/mtls` 提供双向 TLS：客户端证书与私钥由 `ClientIdentity` 加载并在发出任何字节前校验是否成对，握手与记录层由纯 MoonBit 的 `moonbitstack/moontls` 驱动（工具链 TLS 的客户端入口没有注入客户端证书的参数）。2026-12-11 本机 Windows 实测：`python scripts/tls/run_mtls_probe.py` 输出 `mtls-probe: 5/5 scenarios passed`，broker 侧看到客户端证书 `CN=moon-mqtt-client`，三条失败路径（证书缺失、私钥与证书不匹配、对端拒绝不受信客户端证书）各有断言。
 
-未做部分：CLI `--tls` 开关、与 Mosquitto 的 `mqtts://` 互操作（本机无 Mosquitto 与 Docker）、双向 TLS、OCSP、会话复用、密码套件白名单；Linux/macOS 的 OpenSSL 后端未在本机跑过，以 CI 为准。详见 [docs/TLS_SCOPE.md](docs/TLS_SCOPE.md)。
+未做部分：CLI 的 `--tls` / `--mtls` 开关、与 Mosquitto 的 `mqtts://` 互操作（本机无 Mosquitto 与 Docker）、带口令的加密私钥加载、OCSP、会话复用、密码套件白名单；Linux/macOS 的 OpenSSL 后端未在本机跑过，以 CI 为准。详见 [docs/TLS_SCOPE.md](docs/TLS_SCOPE.md)。
+
+性能基线与 API 稳定性政策分别在 [docs/PERFORMANCE_BASELINE.md](docs/PERFORMANCE_BASELINE.md) 与 [docs/API_STABILITY.md](docs/API_STABILITY.md)。
 
 [使用说明](README.md) · [版本记录](CHANGELOG.md) · [代码与数据来源](PROVENANCE.md)

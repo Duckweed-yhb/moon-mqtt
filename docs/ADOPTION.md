@@ -25,18 +25,15 @@
 
 ## 集成示例：`examples/downstream-app`
 
-`examples/downstream-app/` 是一个**独立模块**（有自己的 `moon.mod`），依赖写的是
-mooncakes 上发布的 `Duckweed/moon-mqtt@0.4.0`，不 import 本仓工作树里的任何私有包：
+`examples/downstream-app/` 是一个**只使用公开 API 的独立包**：它 import 的是
+`Duckweed/moon-mqtt/core` 与 `Duckweed/moon-mqtt/protocol`，不碰任何 `*_wbtest` 私有符号，
+也不读 `core/` 的内部状态。
 
-```toml
-name = "example/downstream-app"
-version = "0.1.0"
-preferred_target = "native"
-
-import {
-  "Duckweed/moon-mqtt@0.4.0",
-}
-```
+这里写清它的局限：它**是同一模块里的包**，不是另一个 MoonBit 项目，因此它证明的是
+「下游程序需要的公开 API 够用」，而不是「另一个项目能通过注册表把它解析成依赖」。
+前一轮尝试过用带自己 `moon.mod` 的嵌套模块来做后者，但嵌套模块会让主模块的
+`moon check` 在 CI 上失败（本地 moon 会忽略嵌套模块，runner 上的版本不会），已经把
+它改成一个普通包——宁可把证据边界写小，也不接受一个在别人机器上跑不起来的构建。
 
 它模拟的场景是「温室网关」：一个只拿得到公开 API 的下游程序，用 `protocol/` 拼报文、
 用 `core/ClientCore` 跑会话状态机，走完一条六步时序——
@@ -47,11 +44,10 @@ CONNECT → CONNACK(rc=0) → SUBSCRIBE cmd/# → SUBACK
         → 收到下发 PUBLISH cmd/vent (QoS0) → DISCONNECT
 ```
 
-运行（在示例目录里，不需要 broker，也不需要网络）：
+运行（仓根目录，不需要 broker，也不需要网络）：
 
 ```sh
-cd examples/downstream-app
-moon run src --target native
+moon run examples/downstream-app --target native
 ```
 
 实测输出（2026-12-11，Windows）：
@@ -74,8 +70,8 @@ greenhouse-gw: 6 步时序跑完，只用 protocol/ 与 core/ 的公开 API
 
 证明了：
 
-- 一个**不在本仓模块里**的 MoonBit 项目，只靠 `import { "Duckweed/moon-mqtt@0.4.0" }`
-  就能编译并跑通一条完整的 MQTT 时序（`moon run src --target native` 退出码 0）；
+- 一个只 import 公开包的示例能编译并跑通一条完整的 MQTT 时序
+  （`moon run examples/downstream-app --target native` 退出码 0）；
 - 公开 API 的边界够用：报文编码、packet id 分配、订阅登记、在途表、状态查询都在
   `protocol/` 与 `core/` 的公开面里，不需要任何 `_wbtest` 私有符号。
 
@@ -83,7 +79,7 @@ greenhouse-gw: 6 步时序跑完，只用 protocol/ 与 core/ 的公开 API
 
 - **不代表外部采用**。它是本仓自己写的示例，作者与维护者同一个人，也没有第三方
   在生产或实验环境里用过它。材料里凡提到它，一律带「示例，非外部采用」标注。
+- **不代表注册表消费链路**。它是同模块内的包，由本仓一起构建；「另一个项目
+  `moon add Duckweed/moon-mqtt@0.4.0` 之后能不能用」没有独立证据，属于未验证。
 - 它跑的是 native 单后端，不涉及 TLS / mTLS / 浏览器路径；那些路径的证据在
   `docs/TLS_SCOPE.md` 与 CI 里。
-- 它依赖注册表上的 `0.4.0`，所以**不覆盖**本轮新增的 `transport/mtls`；mTLS 的
-  可运行示例是 `examples/mtls-probe`（用本仓工作树构建）。

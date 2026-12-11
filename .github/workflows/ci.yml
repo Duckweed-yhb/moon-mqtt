@@ -36,6 +36,17 @@ jobs:
       - name: Check
         run: moon check
 
+      # Check 失败时把前几条错误打成 annotation：Actions 日志要认证才能下载，
+      # 而 annotation 走公开的 check-runs API 就能读到，省一轮猜测。
+      - name: Report check failure (Linux)
+        if: failure() && runner.os == 'Linux'
+        run: |
+          set +e
+          moon check --diagnostic-limit 5 2>&1 | grep -E "Error|error" | head -5 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
+          exit 0
+
       # js 目标带 --deny-warn：JS FFI 边界的警告一律当错误。
       - name: Check (js)
         run: moon check --target js --deny-warn

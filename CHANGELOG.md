@@ -11,7 +11,7 @@
 - CI 新增 `mtls-handshake` job（ubuntu-latest / windows-latest 双矩阵）；`tls-handshake` job 补「记录 TLS 后端」步骤，Linux 上打印 `uname -srm` 与 `openssl version -a`，让 OpenSSL 那条路径在日志里可指认。
 - `examples/perf-baseline`：编解码吞吐（32 / 256 / 1024 B × QoS 0 / 1）、mTLS 记录层开销与进程峰值 RSS 的基线程序。读数与测量条件写进 `docs/PERFORMANCE_BASELINE.md`。
 - `docs/API_STABILITY.md`：稳定 / 实验 / 非 API 三级划分、破坏性变更清单、0.y.z 阶段的版本号规则与弃用流程。
-- `examples/downstream-app`：独立模块（自己的 `moon.mod`，依赖 mooncakes 上已发布的 `Duckweed/moon-mqtt@0.4.0`）走完 CONNECT → CONNACK → SUBSCRIBE → SUBACK → PUBLISH(QoS1) → PUBACK → 下发 PUBLISH → DISCONNECT，作为「另一个 MoonBit 项目能把它当依赖用起来」的集成形状证据。`docs/ADOPTION.md` 同时写明它是**示例，非外部采用**；外部采用证据实测为「暂无」（stars / forks / watchers / issue 均 0，mooncakes 下载 326 次，含 CI 与本机拉取）。
+- `examples/downstream-app`：只使用公开 API 的独立包，走完 CONNECT → CONNACK → SUBSCRIBE → SUBACK → PUBLISH(QoS1) → PUBACK → 下发 PUBLISH → DISCONNECT，作为「下游程序需要的公开面够用」的集成形状证据。`docs/ADOPTION.md` 同时写明它是**示例，非外部采用**、也不证明注册表消费链路；外部采用证据实测为「暂无」（stars / forks / watchers / issue 均 0，mooncakes 下载 326 次，含 CI 与本机拉取）。
 - `docs/RELEASES.md`：tag ↔ Release 对照、缺口定位与补齐用的标题与正文。
 
 ### 变更

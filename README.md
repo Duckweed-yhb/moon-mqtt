@@ -204,7 +204,7 @@ pwsh scripts/check-release.ps1
 
 性能与稳定性另有两份可查文档：吞吐与峰值内存基线见 [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md)（`moon run examples/perf-baseline --target native` 可重跑），API 稳定性与版本兼容政策见 [`docs/API_STABILITY.md`](./docs/API_STABILITY.md)。
 
-集成形状另有一个**独立模块**示例：`examples/downstream-app` 用自己的 `moon.mod` 依赖已发布的 `Duckweed/moon-mqtt@0.4.0`，跑完一条六步时序（`cd examples/downstream-app && moon run src --target native`）。它是本仓自写的示例，**不是外部采用案例**；外部采用证据与 mooncakes 下载数核实见 [`docs/ADOPTION.md`](./docs/ADOPTION.md)。
+集成形状另有一个只使用公开 API 的示例：`examples/downstream-app` 用 `protocol/` 与 `core/` 的公开面跑完一条六步时序（`moon run examples/downstream-app --target native`）。它是本模块里的独立包、**不是外部采用案例**，也不证明注册表消费链路；外部采用证据与 mooncakes 下载数核实见 [`docs/ADOPTION.md`](./docs/ADOPTION.md)。
 
 ## 已知边界
 

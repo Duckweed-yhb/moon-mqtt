@@ -32,6 +32,14 @@ LOG_PATH = os.path.join(CERT_DIR, "mtls-broker.log")
 PORT = 18901
 EXPECTED_SCENARIOS = 5
 
+# Windows 的默认控制台编码是 cp1252，而探针输出里带中文与箭头符号；不改成 UTF-8
+# 会在 print(out) 处抛 UnicodeEncodeError，看起来像是「探针没有任何输出」。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError):
+        pass
+
 # broker 侧拒绝原因的可接受写法。OpenSSL 在 TLS 1.2 用
 # PEER_DID_NOT_RETURN_A_CERTIFICATE，TLS 1.3 走 certificate required 告警，
 # 两边都算「缺客户端证书被拒」。

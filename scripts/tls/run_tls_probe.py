@@ -35,6 +35,14 @@ BROKERS = [
 
 EXPECTED_SCENARIOS = 7
 
+# Windows 的默认控制台编码是 cp1252，而探针输出里带中文与箭头符号；不改成 UTF-8
+# 会在 print(out) 处抛 UnicodeEncodeError，看起来像是「探针没有任何输出」。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError):
+        pass
+
 
 def ensure_certs() -> None:
     # 2026-12 加了双向 TLS 的客户端凭据，光看 ca.pem 在旧目录上会漏生成。
@@ -154,4 +162,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:  # noqa: BLE001 - 把 traceback 变成可读的 annotation
+        import traceback
+
+        for line in traceback.format_exc().splitlines():
+            print("::error::" + line, flush=True)
+        sys.exit(1)

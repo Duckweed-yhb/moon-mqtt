@@ -188,6 +188,7 @@ python scripts/check_codec_baseline.py
 ## 构建与测试
 
 ```sh
+moon update
 moon fmt --check
 moon check --target native --deny-warn
 moon test --target native
@@ -198,6 +199,8 @@ pwsh scripts/check-release.ps1
 ```
 
 当前测试规模：Native `300/300`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+
+首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 之后有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
 性能与稳定性另有两份可查文档：吞吐与峰值内存基线见 [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md)（`moon run examples/perf-baseline --target native` 可重跑），API 稳定性与版本兼容政策见 [`docs/API_STABILITY.md`](./docs/API_STABILITY.md)。
 

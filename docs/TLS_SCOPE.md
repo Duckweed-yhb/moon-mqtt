@@ -121,7 +121,9 @@ harness 断言的不只是客户端自报：成功握手必须**恰好一次**�
 clone 下来执行 `python scripts/tls/run_mtls_probe.py` 即可复现，不依赖任何本机已有的
 证书文件。`transport/mtls/testdata/` 里另存了一份客户端证书、私钥、CA 与服务端证书，
 只供 `moon test` 使用（`moon test` 环境没有 Python），它们是自签测试材料，不对应任何
-真实服务，也没有保密价值。
+真实服务，也没有保密价值。注意本仓自 `0.4.0` 之后有注册表依赖（`moonbitstack/moontls` 等），
+干净环境里第一次构建前要先跑 `moon update` 同步索引，否则 `moon check` / `moon run` 会在
+依赖解析阶段失败——CI 里每个构建 job 都显式加了这一步。
 
 ## 回归覆盖
 

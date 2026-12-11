@@ -189,6 +189,7 @@ The script records encode/decode throughput for a fixed packet set to catch regr
 ## Build and test
 
 ```sh
+moon update
 moon fmt --check
 moon check --target native --deny-warn
 moon test --target native
@@ -199,6 +200,8 @@ pwsh scripts/check-release.ps1
 ```
 
 Current test scale: Native `300/300`; Wasm `241/241`; JS and Wasm-GC each `230/230`. CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
+
+Run `moon update` once in a clean environment (or in CI) before building: since `0.4.0` this repo has registry dependencies (`moonbitstack/moontls` and friends), and a stale index makes `moon check` / `moon run` fail during dependency resolution.
 
 Two more checkable documents: the throughput and peak-memory baseline is in [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md) (re-run with `moon run examples/perf-baseline --target native`), and the API stability and versioning policy is in [`docs/API_STABILITY.md`](./docs/API_STABILITY.md).
 

@@ -113,6 +113,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup MoonBit
         uses: hustcer/setup-moonbit@v1
+      # TLS 探针同样要解析本仓新增的注册表依赖。
+      - name: Sync registry index
+        run: moon update
       - name: Install certificate generator dependency
         run: python -m pip install cryptography
       # 记录这次跑的是哪条后端：Linux 上工具链 TLS 链接 OpenSSL，Windows
@@ -149,6 +152,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup MoonBit
         uses: hustcer/setup-moonbit@v1
+      - name: Sync registry index
+        run: moon update
       - name: Install certificate generator dependency
         run: python -m pip install cryptography
       # harness 现场生成自签 CA、受信客户端证书、不受信 CA 与其签发的客户端

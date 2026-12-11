@@ -134,6 +134,9 @@ def main() -> int:
         print("[harness] FAILED:", flush=True)
         for f in failures:
             print("  - " + f, flush=True)
+            # GitHub Actions 把 ``::error::`` 行收集成 check-run annotation，
+            # 而作业日志本身需要认证才能下载，本地跑时这几行只是普通输出。
+            print("::error::" + f.replace("\n", " ")[:500], flush=True)
         return 1
     print("[harness] TLS acceptance passed", flush=True)
     return 0

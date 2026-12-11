@@ -163,6 +163,10 @@ def main() -> int:
         print("[harness] FAILED:", flush=True)
         for f in failures:
             print("  - " + f, flush=True)
+            # GitHub Actions 把 ``::error::`` 行收集成 check-run annotation，
+            # 而作业日志本身需要认证才能下载；把失败原因标成 annotation，
+            # 本地跑时这几行只是普通输出。
+            print("::error::" + f.replace("\n", " ")[:500], flush=True)
         return 1
     print(
         "MTLS_PROBE executed=%d passed=%d" % (EXPECTED_SCENARIOS, EXPECTED_SCENARIOS),

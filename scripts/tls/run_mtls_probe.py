@@ -97,6 +97,14 @@ def read_log() -> str:
         return ""
 
 
+def read_probe_log(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
 def main() -> int:
     ensure_certs()
     proc = start_broker()
@@ -104,18 +112,22 @@ def main() -> int:
     out = ""
     try:
         print("[harness] moon run examples/mtls-probe --target native", flush=True)
-        run = subprocess.run(
-            ["moon", "run", "examples/mtls-probe", "--target", "native"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            shell=(os.name == "nt"),
-        )
-        out = (run.stdout or "") + (run.stderr or "")
+        probe_log = os.path.join(CERT_DIR, "mtls-probe.out")
+        # 不靠管道读子进程输出：Windows 上曾出现 rc=0 但 stdout/stderr 全空，
+        # 改成写文件再读，输出无论如何都留在盘上。
+        with open(probe_log, "w", encoding="utf-8", errors="replace") as fh:
+            run = subprocess.run(
+                ["moon", "run", "examples/mtls-probe", "--target", "native"],
+                cwd=ROOT,
+                stdout=fh,
+                stderr=subprocess.STDOUT,
+                text=True,
+                shell=(os.name == "nt"),
+            )
+        out = read_probe_log(probe_log)
         print(out, flush=True)
         print(
-            "[harness] probe rc=%d stdout=%d stderr=%d chars"
-            % (run.returncode, len(run.stdout or ""), len(run.stderr or "")),
+            "[harness] probe rc=%d %d chars" % (run.returncode, len(out)),
             flush=True,
         )
         if run.returncode != 0:
@@ -169,8 +181,7 @@ def main() -> int:
     if failures:
         print("[harness] FAILED:", flush=True)
         print(
-            "::error::probe rc=%d stdout=%d stderr=%d chars"
-            % (run.returncode, len(run.stdout or ""), len(run.stderr or "")),
+            "::error::probe rc=%d %d chars" % (run.returncode, len(out)),
             flush=True,
         )
         for line in [ln for ln in out.splitlines() if ln.strip()][-5:]:

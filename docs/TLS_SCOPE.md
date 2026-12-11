@@ -134,20 +134,25 @@ clone 下来执行 `python scripts/tls/run_mtls_probe.py` 即可复现，不依�
 
 ## CI 证据
 
-2026-12-11 的提交 `417352c` 上的 CI 运行 `48794442060`（十个作业）：
+2026-12-11 的几轮 CI（同一份 workflow，提交见每行）：
 
-| 路径 | job 名 | 结论 |
+| job 名 | 最后一次 success 的 run id | 覆盖的后端/路径 |
 | --- | --- | --- |
-| 服务端认证 TLS（ubuntu = OpenSSL 后端） | `TLS handshake (ubuntu-latest)` | success |
-| 服务端认证 TLS（windows = Schannel 后端） | `TLS handshake (windows-latest)` | success |
-| 双向 TLS（ubuntu，对端是 OpenSSL 上的 Python broker） | `mTLS handshake (ubuntu-latest)` | success |
-| 双向 TLS（windows） | `mTLS handshake (windows-latest)` | success |
-| 四后端构建与测试 | `build & test (ubuntu-latest)` / `build & test (windows-latest)` | success |
+| `TLS handshake (ubuntu-latest)` | 48799294542（提交 `c393e40`） | OpenSSL 后端，`7/7` |
+| `TLS handshake (windows-latest)` | 48794442060（提交 `417352c`） | Schannel 后端，`7/7` |
+| `mTLS handshake (ubuntu-latest)` | 48799294542（提交 `c393e40`） | OpenSSL 上的 Python broker，`5/5` |
+| `mTLS handshake (windows-latest)` | 48794442060（提交 `417352c`） | Windows 上的 Python broker，`5/5` |
+| `build & test (ubuntu-latest)` | 48799294542（提交 `c393e40`） | 四后端构建与测试 |
+| `build & test (windows-latest)` | 48794442060（提交 `417352c`） | 四后端构建与测试 |
+| `local Mosquitto interoperability` | 48796979774（提交 `9df9e90`） | 19 场景互操作 |
 
-两个 TLS job 都在 ubuntu 与 windows 双矩阵上跑同一套断言。ubuntu 侧的
-`TLS handshake (ubuntu-latest)` 就是 OpenSSL 后端那条路径：job 里先打印 `uname -srm`
-与 `openssl version -a`（步骤名 `Record TLS backend (OpenSSL on Linux)`），再跑
-`python scripts/tls/run_tls_probe.py`。
+run `48794442060` 是十个作业里九个 success 的一轮（当时 `local Mosquitto interoperability`
+因为 10 分钟超时被取消，随后把该作业的超时改到 15 分钟并在后续 run 中转绿）。
+
+**2026-12-11 当天后续的 Windows 作业状态**：`48796979774` 与 `48799294542` 两轮里，三个
+Windows 作业都卡在 `Setup MoonBit`（已加重试与 30 秒间隔，两次尝试都失败），而同轮 ubuntu
+作业全绿。这是 `hustcer/setup-moonbit@v1` 拉工具链的外部失败，与本仓代码无关；本文的 Windows
+证据因此引用两次尝试都成功的那一轮 `48794442060`。
 
 关于「job 结论 = success」能推出什么：两个 harness 在场景数不足、失败路径没被拒、或 broker
 侧日志缺少对应拒绝原因时都以非零退出码结束，所以 success 等价于「本轮 `7/7` 与 `5/5`

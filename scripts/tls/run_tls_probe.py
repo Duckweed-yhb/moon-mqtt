@@ -106,6 +106,11 @@ def main() -> int:
         )
         out = (run.stdout or "") + (run.stderr or "")
         print(out, flush=True)
+        print(
+            "[harness] probe rc=%d stdout=%d stderr=%d chars"
+            % (run.returncode, len(run.stdout or ""), len(run.stderr or "")),
+            flush=True,
+        )
         if run.returncode != 0:
             failures.append(f"probe exit code {run.returncode}")
         if f"{EXPECTED_SCENARIOS}/{EXPECTED_SCENARIOS} scenarios passed" not in out:
@@ -133,9 +138,14 @@ def main() -> int:
 
     if failures:
         print("[harness] FAILED:", flush=True)
-        for line in [ln for ln in out.splitlines() if ln.strip()][-6:]:
+        print(
+            "::error::probe rc=%d stdout=%d stderr=%d chars"
+            % (run.returncode, len(run.stdout or ""), len(run.stderr or "")),
+            flush=True,
+        )
+        for line in [ln for ln in out.splitlines() if ln.strip()][-5:]:
             print("::error::probe: " + line[:200], flush=True)
-        for f in failures[:4]:
+        for f in failures[:3]:
             print("  - " + f, flush=True)
             print("::error::" + f.replace("\n", " ")[:300], flush=True)
         return 1

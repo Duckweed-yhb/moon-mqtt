@@ -113,6 +113,11 @@ def main() -> int:
         )
         out = (run.stdout or "") + (run.stderr or "")
         print(out, flush=True)
+        print(
+            "[harness] probe rc=%d stdout=%d stderr=%d chars"
+            % (run.returncode, len(run.stdout or ""), len(run.stderr or "")),
+            flush=True,
+        )
         if run.returncode != 0:
             failures.append("probe exit code %d" % run.returncode)
         if "%d/%d scenarios passed" % (EXPECTED_SCENARIOS, EXPECTED_SCENARIOS) not in out:
@@ -163,9 +168,14 @@ def main() -> int:
 
     if failures:
         print("[harness] FAILED:", flush=True)
-        for line in [ln for ln in out.splitlines() if ln.strip()][-6:]:
+        print(
+            "::error::probe rc=%d stdout=%d stderr=%d chars"
+            % (run.returncode, len(run.stdout or ""), len(run.stderr or "")),
+            flush=True,
+        )
+        for line in [ln for ln in out.splitlines() if ln.strip()][-5:]:
             print("::error::probe: " + line[:200], flush=True)
-        for f in failures[:4]:
+        for f in failures[:3]:
             print("  - " + f, flush=True)
             # GitHub Actions 把 ``::error::`` 行收集成 check-run annotation，
             # 而作业日志本身需要认证才能下载；本地跑时这几行只是普通输出。

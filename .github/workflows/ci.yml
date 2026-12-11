@@ -19,7 +19,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 这个 action 从外网拉工具链，偶发失败（本轮排查里在 Windows 上出现过多次，
+      # 同一提交的其他作业正常）。失败时再试一次，两次都失败才让作业红。
       - name: Setup MoonBit
+        id: setup-moonbit
+        uses: hustcer/setup-moonbit@v1
+        continue-on-error: true
+
+      - name: Setup MoonBit (retry)
+        if: steps.setup-moonbit.outcome == 'failure'
         uses: hustcer/setup-moonbit@v1
 
       # 本仓从 0.4.0 之后第一次引入注册表依赖（moonbitstack/moontls 等）。
@@ -168,6 +176,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Setup MoonBit
+        id: setup-moonbit
+        uses: hustcer/setup-moonbit@v1
+        continue-on-error: true
+
+      - name: Setup MoonBit (retry)
+        if: steps.setup-moonbit.outcome == 'failure'
         uses: hustcer/setup-moonbit@v1
       # TLS 探针同样要解析本仓新增的注册表依赖。
       - name: Sync registry index
@@ -206,6 +220,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Setup MoonBit
+        id: setup-moonbit
+        uses: hustcer/setup-moonbit@v1
+        continue-on-error: true
+
+      - name: Setup MoonBit (retry)
+        if: steps.setup-moonbit.outcome == 'failure'
         uses: hustcer/setup-moonbit@v1
       - name: Sync registry index
         run: moon update
@@ -261,6 +281,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Setup MoonBit
+        id: setup-moonbit
+        uses: hustcer/setup-moonbit@v1
+        continue-on-error: true
+
+      - name: Setup MoonBit (retry)
+        if: steps.setup-moonbit.outcome == 'failure'
         uses: hustcer/setup-moonbit@v1
       - name: Install Mosquitto broker and clients
         run: |

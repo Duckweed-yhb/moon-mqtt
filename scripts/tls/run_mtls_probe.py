@@ -101,6 +101,7 @@ def main() -> int:
     ensure_certs()
     proc = start_broker()
     failures: list[str] = []
+    out = ""
     try:
         print("[harness] moon run examples/mtls-probe --target native", flush=True)
         run = subprocess.run(
@@ -138,12 +139,13 @@ def main() -> int:
                 "broker must complete exactly one handshake (the trusted client), saw %d"
                 % len(ok_lines)
             )
-        elif "moon-mqtt-client" not in ok_lines[0]:
-            failures.append(
-                "the completed handshake did not carry the expected client certificate"
-            )
-        if "TLSv1.3" not in ok_lines[0]:
-            failures.append("broker did not negotiate TLSv1.3 for the trusted client")
+        else:
+            if "moon-mqtt-client" not in ok_lines[0]:
+                failures.append(
+                    "the completed handshake did not carry the expected client certificate"
+                )
+            if "TLSv1.3" not in ok_lines[0]:
+                failures.append("broker did not negotiate TLSv1.3 for the trusted client")
         joined = "\n".join(reject_lines)
         if not any(m in joined for m in MISSING_CERT_MARKERS):
             failures.append("broker logged no 'missing client certificate' rejection")
@@ -161,12 +163,13 @@ def main() -> int:
 
     if failures:
         print("[harness] FAILED:", flush=True)
-        for f in failures:
+        for line in [ln for ln in out.splitlines() if ln.strip()][-6:]:
+            print("::error::probe: " + line[:200], flush=True)
+        for f in failures[:4]:
             print("  - " + f, flush=True)
             # GitHub Actions 把 ``::error::`` 行收集成 check-run annotation，
-            # 而作业日志本身需要认证才能下载；把失败原因标成 annotation，
-            # 本地跑时这几行只是普通输出。
-            print("::error::" + f.replace("\n", " ")[:500], flush=True)
+            # 而作业日志本身需要认证才能下载；本地跑时这几行只是普通输出。
+            print("::error::" + f.replace("\n", " ")[:300], flush=True)
         return 1
     print(
         "MTLS_PROBE executed=%d passed=%d" % (EXPECTED_SCENARIOS, EXPECTED_SCENARIOS),

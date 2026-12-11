@@ -97,6 +97,7 @@ def main() -> int:
     ensure_certs()
     procs = start_brokers()
     failures: list[str] = []
+    out = ""
     try:
         print("[harness] moon run examples/tls-probe --target native", flush=True)
         run = subprocess.run(
@@ -132,11 +133,11 @@ def main() -> int:
 
     if failures:
         print("[harness] FAILED:", flush=True)
-        for f in failures:
+        for line in [ln for ln in out.splitlines() if ln.strip()][-6:]:
+            print("::error::probe: " + line[:200], flush=True)
+        for f in failures[:4]:
             print("  - " + f, flush=True)
-            # GitHub Actions 把 ``::error::`` 行收集成 check-run annotation，
-            # 而作业日志本身需要认证才能下载，本地跑时这几行只是普通输出。
-            print("::error::" + f.replace("\n", " ")[:500], flush=True)
+            print("::error::" + f.replace("\n", " ")[:300], flush=True)
         return 1
     print("[harness] TLS acceptance passed", flush=True)
     return 0

@@ -42,23 +42,37 @@ jobs:
       - name: Format check
         run: moon fmt --check
 
-      - name: Check
-        run: moon check
+      # 四个后端逐一 check，都带 --deny-warn：与 README 里的验证命令、以及
+      # docs/API_STABILITY.md 的依据一一对应。拆成四条而不是一条 `moon check`，
+      # 是为了让失败落在具体后端上（步骤名就是答案）。
+      - name: Check (native)
+        run: moon check --target native --deny-warn
 
-      # Check 失败时把输出前 30 行打成 annotation：Actions 日志要认证才能下载，
-      # 而 annotation 走公开的 check-runs API 就能读到，省一轮猜测。
-      - name: Report check failure (Linux)
-        if: failure() && runner.os == 'Linux'
-        run: |
-          set +e
-          moon check --diagnostic-limit 3 2>&1 | head -30 | while IFS= read -r line; do
-            echo "::error::$(echo "$line" | tr -d '\r')"
-          done
-          exit 0
+      - name: Check (wasm)
+        run: moon check --target wasm --deny-warn
+
+      - name: Check (wasm-gc)
+        run: moon check --target wasm-gc --deny-warn
 
       # js 目标带 --deny-warn：JS FFI 边界的警告一律当错误。
       - name: Check (js)
         run: moon check --target js --deny-warn
+
+      # Check 失败时把错误行打成 annotation：Actions 日志要认证才能下载，
+      # annotation 走公开的 check-runs API 就能读到。每个步骤最多 10 条，
+      # 所以只过滤错误行（下载进度那些会占满名额）。
+      - name: Report check failure (Linux)
+        if: failure() && runner.os == 'Linux'
+        run: |
+          set +e
+          for t in native wasm; do
+            moon check --target "$t" --deny-warn --diagnostic-limit 3 2>&1 \
+              | grep -E "^(Error|Caused|  [0-9]+:)" | head -4 \
+              | while IFS= read -r line; do
+                  echo "::error::$t: $(echo "$line" | tr -d '\r')"
+                done
+          done
+          exit 0
 
       # 独立 build 步骤（验收第 5 条：构建覆盖）。
       # 四个后端逐一构建，与下方 test 矩阵对齐。
@@ -156,7 +170,6 @@ jobs:
       # 不访问任何公共 broker。
       - name: Run TLS acceptance harness
         run: python scripts/tls/run_tls_probe.py
-
   # 双向 TLS：客户端证书认证的三条失败路径必须在真实 broker 上被拒，
   # 而不是只在单元测试里成立。与 tls-handshake 分开，因为对端要求不同
   # （broker 开了 --client-ca），失败时的排查方向也不一样。

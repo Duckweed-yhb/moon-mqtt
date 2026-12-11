@@ -134,15 +134,25 @@ clone 下来执行 `python scripts/tls/run_mtls_probe.py` 即可复现，不依�
 
 ## CI 证据
 
-| 路径 | job 名 | run id | 结论 |
-| --- | --- | --- | --- |
-| 服务端认证 TLS（ubuntu = OpenSSL 后端） | `TLS handshake (ubuntu-latest)` | 48319228292（提交 136bddc） | success |
-| 服务端认证 TLS（windows = Schannel 后端） | `TLS handshake (windows-latest)` | 48319228292（提交 136bddc） | success |
-| 双向 TLS | `mTLS handshake (ubuntu-latest)` / `mTLS handshake (windows-latest)` | 见本轮提交后的 run | 见本轮提交后的 run |
+2026-12-11 的提交 `417352c` 上的 CI 运行 `48794442060`（十个作业）：
 
-`tls-handshake` 与 `mtls-handshake` 两个 job 都在 ubuntu 与 windows 双矩阵上跑同一套断言。
-ubuntu 侧的 `TLS handshake (ubuntu-latest)` 就是 OpenSSL 后端那条路径：job 里先打印
-`uname -srm` 与 `openssl version -a`，再跑 `python scripts/tls/run_tls_probe.py`。
+| 路径 | job 名 | 结论 |
+| --- | --- | --- |
+| 服务端认证 TLS（ubuntu = OpenSSL 后端） | `TLS handshake (ubuntu-latest)` | success |
+| 服务端认证 TLS（windows = Schannel 后端） | `TLS handshake (windows-latest)` | success |
+| 双向 TLS（ubuntu，对端是 OpenSSL 上的 Python broker） | `mTLS handshake (ubuntu-latest)` | success |
+| 双向 TLS（windows） | `mTLS handshake (windows-latest)` | success |
+| 四后端构建与测试 | `build & test (ubuntu-latest)` / `build & test (windows-latest)` | success |
+
+两个 TLS job 都在 ubuntu 与 windows 双矩阵上跑同一套断言。ubuntu 侧的
+`TLS handshake (ubuntu-latest)` 就是 OpenSSL 后端那条路径：job 里先打印 `uname -srm`
+与 `openssl version -a`（步骤名 `Record TLS backend (OpenSSL on Linux)`），再跑
+`python scripts/tls/run_tls_probe.py`。
+
+关于「job 结论 = success」能推出什么：两个 harness 在场景数不足、失败路径没被拒、或 broker
+侧日志缺少对应拒绝原因时都以非零退出码结束，所以 success 等价于「本轮 `7/7` 与 `5/5`
+全部命中」。裸的探针打印行需要认证才能下载作业日志，本机没有 `gh`，因此这里引用的是公开的
+job 结论，而不是摘录的日志文本。
 
 本机只跑过 Windows（Schannel 与 moontls 两条），**Linux / macOS 的 OpenSSL 后端本机未跑，
 以 CI 为准**；这一条不改口。

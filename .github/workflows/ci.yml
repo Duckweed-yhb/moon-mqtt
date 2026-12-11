@@ -277,7 +277,9 @@ jobs:
   mosquitto-interop:
     name: local Mosquitto interoperability
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # harness 先装 mosquitto 与 npm 依赖，再跑 19 个场景；本仓新增注册表依赖后
+    # 首次还要拉一批 MoonBit 包，十分钟不够，给到十五分钟。
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Setup MoonBit
@@ -288,6 +290,11 @@ jobs:
       - name: Setup MoonBit (retry)
         if: steps.setup-moonbit.outcome == 'failure'
         uses: hustcer/setup-moonbit@v1
+
+      # harness 会以子进程跑 `moon run cmd/moon-mqtt`，同样要解析本仓的注册表依赖。
+      - name: Sync registry index
+        run: moon update
+
       - name: Install Mosquitto broker and clients
         run: |
           sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients

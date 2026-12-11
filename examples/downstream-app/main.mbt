@@ -1,21 +1,20 @@
 ///|
-/// 示例（非外部采用）：一个独立的 MoonBit 项目，把 `Duckweed/moon-mqtt`
-/// 当普通依赖用起来。
+/// 示例（非外部采用）：只使用 `Duckweed/moon-mqtt` 公开 API 的下游程序形状。
 ///
-/// 它有自己的 `moon.mod`，依赖写的是 mooncakes 上发布的 `0.4.0`，不是本仓的
-/// 工作树，因此它证明的是「另一个项目 import 本库、用它的报文与状态机能跑通
-/// 一条完整时序」。模拟的场景是温室网关：连上 broker、发布一条 QoS1 温度读数、
-/// 订阅 `cmd/#`、处理一条下发的 QoS0 指令、断开。
+/// 它是本模块里的独立包，不 import 任何 `*_wbtest` 私有符号，也不读 `core/`
+/// 的内部状态；因此能说明「一个下游程序需要的东西都在公开面上」。它**不是**
+/// 另一个 MoonBit 项目，也不经过注册表依赖解析——那部分见
+/// `docs/ADOPTION.md`，那里同时写明外部采用证据为「暂无」。
 ///
-/// 它不是外部采用案例，也没有真实用户；`docs/ADOPTION.md` 里同样写「暂无」。
+/// 模拟的场景是温室网关：连上 broker、发布一条 QoS1 温度读数、订阅 `cmd/#`、
+/// 处理一条下发的 QoS0 指令、断开。
 
 ///|
 /// 把字节数组打成 `xx xx` 形式（十六进制，两位一字节），便于观察线上真的
 /// 发出去了什么。
 fn hex(bytes : Array[Int32]) -> String {
   let nibbles = [
-    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e",
-    "f",
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
   ]
   let mut out = ""
   for i = 0; i < bytes.length(); i = i + 1 {
@@ -84,7 +83,11 @@ fn main {
   core.record_outbound_subscribe(sub_pid, subscriptions)
   println("→ SUBSCRIBE " + hex(subscribe))
   let (sub_events, _) = core.feed([
-    0x90, 0x03, (sub_pid / 256) % 256, sub_pid % 256, 0x01,
+    0x90,
+    0x03,
+    sub_pid / 256 % 256,
+    sub_pid % 256,
+    0x01,
   ])
   for event in sub_events {
     println("← " + describe(event))
@@ -102,7 +105,10 @@ fn main {
     }
   }
   let (pub_events, _) = core.feed([
-    0x40, 0x02, (publish_id / 256) % 256, publish_id % 256,
+    0x40,
+    0x02,
+    publish_id / 256 % 256,
+    publish_id % 256,
   ])
   for event in pub_events {
     println("← " + describe(event))
@@ -128,5 +134,7 @@ fn main {
   let bye = core.disconnect()
   println("→ DISCONNECT " + hex(bye))
   println("  state=" + state_name(core.state()))
-  println("greenhouse-gw: 6 步时序跑完，只用 protocol/ 与 core/ 的公开 API")
+  println(
+    "greenhouse-gw: 6 步时序跑完，只用 protocol/ 与 core/ 的公开 API",
+  )
 }

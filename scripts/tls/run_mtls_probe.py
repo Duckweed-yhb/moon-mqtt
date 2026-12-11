@@ -177,4 +177,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:  # noqa: BLE001 - 把 traceback 变成可读的 annotation
+        import traceback
+
+        for line in traceback.format_exc().splitlines():
+            print("::error::" + line, flush=True)
+        sys.exit(1)

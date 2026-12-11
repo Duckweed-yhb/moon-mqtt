@@ -22,6 +22,15 @@ jobs:
       - name: Setup MoonBit
         uses: hustcer/setup-moonbit@v1
 
+      # 本仓从 0.4.0 之后第一次引入注册表依赖（moonbitstack/moontls 等）。
+      # runner 上的索引是 setup 那一刻的快照；不先同步索引，`moon check` 会在
+      # 依赖解析阶段直接失败（"module was not found in the registry"），而只读
+      # 文件的 `moon fmt --check` 照常通过，表现很容易被误判成代码问题。
+      - name: Sync registry index
+        run: |
+          moon update
+          moon version | head -1 | while IFS= read -r l; do echo "::notice::moon: $l"; done
+
       # protocol/ 是纯计算包，声明覆盖全部四个后端。
       # 四个后端逐一测试，证明「可移植的库」是构建期可验证的事实。
       # 注意：三步刻意分开写；合并成多行 run 块在 windows-latest

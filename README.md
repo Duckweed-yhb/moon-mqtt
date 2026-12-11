@@ -9,6 +9,7 @@
 | 场景 | 能力 | 运行目标 |
 |---|---|---|
 | 原生应用 | TCP、域名解析、心跳、重连、发布与订阅 | Native |
+| 加密传输 | MQTT over TLS（校验 broker）与双向 TLS（客户端证书认证） | Native / Wasm |
 | 浏览器应用 | WebSocket、自动重连、事件回调、在线演示 | JS |
 | 自定义传输 | MQTT 编解码、会话状态机、QoS 状态推进 | Native / JS / Wasm / Wasm-GC |
 | 工程集成 | CLI、四后端测试、浏览器 E2E、Mosquitto 互操作 | CI |
@@ -73,6 +74,8 @@ python -m http.server 8765
 | `persistence/native/` | Full-sync 临时文件 + rename 的 Native 原子存储 |
 | `client/` | Native TCP、解析、超时、心跳与重连 |
 | `browser/` | JS WebSocket 适配与浏览器事件接口 |
+| `transport/tls` | MQTT over TLS，只做服务端认证（工具链后端） |
+| `transport/mtls` | MQTT over 双向 TLS，客户端证书认证 |
 | `cmd/moon_mqtt/` | 发布、订阅和互操作验证 CLI |
 
 核心协议可以脱离具体网络 API 测试，也便于后续接入新的传输层。
@@ -88,7 +91,7 @@ python -m http.server 8765
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
 - 分片输入、粘包、畸形剩余长度、非法固定头标志、UTF-8 禁止字符（NUL、代理区、非字符）与主题名/过滤器边界检查；帧尾多余字节按坏帧拒绝。
 - MQTT 5.0 扩展边界见 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)：本周期只固化 3.1.1 版本锚点，不解析 5.0 Properties 与专属报文。
-- TLS 传输见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)：`transport/tls` 已跑通真实握手，证书链、主机名与 SNI 校验均由工具链 Schannel/OpenSSL 后端执行，本地七个正负场景全部通过；CLI `--tls` 与 Mosquitto TLS 互操作尚未做。
+- TLS 与双向 TLS 见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)：`transport/tls` 只做服务端认证（工具链 Schannel/OpenSSL 后端），`transport/mtls` 接受客户端证书，证书缺失、私钥与证书不匹配、对端拒绝不受信客户端证书三条失败路径各有断言；CLI 的 `--tls` / `--mtls` 与 Mosquitto TLS 互操作尚未做。
 
 ### MQTT over TLS
 
@@ -101,6 +104,19 @@ let conn = @tls.connect_tls(config) // Err 表示握手或校验失败，不会�
 ```
 
 拿到 `TlsConn` 后用 `write` / `read_some` 喂给 `async.AsyncClient`，与明文路径同一套状态机。完整可运行示例见 `examples/tls-probe`，本机验收跑 `python scripts/tls/run_tls_probe.py`。
+
+### MQTT over 双向 TLS（mTLS）
+
+`transport/mtls` 在同一个字节接缝上加了客户端证书：握手由纯 MoonBit 的 `moonbitstack/moontls` 驱动（工具链 `moonbitlang/core/async/tls` 的客户端入口没有注入客户端证书的参数，这一取舍写在 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)）。
+
+```moonbit
+let config = @mtls.MtlsConfig::new("broker.example.com", 8883)
+  .with_ca("ca.pem")                                    // 校验 broker 的受信根
+  .with_client_identity("client.pem", "client-key.pem") // 出示给 broker 的证书链与私钥
+let conn = @mtls.connect_mtls(config) // 私钥与证书不是一对时，加载阶段就报错
+```
+
+TLS 1.3 下客户端的握手先结束，broker 对客户端证书的判决晚一步以 alert 到达，因此「第一次读写」才是判决点：`connect_mtls` 返回 `Ok`、首读返回 `Err("mtls: 读取失败: certificate_required")` 表示 broker 要证书而没拿到。五个场景（含三条失败路径）见 `examples/mtls-probe`，验收跑 `python scripts/tls/run_mtls_probe.py`，证书由脚本现场生成，clone 即可复现。
 
 ### 进程重启后的会话恢复
 
@@ -181,12 +197,16 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `293/293`，Wasm `234/234`，JS 与 Wasm-GC 各 `230/230`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，本机实测 7/7。
+当前测试规模：Native `300/300`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+
+性能与稳定性另有两份可查文档：吞吐与峰值内存基线见 [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md)（`moon run examples/perf-baseline --target native` 可重跑），API 稳定性与版本兼容政策见 [`docs/API_STABILITY.md`](./docs/API_STABILITY.md)。
+
+集成形状另有一个**独立模块**示例：`examples/downstream-app` 用自己的 `moon.mod` 依赖已发布的 `Duckweed/moon-mqtt@0.4.0`，跑完一条六步时序（`cd examples/downstream-app && moon run src --target native`）。它是本仓自写的示例，**不是外部采用案例**；外部采用证据与 mooncakes 下载数核实见 [`docs/ADOPTION.md`](./docs/ADOPTION.md)。
 
 ## 已知边界
 
 - 仅实现 MQTT 3.1.1，尚不支持 MQTT 5.0；
-- 原生 CLI 传输仍为普通 TCP；TLS 只能从 `transport/tls` 的 async API 使用，`cmd/moon-mqtt` 未加 `--tls`，与 Mosquitto 的 `mqtts://` 互操作未做，双向 TLS、OCSP、会话复用均未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
+- 原生 CLI 传输仍为普通 TCP；TLS 与 mTLS 只能从 `transport/tls` / `transport/mtls` 的 async API 使用，`cmd/moon-mqtt` 未加 `--tls` / `--mtls`，与 Mosquitto 的 `mqtts://` 互操作未做，OCSP、吊销检查、会话复用未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
 - 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E harness 默认走本地 Mosquitto WS 端点，公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关；人工打开的演示页面默认仍连公共 EMQX；

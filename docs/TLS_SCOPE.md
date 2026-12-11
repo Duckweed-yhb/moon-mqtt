@@ -1,98 +1,158 @@
-# TLS 传输（真实握手已跑通，CLI 与 Mosquitto 互操作未做）
+# TLS 与双向 TLS（mTLS）
 
-`transport/tls` 提供 MQTT over TLS 的字节接缝，握手、记录层加解密、证书链与主机名/SNI 校验都真实执行。本文记录落地后的分层、验收实测结果，以及仍然没做的部分。
+本仓有两条 TLS 路径，对端认证的强度不同，后端也不同。两份证据分别写在本文件与
+`docs/PERFORMANCE_BASELINE.md`，结论都以能指到实现文件、自动测试或真实链路为准。
 
-## 后端选型：复用工具链，不自写密码学代码
+| 路径 | 包 | 对端认证 | TLS 后端 | 目标 |
+| --- | --- | --- | --- | --- |
+| 服务端认证 TLS | `transport/tls` | 校验 broker 证书链与主机名/SNI | 工具链 `moonbitlang/core/async/tls`（Windows Schannel / POSIX OpenSSL） | `native` / `wasm` |
+| 双向 TLS | `transport/mtls` | 上面全部 + 向 broker 出示客户端证书，由 broker 校验链 | 纯 MoonBit `moonbitstack/moontls`（TLS 1.3 / 1.2 状态机） | `native` / `wasm` |
 
-原设计稿打算参照 `transport/tcp_stub.c` 自己写一套 Schannel / OpenSSL 的 C 存根。落地时改了路线：MoonBit 工具链自带 `moonbitlang/core/async/tls`（Apache-2.0），已经提供完整 TLS 客户端，Windows 走 Schannel、POSIX 走 OpenSSL，`native` 与 `wasm` 都支持。
+`protocol/`、`session/`、`core/` 两条路径都不改：加密只存在于 socket 边界，上层继续只看
+明文 MQTT 字节，字节接缝仍是全仓统一的 `Array[Int32]`。
 
-改路线的理由：
+## 为什么 mTLS 要另起一条路径
 
-- 本仓的自研价值在 MQTT 协议编解码、会话状态机与 QoS 重传，不在 TLS 实现。自写一套 FFI 只会增加未经审计的密码学代码面，评审时是减分项而不是加分项。
-- 本机没有 C 工具链（`gcc` / `cl` / `clang` / `cmake` 全部缺失），自写存根无法在本地编译验证，只能交一份「写了但没跑过」的代码。
-- 工具链 TLS 已在同一台机器上被 `moon-facet` 的远程预取探针用真实证书正负路径验证过，能力是被证明的，不是推测的。
-
-依赖边界写清楚：TLS 由工具链提供，本仓提供的是配置语义、字节接缝转换与 MQTT 侧的接线。
-
-## 分层
+工具链 TLS 的客户端入口没有「注入客户端证书」这个参数。`moon version` = 0.1.20261126
+上实测到的签名是：
 
 ```
-broker ──TLS record──► transport/tls.TlsConn（工具链握手 + 加解密）
-                              │ 明文 MQTT 字节 Array[Int32]
-                              ▼
-                        async.AsyncClient（传输无关状态机）
-                              │
-                              ▼
-                  protocol/ · session/ · core/
+pub async fn[Inner : BinaryReader + BinaryWriter] Tls::client(
+  Inner, host? : String, sni? : Bool, require_shutdown? : Bool, trust? : TrustedRoot) -> Self
 ```
 
-- 加密属于 socket 边界职责，`protocol/`、`session/`、`core/` 一行没改，继续只看明文字节。
-- `async/` 本来就是传输无关的状态机外观（`feed_bytes` / `drain_pending` / `drain_events`，不持有 socket），TLS 路径直接驱动它，不需要新的会话逻辑。
-- 明文 native 传输 `transport/TcpClient` 与它的公开签名保持不变，3.1.1 用户代码不需要迁移。
-- 浏览器 WSS 仍由 JS _glue_ 层的 `WebSocket` 在浏览器边界完成，不走这套包。
+`TrustedRoot` 只有 `CustomPemFile` / `NoVerification` / `SystemRoot` 三个构造子，全部是
+「信任谁」，没有「我是谁」。也就是说：用这条路径能做到「确认对面是它自称的那台 broker」，
+做不到「让 broker 确认我是谁」。双向认证因此改由 `moonbitstack/moontls` 驱动——它是
+sans-IO 的 TLS 状态机（`take` / `receive` / `read` / `write`），客户端配置里有
+`cert : Array[Bytes]` 与 `cert_key : PrivateKey`，服务端的 `certificate_request` 能被正常应答。
 
-## 公开 API
+代价是引入了依赖：`moonbitstack/moontls@0.10.5`、`moonbitstack/mooncred@0.8.2`（X.509 与
+PEM）、`moonbitstack/moonseed@0.2.2`（系统熵源），见 `moon.mod`。这不是「自研密码学」，
+方向与 `docs/TLS_SCOPE.md` 一贯的取舍一致：密码学交给被审过的实现，本仓只做配置语义、
+字节接缝和 MQTT 侧的接线。
+
+## transport/mtls 的公开 API
 
 ```moonbit
-let config = @tls.TlsConfig::new("localhost", 8883)
-  .with_ca("scripts/tls/generated/ca.pem")   // 不给就用系统信任库
-let conn = @tls.connect_tls(config)          // async，失败返回 Err，不回落明文
-conn.write(bytes)                            // Array[Int32]，每项 0-255
-conn.read_some(4096)                         // 对端关闭返回空数组
+// 校验 broker 的受信根；不给就受信根为空（fail-closed，不会退化成不校验）
+let config = @mtls.MtlsConfig::new("broker.example.com", 8883)
+  .with_ca("ca.pem")
+  .with_client_identity("client.pem", "client-key.pem")   // 客户端证书链 + 私钥
+
+let conn = @mtls.connect_mtls(config)   // async，Err 表示连接/握手/校验失败，不回落明文
+conn.write(bytes)                        // Array[Int32]，每项 0-255
+conn.read_some(4096)                     // 按 max 截断；对端关闭返回空数组
+conn.tls_version()                       // "TLSv1.3" / "TLSv1.2" / ...
 conn.close()
 ```
 
-- `TlsConfig::with_sni` 覆盖 SNI 主机名，`without_verification` 关闭校验（仅本地自测）。
-- `verify=false` 显式映射到工具链的 `NoVerification`；给了 `ca_file` 走 `CustomPemFile`，否则 `SystemRoot`。
-- 字节接缝沿用全仓的 `Array[Int32]` 表示，与工具链 `Bytes` 之间在本包内转换，不外溢。
+加载不是「把两个文件读进来」就算完：`ClientIdentity::from_pem` / `ClientIdentity::load`
+在发出任何字节之前就校验私钥是不是叶子证书对应的那把（`@x509.Cert::spki.holds`）。
+只配证书或只配私钥、证书链为空、PEM 坏掉，都以 `Err` 返回。
 
-### 与同步接缝的差异
+### TLS 1.3 下的时序：握手成功 ≠ 对端接受了你
 
-同步 `TcpClient` 有 `wait_read(timeout_ms)`；异步 TLS 路径没有对应方法，等待由 async 挂起承担，超时用 `@async.with_timeout_opt` 在调用侧套。这是异步模型的正常差异，不是缺失的握手能力。
+TLS 1.3 的客户端在收到服务端 Finished 时握手就完成了，`is_connected()` 立刻为真；
+而 broker 对客户端证书的判决（`certificate_required` / `unknown_ca`）是以 alert 记
+录的形式**后到**的。所以正确用法是「连上之后第一次读写才是判决」：
 
-## 验收实测（2026-12-09，Windows / Schannel）
+- `connect_mtls` 返回 `Err`：握手期就失败（例如不受信的服务端证书、TCP 不可达）；
+- `connect_mtls` 返回 `Ok`、第一次读返回 `Err`：broker 拒了客户端证书，错误文本里带
+  alert 名字（`certificate_required`、`unknown_ca` 等）；
+- 第一次读拿到明文：对端接受了这条连接。
 
-harness：`python scripts/tls/run_tls_probe.py`。它生成测试证书、拉起四个本地 TLS broker、跑 `examples/tls-probe`，再从 broker 日志核对真实协商结果。
+`examples/mtls-probe` 的三条失败路径就是按这个模型断言的，不把「握手返回 Ok」当成功。
 
-| 场景 | 期望 | 实测 |
-| --- | --- | --- |
-| good 证书 + 指定 CA | 握手成功并走完 MQTT 往返 | PASS |
-| good 证书 + 关闭校验 | 握手成功并走完 MQTT 往返 | PASS |
-| good 证书 + 系统信任库 | 拒绝（CA 不在系统根里） | PASS |
-| 自签名证书 + 测试 CA | 拒绝（链终止于不受信根） | PASS |
-| 主机名不匹配（连 127.0.0.1，证书 SAN 只有 DNS localhost） | 拒绝 | PASS |
-| SNI 不符（`wrong.example.invalid`） | 拒绝 | PASS |
-| 过期证书 | 拒绝（有效期校验） | PASS |
+## 三条失败路径与断言
 
-`tls-probe: 7/7 scenarios passed`。正路径完整链路：CONNECT → CONNACK(rc=0) → SUBSCRIBE → SUBACK → PUBLISH(QoS1) → PUBACK → 收到自己订阅的回声 → 客户端 PUBACK → DISCONNECT。
+| 失败路径 | 触发方式 | 断言位置 | 本机实测输出 |
+| --- | --- | --- | --- |
+| 客户端证书缺失 | 配置不给 `with_client_identity`，broker 要求客户端证书 | `examples/mtls-probe` 的 `missing-client-cert`；broker 日志 | `mtls: 读取失败: certificate_required`；broker 记 `PEER_DID_NOT_RETURN_A_CERTIFICATE` |
+| 私钥与证书不匹配 | `ClientIdentity::load(cert, other_key)` | `transport/mtls/mtls_wbtest.mbt` 白盒 + 探针的 `mismatched-key` | `mtls: 私钥与证书不匹配`（未发出任何字节） |
+| 对端拒绝不受信客户端证书 | 客户端出示另一条自签 CA 签发的证书，broker 只信任测试 CA | `examples/mtls-probe` 的 `untrusted-client-cert`；broker 日志 | `mtls: 读取失败: unknown_ca`；broker 记 `CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate` |
 
-broker 侧实测协商结果：`version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384`。
+另加两个场景，用来证明这条路径上没有「降级」：`good-client-cert` 走完
+CONNECT → CONNACK → SUBSCRIBE/SUBACK → PUBLISH(QoS1)/PUBACK → 回声，`untrusted-server-ca`
+（客户端拿错 CA）在握手期被拒。
 
-回归覆盖：
+## 本机实测（2026-12-11，Windows / Schannel 侧无 TLS 依赖）
 
-- `transport/tls/tls_wbtest.mbt` 4 条白盒（默认配置语义、builder 覆盖语义、两条信任根映射），进 `moon test`，不需要 broker。
-- 真实握手正负路径在 `examples/tls-probe`，需要本地 broker，由 harness 拉起，不进 `moon test`。
-- 四后端 `moon test`：native 293、wasm 234、wasm-gc 230、js 230，全部通过，失败 0。
+```
+python scripts/tls/run_mtls_probe.py
+```
 
-两个读数注意事项：
+```
+PASS good-client-cert :: handshake TLSv1.3 + CONNECT/CONNACK + SUBSCRIBE/SUBACK + PUBLISH/PUBACK + echo
+REJECT missing-client-cert :: mtls: 读取失败: certificate_required
+REJECT untrusted-client-cert :: mtls: 读取失败: unknown_ca
+REJECT mismatched-key :: mtls: 私钥与证书不匹配
+REJECT untrusted-server-ca :: mtls: 握手失败: unknown_ca
+mtls-probe: 5/5 scenarios passed
+MTLS_PROBE executed=5 passed=5
+```
 
-- TLS 1.3 下服务端会先完成自己那条腿，mismatch / expired 的 broker 日志里也会出现 `handshake ok`，随后客户端校验失败并断开。判断负路径要看客户端是否拒绝，不能只看服务端日志。
-- harness 里负路径只有拿到 `tls: handshake failed` 前缀才算 PASS。连不上 broker 属于环境问题，不能伪造成「证书校验拒绝」。
+broker 侧（Python `ssl`，OpenSSL）同一轮日志：
 
-## 对照原验收标准
+```
+handshake ok: version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384 client=commonName=moon-mqtt-client
+handshake rejected: SSLError: [SSL: PEER_DID_NOT_RETURN_A_CERTIFICATE] peer did not return a certificate
+handshake rejected: SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate
+handshake rejected: SSLError: [SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca
+```
 
-| 原标准 | 状态 |
-| --- | --- |
-| 1. TCP + 握手 + 证书链校验，字节接缝对齐，明文签名不变 | 达成（`wait_read` 由异步挂起替代，见上） |
-| 2. native CLI `sub`/`pub` 经 TLS 连本地 Mosquitto | **未达成**：CLI 未加 `--tls`，本机无 Mosquitto。改为 `examples/tls-probe` 对本地 Python TLS broker 完成等价往返，broker 日志可见 TLS 版本与密码套件 |
-| 3. 不受信 / 主机名不匹配 / SNI 不符时拒绝且不回落明文 | 达成 |
-| 4. 保留骨架白盒回归，补真实握手成功与校验失败用例 | 部分调整：同步骨架已删除，其配置语义覆盖移植为新包 4 条白盒；真实正负路径 7 条走本地 broker |
-| 5. README / DELIVERY / INTEROPERABILITY 按实测更新 | 达成 |
+harness 断言的不只是客户端自报：成功握手必须**恰好一次**、必须带着
+`CN=moon-mqtt-client`、必须是 TLSv1.3，两条拒绝必须分别命中 broker 侧的
+「没给证书」与「链不受信」原因。客户端连不上 broker 只会得到 `mtls: 连接失败`，
+不会被算成拒绝。
+
+## 可复现性：证书从哪来
+
+`scripts/tls/make_certs.py` 现场生成全部材料，写进 `scripts/tls/generated/`
+（`.gitignore` 已排除，不入库）：
+
+- 测试 CA：`ca.pem` / `ca-key.pem`；
+- 服务端证书四套：`good`（SAN 含 IP + DNS localhost）、`self`（自签）、`mismatch`
+  （SAN 只有 DNS localhost）、`expired`；
+- 客户端凭据：`client.pem` / `client-key.pem`（测试 CA 签发，EKU 只有 clientAuth）、
+  `client-other-key.pem`（与 client.pem 不是一对的私钥）、`rogue-ca.pem` 及其签发的
+  `rogue-client.pem` / `rogue-client-key.pem`（不受 broker 信任的链）。
+
+clone 下来执行 `python scripts/tls/run_mtls_probe.py` 即可复现，不依赖任何本机已有的
+证书文件。`transport/mtls/testdata/` 里另存了一份客户端证书、私钥、CA 与服务端证书，
+只供 `moon test` 使用（`moon test` 环境没有 Python），它们是自签测试材料，不对应任何
+真实服务，也没有保密价值。
+
+## 回归覆盖
+
+- `transport/mtls/mtls_wbtest.mbt`：7 条白盒，覆盖证书/私钥加载成功、私钥与证书不匹配、
+  证书链为空、私钥无法解析、配置 builder 语义。进 `moon test`，不需要 broker，
+  `native` 与 `wasm` 两个后端各跑一遍。
+- `examples/mtls-probe` + `scripts/tls/run_mtls_probe.py`：五个真实链路场景，见上。
+
+## CI 证据
+
+| 路径 | job 名 | run id | 结论 |
+| --- | --- | --- | --- |
+| 服务端认证 TLS（ubuntu = OpenSSL 后端） | `TLS handshake (ubuntu-latest)` | 48319228292（提交 136bddc） | success |
+| 服务端认证 TLS（windows = Schannel 后端） | `TLS handshake (windows-latest)` | 48319228292（提交 136bddc） | success |
+| 双向 TLS | `mTLS handshake (ubuntu-latest)` / `mTLS handshake (windows-latest)` | 见本轮提交后的 run | 见本轮提交后的 run |
+
+`tls-handshake` 与 `mtls-handshake` 两个 job 都在 ubuntu 与 windows 双矩阵上跑同一套断言。
+ubuntu 侧的 `TLS handshake (ubuntu-latest)` 就是 OpenSSL 后端那条路径：job 里先打印
+`uname -srm` 与 `openssl version -a`，再跑 `python scripts/tls/run_tls_probe.py`。
+
+本机只跑过 Windows（Schannel 与 moontls 两条），**Linux / macOS 的 OpenSSL 后端本机未跑，
+以 CI 为准**；这一条不改口。
 
 ## 仍然没做
 
-- **CLI `--tls` 开关**：`cmd/moon-mqtt` 仍只有明文 TCP。TLS 目前只能从 `transport/tls` 的 async API 用，命令行用户用不上。
-- **Mosquitto TLS 互操作**：本机没有 Mosquitto，也没有 Docker。与真实 broker 的 `mqtts://` 互操作、以及与 Paho / MQTT.js 的双向核对都未做。当前对端是自写的最小 Python TLS broker，它只实现验收链路需要的报文，不是通用 broker。
-- **双向 TLS**：客户端证书与私钥加载未做，原骨架里预留的 `cert_file` / `key_file` 字段随之删除，没有留下假装支持的配置项。
-- **OCSP、吊销检查、会话复用、密码套件白名单**：均未做，交给工具链默认行为。
-- **Linux / macOS 后端实测**：代码路径支持 OpenSSL 后端，但本机只有 Windows。OpenSSL 侧结果以 CI 为准，未在本机跑过。
+- **CLI 的 `--tls` / `--mtls` 开关**：`cmd/moon-mqtt` 仍只有明文 TCP。两条 TLS 路径目前
+  只能从各自的 async API 用，命令行用户用不上。
+- **与 Mosquitto 的 `mqtts://` 互操作**：对端是 `scripts/tls/tls_broker.py`（最小
+  MQTT 3.1.1 over TLS broker，支持 `--client-ca`），它不是通用 broker，也不实现
+  QoS 2、保留消息、遗嘱与持久会话。
+- **OCSP、吊销检查、会话复用、密码套件白名单**：均未做，交给各后端的默认行为。
+- **客户端证书的私钥口令**：`mooncrypt` 提供 `PrivateKey::pem_encrypted`，但本仓没有
+  暴露带口令的加载入口，加密私钥当前会以「无法解析」失败。
+- **客户端证书轮换与热加载**：每次 `connect_mtls` 重新读文件，没有缓存或监视。

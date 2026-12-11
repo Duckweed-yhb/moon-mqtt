@@ -1,0 +1,26 @@
+///|
+/// 示例（非外部采用）：一个**独立**的 MoonBit 项目，把 `Duckweed/moon-mqtt`
+/// 当普通依赖用起来。
+///
+/// 它有自己的 `moon.mod`，依赖写的是发布到 mooncakes 的 `0.4.0`，不是本仓的
+/// 工作树；构建它不会碰到本仓的任何私有包。模拟的场景是「温室网关」：
+///
+/// 1. 组装 CONNECT，连上之后 publish 一条 QoS1 的温度读数并等 PUBACK；
+/// 2. 订阅 `cmd/#`，处理一条 broker 下发的 QoS0 指令；
+/// 3. 全程只用 `protocol` / `core` 两个包的公开 API，不碰内部状态。
+///
+/// 这个包的角色是**集成形状的证据**：它证明「另一个 MoonBit 项目 import 本库、
+/// 用它的报文与状态机能跑通一条完整时序」。它不是外部采用案例，也没有任何真实
+/// 用户——`docs/ADOPTION.md` 里同样标注「暂无」。
+///
+/// 运行：
+///   cd examples/downstream-app && moon run src --target native
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/core" @core,
+  "Duckweed/moon-mqtt/protocol" @protocol,
+  "moonbitlang/core/debug",
+}

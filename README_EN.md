@@ -9,6 +9,7 @@ An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a
 | Scenario | Capabilities | Target |
 |---|---|---|
 | Native apps | TCP, DNS resolution, keep-alive, reconnect, publish and subscribe | Native |
+| Encrypted transport | MQTT over TLS (broker validation) and mutual TLS with client certificates | Native / Wasm |
 | Browser apps | WebSocket, auto reconnect, event callbacks, online demo | JS |
 | Custom transports | MQTT codec, session state machine, QoS state transitions | Native / JS / Wasm / Wasm-GC |
 | Engineering integration | CLI, four-backend tests, browser E2E, Mosquitto interop | CI |
@@ -73,6 +74,8 @@ Online demo: <https://duckweed-yhb.github.io/moon-mqtt/docs/demo/>
 | `persistence/native/` | Native atomic storage: full-sync temp file plus rename |
 | `client/` | Native TCP, parsing, timeouts, keep-alive and reconnect |
 | `browser/` | JS WebSocket adapter and browser event interface |
+| `transport/tls` | MQTT over TLS, server authentication only (toolchain backend) |
+| `transport/mtls` | MQTT over mutual TLS with client certificates |
 | `cmd/moon_mqtt/` | Publish, subscribe and interop verification CLI |
 
 The core protocol can be tested without any network API, which also makes it easier to add new transports later.
@@ -89,7 +92,7 @@ The core protocol can be tested without any network API, which also makes it eas
 - Fragmented input, packet coalescing, malformed remaining length, illegal fixed-header flags, UTF-8 forbidden characters (NUL, surrogate range, noncharacters), and topic name/filter boundary checks; trailing bytes after a frame are rejected as a bad frame.
 - Fault-injection and long-running regressions: packet-id wrap-around at 65535, duplicate PUBACK/PUBREC/PUBREL/PUBCOMP idempotency, wrong-stage acknowledgments, disconnect at different handshake phases, and the `session_present` true/false difference.
 - The MQTT 5.0 extension boundary is documented in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md). This cycle only pins the 3.1.1 version anchor; 5.0 properties and dedicated 5.0 packets are not parsed.
-- The TLS transport is documented in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). `transport/tls` completes real handshakes; certificate chain, hostname and SNI validation are performed by the toolchain's Schannel/OpenSSL backend, and all seven local positive/negative scenarios pass. The CLI `--tls` switch and Mosquitto TLS interop are not done yet.
+- TLS and mutual TLS are documented in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). `transport/tls` covers server authentication only (toolchain Schannel/OpenSSL backends); `transport/mtls` accepts a client certificate, and the three failure paths — missing certificate, key not matching the certificate, and the peer rejecting an untrusted client chain — each have assertions. The CLI `--tls` / `--mtls` switches and Mosquitto TLS interop are not done yet.
 
 ### MQTT over TLS
 
@@ -103,6 +106,19 @@ let conn = @tls.connect_tls(config) // Err means handshake/validation failed; no
 ```
 
 Feed the resulting `TlsConn` into `async.AsyncClient` through `write` / `read_some` — the same state machine as the plaintext path. See `examples/tls-probe` for a runnable example, and `python scripts/tls/run_tls_probe.py` for the local acceptance harness.
+
+### MQTT over mutual TLS
+
+`transport/mtls` adds a client certificate on the same byte seam. The handshake runs on the pure-MoonBit `moonbitstack/moontls` state machine, because the toolchain's `moonbitlang/core/async/tls` client entry point has no parameter for injecting a client certificate; the trade-off is written down in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md).
+
+```moonbit
+let config = @mtls.MtlsConfig::new("broker.example.com", 8883)
+  .with_ca("ca.pem")                                    // trust root for the broker
+  .with_client_identity("client.pem", "client-key.pem") // chain and key presented to the broker
+let conn = @mtls.connect_mtls(config) // a key that does not match the leaf fails at load time
+```
+
+Under TLS 1.3 the client finishes its side first and the broker's verdict on the client certificate arrives one step later as an alert, so the first read is the verdict point: `connect_mtls` returning `Ok` and the first read returning `Err("mtls: 读取失败: certificate_required")` means the broker asked for a certificate and got none. Five scenarios, including the three failure paths, live in `examples/mtls-probe`; run `python scripts/tls/run_mtls_probe.py`, which generates the certificates itself so a fresh clone can reproduce it.
 
 ### Session recovery across process restarts
 
@@ -182,17 +198,21 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `293/293`; Wasm `234/234`; JS and Wasm-GC each `230/230`. CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance (Ubuntu/Windows, two backends), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7.
+Current test scale: Native `300/300`; Wasm `241/241`; JS and Wasm-GC each `230/230`. CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
+
+Two more checkable documents: the throughput and peak-memory baseline is in [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md) (re-run with `moon run examples/perf-baseline --target native`), and the API stability and versioning policy is in [`docs/API_STABILITY.md`](./docs/API_STABILITY.md).
+
+An integration shape also exists as a **separate module**: `examples/downstream-app` declares its own `moon.mod` depending on the published `Duckweed/moon-mqtt@0.4.0` and runs a six-step sequence (`cd examples/downstream-app && moon run src --target native`). It is written by this repo and is **not an external adoption case**; external adoption evidence and the mooncakes download count are in [`docs/ADOPTION.md`](./docs/ADOPTION.md).
 
 ## Known boundaries
 
 - Only MQTT 3.1.1 is implemented; MQTT 5.0 is not supported yet;
-- The native CLI transport is still plain TCP; TLS is reachable only through the `transport/tls` async API. `cmd/moon-mqtt` has no `--tls` switch, `mqtts://` interop with Mosquitto is not done, and mutual TLS, OCSP and session resumption are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
+- The native CLI transport is still plain TCP; TLS and mutual TLS are reachable only through the `transport/tls` and `transport/mtls` async APIs. `cmd/moon-mqtt` has no `--tls` / `--mtls` switch, `mqtts://` interop with Mosquitto is not done, and OCSP, revocation checks and session resumption are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
 - The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E harness defaults to a local Mosquitto WS endpoint, with public EMQX kept only as the `MOON_MQTT_E2E_BROKER=public` fallback; the manually opened demo page still defaults to public EMQX;
 - The real-console Ctrl+C graceful-disconnect path on Windows is unverified: agent/CI environments have no attached real console, so `CTRL_C_EVENT` cannot be stably injected; POSIX SIGTERM and SIGINT are both covered by independent real-link cases instead. The runtime console handler and cancellation-mask registration are noted in `scripts/check_signal_graceful_exit.py`;
-- The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet.
+- The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet. The measured numbers and their conditions are in [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md);
 
 ## Open source and provenance
 

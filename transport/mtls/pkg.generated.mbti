@@ -1,0 +1,50 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Duckweed/moon-mqtt/transport/mtls"
+
+import {
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/debug",
+  "moonbitstack/mooncred/x509",
+  "moonbitstack/moontls/tls",
+}
+
+// Values
+pub async fn connect_mtls(MtlsConfig) -> Result[MtlsConn, String]
+
+// Errors
+
+// Types and methods
+pub struct ClientIdentity {
+  chain : Array[Bytes]
+  key : @x509.PrivateKey
+}
+pub fn ClientIdentity::from_pem(String, String) -> Result[Self, String]
+pub async fn ClientIdentity::load(String, String) -> Result[Self, String]
+
+#derive(@debug.Debug)
+pub struct MtlsConfig {
+  host : String
+  port : Int32
+  ca_file : String?
+  cert_file : String?
+  key_file : String?
+}
+pub fn MtlsConfig::new(String, Int32) -> Self
+pub fn MtlsConfig::with_ca(Self, String) -> Self
+pub fn MtlsConfig::with_client_identity(Self, String, String) -> Self
+
+pub struct MtlsConn {
+  tcp : @socket.Tcp
+  conn : @tls.Conn
+  mut pending : Array[Int32]
+  mut offset : Int32
+  mut closed : Bool
+}
+pub fn MtlsConn::close(Self) -> Unit
+pub async fn MtlsConn::read_some(Self, Int32) -> Result[Array[Int32], String]
+pub fn MtlsConn::tls_version(Self) -> String
+pub async fn MtlsConn::write(Self, Array[Int32]) -> Result[Unit, String]
+
+// Type aliases
+
+// Traits

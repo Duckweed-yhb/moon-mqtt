@@ -37,7 +37,9 @@ EXPECTED_SCENARIOS = 7
 
 
 def ensure_certs() -> None:
-    if os.path.exists(os.path.join(CERT_DIR, "ca.pem")):
+    # 2026-12 加了双向 TLS 的客户端凭据，光看 ca.pem 在旧目录上会漏生成。
+    needed = ("ca.pem", "good.pem", "client.pem", "rogue-client.pem")
+    if all(os.path.exists(os.path.join(CERT_DIR, name)) for name in needed):
         return
     print("[harness] generating test certificates", flush=True)
     subprocess.run([sys.executable, os.path.join(HERE, "make_certs.py")], check=True)

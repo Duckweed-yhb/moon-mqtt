@@ -13,6 +13,15 @@
 - ``mismatch``：测试 CA 签发，SAN 只有 DNS localhost。用 127.0.0.1 连接时
   主机名不匹配，应被拒绝。
 - ``expired``：测试 CA 签发，SAN 含 IP，有效期已过。时间校验应拒绝。
+
+双向 TLS 另有两套客户端凭据：
+
+- ``client`` / ``client-key``：测试 CA 签发，EKU 只有 clientAuth。broker 用
+  ``--client-ca ca.pem`` 时应握手成功。
+- ``rogue-ca`` 签发的 ``rogue-client``：客户端能加载也会出示，但 broker
+  不信任这条链，必须拒绝。
+- ``client-other-key``：与 ``client.pem`` 不是一对的私钥，只用于本地
+  不匹配路径。
 """
 
 from __future__ import annotations
@@ -82,6 +91,30 @@ def _server_extensions(builder, san):
         )
         .add_extension(
             x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]),
+            critical=False,
+        )
+    )
+
+
+def _client_extensions(builder):
+    """客户端证书：只声明 clientAuth，没有 SAN——broker 认证的是它属于哪条链。"""
+    return (
+        builder.add_extension(
+            x509.KeyUsage(
+                digital_signature=True,
+                content_commitment=False,
+                key_encipherment=True,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=False,
+                crl_sign=False,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
+        .add_extension(
+            x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]),
             critical=False,
         )
     )
@@ -162,6 +195,71 @@ def main() -> None:
            now - ONE_DAY, now + ONE_YEAR, self_signed=False)
     _issue("expired", "moon-mqtt-expired", ip_san,
            now - 2 * ONE_YEAR, now - ONE_YEAR, self_signed=False)
+
+    # ---- 双向 TLS 的客户端凭据 ----
+    #
+    # client.*：测试 CA 签发，broker 的 client-ca 就是 ca.pem，握手应通过。
+    # rogue-ca/client：另一条自签 CA 签发，broker 不信任它；客户端本地加载
+    #   能通过，也会在 certificate_request 之后出示证书，但 broker 的链校验
+    #   必须拒绝——这是「对端拒绝不受信客户端证书」这条失败路径的来源。
+    # client-other-key.pem：一张与 client.pem 不是一对的私钥，只用于本机
+    #   不匹配路径，从不发给 broker。
+
+    def _issue_client(cert_name, key_name, cn, issuer_subject, issuer_key):
+        key = _rsa_key()
+        subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+        cert = (
+            _client_extensions(
+                _cert_builder(subject, key.public_key(), now - ONE_DAY, now + ONE_YEAR)
+            )
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                    issuer_key.public_key()
+                ),
+                critical=False,
+            )
+            .issuer_name(issuer_subject)
+            .sign(issuer_key, hashes.SHA256())
+        )
+        _write_key(os.path.join(OUT_DIR, key_name), key)
+        _write_cert(os.path.join(OUT_DIR, cert_name), cert)
+
+    _issue_client("client.pem", "client-key.pem", "moon-mqtt-client",
+                  ca_subject, ca_key)
+    _write_key(os.path.join(OUT_DIR, "client-other-key.pem"), _rsa_key())
+
+    rogue_subject = x509.Name(
+        [x509.NameAttribute(NameOID.COMMON_NAME, "moon-mqtt-rogue-ca")]
+    )
+    rogue_key = _rsa_key()
+    rogue_ca = (
+        _cert_builder(rogue_subject, rogue_key.public_key(), now - ONE_DAY, now + 10 * ONE_YEAR)
+        .issuer_name(rogue_subject)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(
+            x509.SubjectKeyIdentifier.from_public_key(rogue_key.public_key()),
+            critical=False,
+        )
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=False,
+                content_commitment=False,
+                key_encipherment=False,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=True,
+                crl_sign=True,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
+        .sign(rogue_key, hashes.SHA256())
+    )
+    _write_key(os.path.join(OUT_DIR, "rogue-ca-key.pem"), rogue_key)
+    _write_cert(os.path.join(OUT_DIR, "rogue-ca.pem"), rogue_ca)
+    _issue_client("rogue-client.pem", "rogue-client-key.pem",
+                  "moon-mqtt-rogue-client", rogue_subject, rogue_key)
 
     print("certs written to", OUT_DIR)
 

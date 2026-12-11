@@ -184,6 +184,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cert", default="good")
     ap.add_argument("--port", type=int, default=18883)
+    ap.add_argument(
+        "--client-ca",
+        default=None,
+        help="要求客户端证书，并把该 PEM 作为受信 CA（双向 TLS）",
+    )
     args = ap.parse_args()
 
     cert = os.path.join(CERT_DIR, f"{args.cert}.pem")
@@ -194,13 +199,19 @@ def main() -> int:
 
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
+    if args.client_ca:
+        # 双向 TLS：握手阶段就要客户端证书，且必须能链到 --client-ca。
+        # 缺证书与不受信证书都在这里被拒，日志里留下 OpenSSL 的原因。
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        ctx.load_verify_locations(args.client_ca)
 
     broker = Broker()
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", args.port))
     listener.listen(8)
-    print(f"tls broker ready: 127.0.0.1:{args.port} cert={args.cert}", flush=True)
+    print(f"tls broker ready: 127.0.0.1:{args.port} cert={args.cert}"
+          f" client-auth={'required' if args.client_ca else 'off'}", flush=True)
 
     while True:
         raw, addr = listener.accept()
@@ -213,8 +224,13 @@ def main() -> int:
             print(f"handshake rejected: {type(exc).__name__}: {exc}", flush=True)
             raw.close()
             continue
+        peer = conn.getpeercert() or {}
+        subject = " ".join(
+            f"{k}={v}" for rdn in peer.get("subject", ()) for k, v in rdn
+        )
         print(
-            f"handshake ok: version={conn.version()} cipher={conn.cipher()[0]}",
+            f"handshake ok: version={conn.version()} cipher={conn.cipher()[0]}"
+            f" client={subject or '-'}",
             flush=True,
         )
         threading.Thread(target=broker.serve, args=(conn, addr), daemon=True).start()

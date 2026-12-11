@@ -115,11 +115,49 @@ jobs:
         uses: hustcer/setup-moonbit@v1
       - name: Install certificate generator dependency
         run: python -m pip install cryptography
+      # 记录这次跑的是哪条后端：Linux 上工具链 TLS 链接 OpenSSL，Windows
+      # 上用 Schannel。日志里留下 uname 与 openssl 版本，评审时能和
+      # docs/TLS_SCOPE.md 的「以 CI 为准」对上号。
+      - name: Record TLS backend (OpenSSL on Linux)
+        if: runner.os == 'Linux'
+        run: |
+          uname -srm
+          openssl version -a | head -3
+      - name: Record TLS backend (Schannel on Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          [System.Environment]::OSVersion.VersionString
       # harness 自己生成自签 CA 与四套服务端证书、拉起四个本地 TLS broker、
       # 跑 examples/tls-probe，再从 broker 日志核对协商出的 TLS 版本与套件。
       # 不访问任何公共 broker。
       - name: Run TLS acceptance harness
         run: python scripts/tls/run_tls_probe.py
+
+  # 双向 TLS：客户端证书认证的三条失败路径必须在真实 broker 上被拒，
+  # 而不是只在单元测试里成立。与 tls-handshake 分开，因为对端要求不同
+  # （broker 开了 --client-ca），失败时的排查方向也不一样。
+  mtls-handshake:
+    name: mTLS handshake (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MoonBit
+        uses: hustcer/setup-moonbit@v1
+      - name: Install certificate generator dependency
+        run: python -m pip install cryptography
+      # harness 现场生成自签 CA、受信客户端证书、不受信 CA 与其签发的客户端
+      # 证书，起一个要求客户端证书的本地 broker（127.0.0.1:18901），跑
+      # examples/mtls-probe 的五个场景，再从 broker 日志核对对端看到的拒绝
+      # 原因（缺证书 / 不受信链）与成功握手里带的客户端证书。clone 下来即可
+      # 复现，不依赖任何本机证书文件。
+      - name: Run mTLS acceptance harness
+        run: python scripts/tls/run_mtls_probe.py
 
   release-meta:
     name: release metadata

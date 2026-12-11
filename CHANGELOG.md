@@ -4,6 +4,28 @@
 
 ## [Unreleased]
 
+### 新增
+
+- `transport/mtls`：MQTT over 双向 TLS。`MtlsConfig` 提供 `with_ca` 与 `with_client_identity`；`ClientIdentity::from_pem` / `load` 在发出任何字节之前校验私钥是不是叶子证书对应的那把（`@x509.Cert::spki.holds`），只配证书或只配私钥、链为空、PEM 坏掉都返回 `Err`；`connect_mtls` 完成 TCP 连接、TLS 握手与 broker 证书校验并出示客户端证书；`MtlsConn` 的 `write` / `read_some` / `tls_version` / `close` 沿用全仓 `Array[Int32]` 字节接缝。工具链 `moonbitlang/core/async/tls` 的客户端入口没有注入客户端证书的参数（`Tls::client` 只有 `host` / `sni` / `require_shutdown` / `trust`），这条路径改由纯 MoonBit 的 `moonbitstack/moontls` 驱动；`moon.mod` 因此新增 `moonbitstack/moontls@0.10.5`、`moonbitstack/mooncred@0.8.2`、`moonbitstack/moonseed@0.2.2`。
+- `examples/mtls-probe` + `scripts/tls/run_mtls_probe.py`：五个场景的 mTLS 验收（受信客户端证书的完整 MQTT 往返、客户端证书缺失、私钥与证书不匹配、对端拒绝不受信客户端证书、客户端不受信服务端 CA）。harness 现场生成自签 CA、受信客户端证书与不受信 CA 链，起一个 `--client-ca` 的本地 broker，再从 broker 日志核对对端看到的拒绝原因（`PEER_DID_NOT_RETURN_A_CERTIFICATE` / `CERTIFICATE_VERIFY_FAILED`）与成功握手携带的客户端证书。本机 Windows 实测 `mtls-probe: 5/5 scenarios passed`，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。
+- CI 新增 `mtls-handshake` job（ubuntu-latest / windows-latest 双矩阵）；`tls-handshake` job 补「记录 TLS 后端」步骤，Linux 上打印 `uname -srm` 与 `openssl version -a`，让 OpenSSL 那条路径在日志里可指认。
+- `examples/perf-baseline`：编解码吞吐（32 / 256 / 1024 B × QoS 0 / 1）、mTLS 记录层开销与进程峰值 RSS 的基线程序。读数与测量条件写进 `docs/PERFORMANCE_BASELINE.md`。
+- `docs/API_STABILITY.md`：稳定 / 实验 / 非 API 三级划分、破坏性变更清单、0.y.z 阶段的版本号规则与弃用流程。
+- `examples/downstream-app`：独立模块（自己的 `moon.mod`，依赖 mooncakes 上已发布的 `Duckweed/moon-mqtt@0.4.0`）走完 CONNECT → CONNACK → SUBSCRIBE → SUBACK → PUBLISH(QoS1) → PUBACK → 下发 PUBLISH → DISCONNECT，作为「另一个 MoonBit 项目能把它当依赖用起来」的集成形状证据。`docs/ADOPTION.md` 同时写明它是**示例，非外部采用**；外部采用证据实测为「暂无」（stars / forks / watchers / issue 均 0，mooncakes 下载 326 次，含 CI 与本机拉取）。
+- `docs/RELEASES.md`：tag ↔ Release 对照、缺口定位与补齐用的标题与正文。
+
+### 变更
+
+- 四后端 `moon test`：native 293→300、wasm 234→241（`transport/mtls` 的 7 条白盒在两个后端各跑一遍），wasm-gc 与 js 仍 230，失败 0。
+- 测试凭据：`transport/mtls/testdata/` 新增一次性自签的客户端/服务端证书与私钥，只供 `moon test` 与基线程序使用；`scripts/tls/generated/` 仍然不入库。
+- README / README_EN / CHANGELOG 对 TLS 的表述统一为「`transport/tls` 只做服务端认证，`transport/mtls` 做双向认证」，三处一致。
+
+### 未做
+
+- 仓库 About 补 TLS 能力、`v0.3.3` 的 Release 补齐：两步都是 GitHub 元数据写入，本机没有 `gh`、也没有 `GITHUB_TOKEN`，**未执行**；命令与正文见 `docs/RELEASES.md`。
+- Linux / macOS 的 OpenSSL 后端本机未跑，以 CI 为准；本机只跑过 Windows。
+- CLI 的 `--tls` / `--mtls`、与 Mosquitto 的 `mqtts://` 互操作、带口令的加密私钥加载仍未做。
+
 ## [0.4.0] - 2026-12-09
 
 ### 从 0.3.20 升级必读（破坏性）

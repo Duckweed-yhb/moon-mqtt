@@ -1,0 +1,25 @@
+///|
+/// transport/mtls — MQTT over 双向 TLS 的字节接缝（native / wasm）
+///
+/// 与 `transport/tls` 的分工：`transport/tls` 用工具链自带的
+/// `moonbitlang/core/async/tls`，只做服务端认证（校验 broker 证书）；
+/// 那条路径的工具链 API 没有注入客户端证书的入口，无法完成双向认证。
+/// 本包用纯 MoonBit 的 `moonbitstack/moontls`（sans-IO TLS 状态机，
+/// Apache-2.0）驱动握手，因此可以携带客户端证书链与私钥，并让 broker
+/// 用 `certificate_request` 校验客户端身份。
+///
+/// 加密依然只存在于 socket 边界：`protocol/`、`session/`、`core/` 继续
+/// 只看明文 MQTT 字节，字节接缝仍是全仓统一的 `Array[Int32]`。
+supported_targets = "native+wasm"
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/debug",
+  "moonbitstack/mooncred/x509",
+  "moonbitstack/moonseed",
+  "moonbitstack/moonseed/system",
+  "moonbitstack/moontls/alert",
+  "moonbitstack/moontls/tls",
+}

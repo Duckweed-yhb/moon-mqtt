@@ -21,3 +21,9 @@ keywords = [
   "browser",
   "wasm",
 ]
+
+import {
+  "moonbitstack/moontls@0.10.5",
+  "moonbitstack/mooncred@0.8.2",
+  "moonbitstack/moonseed@0.2.2",
+}

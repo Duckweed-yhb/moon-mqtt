@@ -85,6 +85,11 @@ GitHub 元数据写入，必须有认证才能做，所以这两步**未执行**
 | 文档提交 | 48975837100 | `1e20761` | action 本轮成功；兜底未触发，十作业全绿 |
 | Windows 改主路径 | 48976869093 | `4403859` | 直装首次跑，三次 Windows 作业都失败 |
 | 修解码后 | 48978309392 | `24f6fbb` | 直装成功，十作业全绿（含两个 Windows TLS 作业） |
+| 连续第二轮 | 48979298491 | `a4b594d` | 同一套直装配置再跑一轮，仍十作业全绿；Windows 三个作业连续第二次通过 |
+
+判定“连续两次绿”取的是最后两行：`48978309392`（`24f6fbb`）与 `48979298491`（`a4b594d`），
+两次的 `build & test (windows-latest)`、`TLS handshake (windows-latest)`、
+`mTLS handshake (windows-latest)` 都是 success。
 
 `48976869093` 的失败原因在 annotation 里就看得见：
 `Exception calling "Create" ... "At line:1 char:4`。根因是 `cli.moonbitlang.com` 用

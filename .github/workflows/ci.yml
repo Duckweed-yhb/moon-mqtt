@@ -19,22 +19,64 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 这个 action 从外网拉工具链，偶发失败（本轮排查里在 Windows 上出现过多次，
-      # 同一提交的其他作业正常）。失败时再试一次，两次都失败才让作业红。
+      # 首选官方 action；它在 windows-latest 上连续失败过（见下方的 fallback 注释），
+      # 所以给它一个失败后不阻断的出口，交给下面的直装步骤接手。
       - name: Setup MoonBit
         id: setup-moonbit
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
 
-      # 两次接连失败通常是下载限流；先等一会儿再重试。
-      - name: Wait before retrying MoonBit setup
-        if: steps.setup-moonbit.outcome == 'failure'
-        shell: bash
-        run: sleep 30
+      # 同一个 action 重试并不解决问题：2026-12-11 的 run 48796979774 与 48799294542
+      # 里，Windows 上两次 Setup MoonBit 都失败。这里改成「action 失败就用官方安装
+      # 脚本自己装」：四轮退避重试，失败原因打成 annotation（Actions 日志要认证才
+      # 能下载，annotation 走公开 API 就能读）。
+      - name: Install MoonBit (fallback, Windows)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cli.moonbitlang.com/install/powershell.ps1'
+          for ($attempt = 1; $attempt -le 4; $attempt++) {
+            Write-Host "::notice::moonbit install attempt $attempt"
+            try {
+              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
+              & ([scriptblock]::Create($script))
+              $bin = Join-Path $env:USERPROFILE '.moon\bin'
+              $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+              & (Join-Path $bin 'moon.exe') version
+              exit 0
+            } catch {
+              $msg = $_.Exception.Message
+              Write-Host "::warning::moonbit install attempt $attempt failed: $msg"
+              if ($attempt -eq 4) {
+                Write-Host "::error::moonbit install failed after 4 attempts: $msg"
+                exit 1
+              }
+              Start-Sleep -Seconds (20 * $attempt)
+            }
+          }
 
-      - name: Setup MoonBit (retry)
-        if: steps.setup-moonbit.outcome == 'failure'
-        uses: hustcer/setup-moonbit@v1
+      - name: Install MoonBit (fallback, Unix)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          url=https://cli.moonbitlang.com/install/unix.sh
+          for attempt in 1 2 3 4; do
+            echo "::notice::moonbit install attempt $attempt"
+            if curl -fsSL --max-time 120 "$url" | bash; then
+              echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+              "$HOME/.moon/bin/moon" version
+              exit 0
+            fi
+            echo "::warning::moonbit install attempt $attempt failed"
+            if [ "$attempt" = "4" ]; then
+              echo "::error::moonbit install failed after 4 attempts"
+              exit 1
+            fi
+            sleep $((20 * attempt))
+          done
+
       # 本仓从 0.4.0 之后第一次引入注册表依赖（moonbitstack/moontls 等）。
       # runner 上的索引是 setup 那一刻的快照；不先同步索引，`moon check` 会在
       # 依赖解析阶段直接失败（"module was not found in the registry"），而只读
@@ -185,14 +227,52 @@ jobs:
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
 
-      - name: Wait before retrying MoonBit setup
-        if: steps.setup-moonbit.outcome == 'failure'
-        shell: bash
-        run: sleep 30
+      - name: Install MoonBit (fallback, Windows)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cli.moonbitlang.com/install/powershell.ps1'
+          for ($attempt = 1; $attempt -le 4; $attempt++) {
+            Write-Host "::notice::moonbit install attempt $attempt"
+            try {
+              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
+              & ([scriptblock]::Create($script))
+              $bin = Join-Path $env:USERPROFILE '.moon\bin'
+              $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+              & (Join-Path $bin 'moon.exe') version
+              exit 0
+            } catch {
+              $msg = $_.Exception.Message
+              Write-Host "::warning::moonbit install attempt $attempt failed: $msg"
+              if ($attempt -eq 4) {
+                Write-Host "::error::moonbit install failed after 4 attempts: $msg"
+                exit 1
+              }
+              Start-Sleep -Seconds (20 * $attempt)
+            }
+          }
 
-      - name: Setup MoonBit (retry)
-        if: steps.setup-moonbit.outcome == 'failure'
-        uses: hustcer/setup-moonbit@v1
+      - name: Install MoonBit (fallback, Unix)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          url=https://cli.moonbitlang.com/install/unix.sh
+          for attempt in 1 2 3 4; do
+            echo "::notice::moonbit install attempt $attempt"
+            if curl -fsSL --max-time 120 "$url" | bash; then
+              echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+              "$HOME/.moon/bin/moon" version
+              exit 0
+            fi
+            echo "::warning::moonbit install attempt $attempt failed"
+            if [ "$attempt" = "4" ]; then
+              echo "::error::moonbit install failed after 4 attempts"
+              exit 1
+            fi
+            sleep $((20 * attempt))
+          done
       # TLS 探针同样要解析本仓新增的注册表依赖。
       - name: Sync registry index
         run: moon update
@@ -234,14 +314,52 @@ jobs:
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
 
-      - name: Wait before retrying MoonBit setup
-        if: steps.setup-moonbit.outcome == 'failure'
-        shell: bash
-        run: sleep 30
+      - name: Install MoonBit (fallback, Windows)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cli.moonbitlang.com/install/powershell.ps1'
+          for ($attempt = 1; $attempt -le 4; $attempt++) {
+            Write-Host "::notice::moonbit install attempt $attempt"
+            try {
+              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
+              & ([scriptblock]::Create($script))
+              $bin = Join-Path $env:USERPROFILE '.moon\bin'
+              $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+              & (Join-Path $bin 'moon.exe') version
+              exit 0
+            } catch {
+              $msg = $_.Exception.Message
+              Write-Host "::warning::moonbit install attempt $attempt failed: $msg"
+              if ($attempt -eq 4) {
+                Write-Host "::error::moonbit install failed after 4 attempts: $msg"
+                exit 1
+              }
+              Start-Sleep -Seconds (20 * $attempt)
+            }
+          }
 
-      - name: Setup MoonBit (retry)
-        if: steps.setup-moonbit.outcome == 'failure'
-        uses: hustcer/setup-moonbit@v1
+      - name: Install MoonBit (fallback, Unix)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          url=https://cli.moonbitlang.com/install/unix.sh
+          for attempt in 1 2 3 4; do
+            echo "::notice::moonbit install attempt $attempt"
+            if curl -fsSL --max-time 120 "$url" | bash; then
+              echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+              "$HOME/.moon/bin/moon" version
+              exit 0
+            fi
+            echo "::warning::moonbit install attempt $attempt failed"
+            if [ "$attempt" = "4" ]; then
+              echo "::error::moonbit install failed after 4 attempts"
+              exit 1
+            fi
+            sleep $((20 * attempt))
+          done
       - name: Sync registry index
         run: moon update
       - name: Install certificate generator dependency
@@ -302,14 +420,52 @@ jobs:
         uses: hustcer/setup-moonbit@v1
         continue-on-error: true
 
-      - name: Wait before retrying MoonBit setup
-        if: steps.setup-moonbit.outcome == 'failure'
-        shell: bash
-        run: sleep 30
+      - name: Install MoonBit (fallback, Windows)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cli.moonbitlang.com/install/powershell.ps1'
+          for ($attempt = 1; $attempt -le 4; $attempt++) {
+            Write-Host "::notice::moonbit install attempt $attempt"
+            try {
+              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
+              & ([scriptblock]::Create($script))
+              $bin = Join-Path $env:USERPROFILE '.moon\bin'
+              $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+              & (Join-Path $bin 'moon.exe') version
+              exit 0
+            } catch {
+              $msg = $_.Exception.Message
+              Write-Host "::warning::moonbit install attempt $attempt failed: $msg"
+              if ($attempt -eq 4) {
+                Write-Host "::error::moonbit install failed after 4 attempts: $msg"
+                exit 1
+              }
+              Start-Sleep -Seconds (20 * $attempt)
+            }
+          }
 
-      - name: Setup MoonBit (retry)
-        if: steps.setup-moonbit.outcome == 'failure'
-        uses: hustcer/setup-moonbit@v1
+      - name: Install MoonBit (fallback, Unix)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          url=https://cli.moonbitlang.com/install/unix.sh
+          for attempt in 1 2 3 4; do
+            echo "::notice::moonbit install attempt $attempt"
+            if curl -fsSL --max-time 120 "$url" | bash; then
+              echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+              "$HOME/.moon/bin/moon" version
+              exit 0
+            fi
+            echo "::warning::moonbit install attempt $attempt failed"
+            if [ "$attempt" = "4" ]; then
+              echo "::error::moonbit install failed after 4 attempts"
+              exit 1
+            fi
+            sleep $((20 * attempt))
+          done
 
       # harness 会以子进程跑 `moon run cmd/moon-mqtt`，同样要解析本仓的注册表依赖。
       - name: Sync registry index

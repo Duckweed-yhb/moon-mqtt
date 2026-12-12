@@ -3,7 +3,7 @@
 本文记录 tag 与 GitHub Releases 的对应关系、缺口，以及补齐时该用的正文。**正文以
 `CHANGELOG.md` 对应条目为准**，不改写、不追加未发生的变更。
 
-## tag 清单（`git for-each-ref refs/tags`，2026-12-11 实测）
+## tag 清单（`git for-each-ref refs/tags` 与 `git ls-remote --tags origin`，2026-12-12 复核）
 
 | tag | 类型 | 指向提交 | 在 origin | GitHub Release |
 | --- | --- | --- | --- | --- |
@@ -20,6 +20,24 @@
 `v0.3.5` / `v0.3.15` / `v0.3.16` 只存在于本地：`git ls-remote --tags origin` 里没有它们，
 Releases 页自然也没有。本轮**不补推这三个 tag**（推送 tag 属于发版动作，不在本任务范围），
 它们留在本地作为历史标记；要发布时先确认 `CHANGELOG.md` 有对应段再推。
+
+### 四个「缺失 Release」逐个核实（2026-12-12）
+
+| tag | 是否指向本仓历史 | 是否在 origin | 结论 |
+| --- | --- | --- | --- |
+| `v0.3.3` | 是：1520b57 `release: 0.3.3`，是 `main` 的祖先 | 是 | 可以补 Release，只差认证 |
+| `v0.3.5` | 是：26119b3 `chore: 0.3.5`，是 `main` 的祖先 | **否** | 不补：tag 未推送，要补得先推 tag |
+| `v0.3.15` | 是：3c5a968 `release: 0.3.15`，是 `main` 的祖先 | **否** | 同上 |
+| `v0.3.16` | 是：c54b234 `release：0.3.16…`，是 `main` 的祖先 | **否** | 同上 |
+
+四个都不是废 tag：对应版本 `0.3.5` / `0.3.15` / `0.3.16` / `0.3.3` 都已发布到 mooncakes
+（可从 `~/.moon/registry/index/user/Duckweed/moon-mqtt.index` 逐个查到），`CHANGELOG.md`
+也都有独立条目。它们与 `v0.3.3` 的差别只在「tag 有没有推到 origin」：
+
+- GitHub Release 必须挂在一个**远端存在的** tag 上；
+- 把本地 tag 推到 origin 属于发版动作（本任务明确不打 tag、不发版），所以这三个本轮
+  **不补**，理由写在这里而不是硬造 Release。要让它们出现在 Releases 页，需要有意地
+  执行一次 `git push origin v0.3.5 v0.3.15 v0.3.16` 再建 Release；这一步留给维护者决定。
 
 ## 缺口：`v0.3.3`
 

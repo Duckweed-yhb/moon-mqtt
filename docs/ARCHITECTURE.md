@@ -77,7 +77,7 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 - `subscribe` / `unsubscribe` / `publish` / `pingreq` / `disconnect` / `reconnect`：出站入口，字节进待发队列
 - 收 SUBACK 且全部 accepted 时把订阅落进本地表，`unsubscribe` 从表里删除
 
-当前这个包是状态机外观，**尚未接入真实非阻塞 IO 运行时**：没有 socket 就绪通知和超时机制，驱动完全由调用方负责。它与 `browser/` 的 js 单例胶水是两条并列路径，互不替代。
+当前这个包是状态机外观，不含 socket 与定时器：驱动完全由调用方负责。2026-12 起 TLS 两条路径已经把它接到真实异步 IO 运行时上——`transport/tls`、`transport/mtls` 用 `moonbitlang/core/async/socket` 的 `Tcp` 做读写，`examples/tls-probe`、`examples/mtls-probe` 用 `@async.with_timeout_opt` 套每轮读超时（本机 7/7 与 5/5）；明文 native 路径仍走阻塞式 `transport/` + `client/`（有意保留，公开签名不变）。它与 `browser/` 的 js 单例胶水是两条并列路径，互不替代。
 
 ### `browser/`（js only）
 

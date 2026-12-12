@@ -214,7 +214,7 @@ An integration shape also exists as a package that only uses the public API surf
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
 - The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E harness defaults to a local Mosquitto WS endpoint, with public EMQX kept only as the `MOON_MQTT_E2E_BROKER=public` fallback; the manually opened demo page still defaults to public EMQX;
-- The real-console Ctrl+C graceful-disconnect path on Windows is unverified: agent/CI environments have no attached real console, so `CTRL_C_EVENT` cannot be stably injected; POSIX SIGTERM and SIGINT are both covered by independent real-link cases instead. The runtime console handler and cancellation-mask registration are noted in `scripts/check_signal_graceful_exit.py`;
+- The real-console Ctrl+C path on Windows is a **known limitation (environment-dependent)**: on 2026-12-12 the event was delivered successfully on a real console (`CREATE_NEW_CONSOLE` plus `FreeConsole`/`AttachConsole`, then `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)`), but the minimal probe `examples/ctrlc-probe` never observed the runtime cancellation flag within 15 seconds, so `cmd/moon-mqtt` does not exit on its own (judged by `scripts/check_windows_console_ctrlc.py`, summary `WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s`). Trigger conditions: Windows + native + a real console; the POSIX SIGTERM / SIGINT cases are unaffected. If the runtime wires console events into the cancellation mask, the same script turns into a real assertion;
 - The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet. The measured numbers and their conditions are in [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md);
 
 ## Open source and provenance
@@ -224,3 +224,4 @@ This is a native MoonBit implementation; it contains no ported code from MQTT.js
 ## License
 
 MIT, see [`LICENSE`](./LICENSE).
+

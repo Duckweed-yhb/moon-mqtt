@@ -13,16 +13,23 @@
 - `docs/API_STABILITY.md`：稳定 / 实验 / 非 API 三级划分、破坏性变更清单、0.y.z 阶段的版本号规则与弃用流程。
 - `examples/downstream-app`：只使用公开 API 的独立包，走完 CONNECT → CONNACK → SUBSCRIBE → SUBACK → PUBLISH(QoS1) → PUBACK → 下发 PUBLISH → DISCONNECT，作为「下游程序需要的公开面够用」的集成形状证据。`docs/ADOPTION.md` 同时写明它是**示例，非外部采用**、也不证明注册表消费链路；外部采用证据实测为「暂无」（stars / forks / watchers / issue 均 0，mooncakes 下载 326 次，含 CI 与本机拉取）。
 - `docs/RELEASES.md`：tag ↔ Release 对照、缺口定位与补齐用的标题与正文。
+- CI 工具链安装兼底：`Setup MoonBit`（`hustcer/setup-moonbit@v1`）失败后不再重试同一个 action，而改用官方安装脚本直装（`powershell.ps1` / `unix.sh`），四轮退避重试（20/40/60 秒），每轮结果打 `::notice::` / `::warning::`，最终失败打 `::error::`。四个用到工具链的 job 都挂了这层兜底。
+- `scripts/check_windows_console_ctrlc.py` + `examples/ctrlc-probe`：Windows 真实控制台 Ctrl+C 的判定工具。脚本用 `CREATE_NEW_CONSOLE` 起被测进程，父进程无条件 `FreeConsole` 后 `AttachConsole`，再用 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)` 投给该控制台（`CTRL_C_EVENT` 带非零进程组 id 会被系统忽略，这是之前一直失败的原因）；探针只等 `@async.is_being_cancelled()`，用来把「运行时未映射」和「CLI 卡在阻塞读」分开。
 
 ### 变更
 
 - 四后端 `moon test`：native 293→300、wasm 234→241（`transport/mtls` 的 7 条白盒在两个后端各跑一遍），wasm-gc 与 js 仍 230，失败 0。
 - 测试凭据：`transport/mtls/testdata/` 新增一次性自签的客户端/服务端证书与私钥，只供 `moon test` 与基线程序使用；`scripts/tls/generated/` 仍然不入库。
 - README / README_EN / CHANGELOG 对 TLS 的表述统一为「`transport/tls` 只做服务端认证，`transport/mtls` 做双向认证」，三处一致。
+- `docs/ADOPTION.md` 复测：2026-12-12 重取 stars / forks / watchers / issue（仍均 0）与 mooncakes 下载（326 → 329），结论仍为「暂无外部采用」。
+- `docs/PERFORMANCE_BASELINE.md` 增「复测（2026-12-12）」一节与五次测量的合并区间：同一条命令的编解码读数在不同负载下能差 1.7 倍，记录层块相对稳；文档从「单一数字」改为「量级 + 区间」，并写清什么不该拿来判回归。
+- `docs/ARCHITECTURE.md` / `ROADMAP.md`：`async/` 不再是「只挂骨架未接运行时」——两条 TLS 路径已经用 `@socket.Tcp` + `@async.with_timeout_opt` 把它接到真实异步 IO 上（证据：`examples/tls-probe`、`examples/mtls-probe`）；明文 native 路径仍走阻塞 `transport/`，属有意保留。
 
 ### 未做
 
 - 仓库 About 补 TLS 能力、`v0.3.3` 的 Release 补齐：两步都是 GitHub 元数据写入，本机没有 `gh`、也没有 `GITHUB_TOKEN`，**未执行**；命令与正文见 `docs/RELEASES.md`。
+- `v0.3.5` / `v0.3.15` / `v0.3.16` 三个 tag 只存在于本地（`git ls-remote --tags origin` 里没有），要补 Release 得先把 tag 推到 origin，而那属于发版动作，本轮不做；四个 tag 的核实结论与命令在 `docs/RELEASES.md`。
+- Windows 真实控制台 Ctrl+C：已用正确路径复测（投递成功），但最小探针 15 秒内未观察到运行时取消标记，**运行时未把控制台事件映射到 `is_being_cancelled()`**；状态记为「已知限制（环境依赖）」，判定脚本与探针已入库，运行时改好后自动变成真断言。
 - Linux / macOS 的 OpenSSL 后端本机未跑，以 CI 为准；本机只跑过 Windows。
 - CLI 的 `--tls` / `--mtls`、与 Mosquitto 的 `mqtts://` 互操作、带口令的加密私钥加载仍未做。
 

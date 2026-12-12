@@ -166,7 +166,7 @@ python scripts/check_websocket_interop.py
 python scripts/check_signal_graceful_exit.py
 ```
 
-长驻 `sub --hold` / `will --hold` 进程收到退出信号后不再裸断 TCP：服务循环每轮读取消标记，退出前走完快照落盘与 `DISCONNECT`，退出码 0。脚本起本地 Mosquitto，分别对 SIGTERM、SIGINT 跑两个独立用例（各自独立 broker），断言依据是 broker `-v` 日志里的 `Received DISCONNECT from moon-sig-graceful`（裸断开只会记 `closed its connection`），并核对退出码；Linux 实测摘要 `SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`，两类信号退出码均为 0、断连路径一致。非 POSIX 平台（含 Windows）该脚本跳过并标 `skipped`：Windows 的 `terminate()` / `taskkill /F` 是 TerminateProcess，不投递信号；本机代理与 CI 环境的 stdin/stdout 被重定向、进程没有附加真实控制台，无法稳定向子进程进程组投递 `CTRL_C_EVENT`，所以「真实控制台 Ctrl+C → 优雅断连」未在本机验证，不在此冒充通过。
+长驻 `sub --hold` / `will --hold` 进程收到退出信号后不再裸断 TCP：服务循环每轮读取消标记，退出前走完快照落盘与 `DISCONNECT`，退出码 0。脚本起本地 Mosquitto，分别对 SIGTERM、SIGINT 跑两个独立用例（各自独立 broker），断言依据是 broker `-v` 日志里的 `Received DISCONNECT from moon-sig-graceful`（裸断开只会记 `closed its connection`），并核对退出码；Linux 实测摘要 `SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`，两类信号退出码均为 0、断连路径一致。非 POSIX 平台（含 Windows）该脚本跳过并标 `skipped`：Windows 的 `terminate()` / `taskkill /F` 是 TerminateProcess，不投递信号；本机代理与 CI 环境的 stdin/stdout 被重定向、进程没有附加真实控制台，无法稳定向子进程进程组投递 `CTRL_C_EVENT`；Windows 真实控制台 Ctrl+C 的结论与触发条件见「已知边界」，判定脚本为 `scripts/check_windows_console_ctrlc.py`，不在此冒充通过。
 
 
 ### 浏览器 WebSocket E2E
@@ -213,7 +213,7 @@ pwsh scripts/check-release.ps1
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
 - 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E harness 默认走本地 Mosquitto WS 端点，公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关；人工打开的演示页面默认仍连公共 EMQX；
-- Windows 真实控制台 Ctrl+C 的优雅断连未验证：代理/CI 环境无附加真实控制台，无法稳定注入 `CTRL_C_EVENT`；已由 POSIX SIGTERM / SIGINT 双用例真链路覆盖，运行时控制台处理器与取消掩码的注册状态见 `scripts/check_signal_graceful_exit.py` 注释；
+- Windows 真实控制台 Ctrl+C 属**已知限制（环境依赖）**：2026-12-12 用 `CREATE_NEW_CONSOLE` + `FreeConsole`/`AttachConsole` + `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)` 在真实控制台上投递成功，但最小探针 `examples/ctrlc-probe` 15 秒内没有观察到运行时取消标记，`cmd/moon-mqtt` 因此不会自己退出（判定脚本 `scripts/check_windows_console_ctrlc.py`，摘要行 `WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s`）。触发条件：Windows + native + 真实控制台；POSIX 的 SIGTERM / SIGINT 双用例不受影响。运行时若把控制台事件接入取消掩码，该脚本会自动变成真断言；
 - 性能基线主要用于回归检查，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源
@@ -223,3 +223,4 @@ pwsh scripts/check-release.ps1
 ## 许可证
 
 MIT，见 [`LICENSE`](./LICENSE)。
+

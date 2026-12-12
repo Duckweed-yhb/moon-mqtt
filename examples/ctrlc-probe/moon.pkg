@@ -1,0 +1,18 @@
+///|
+/// examples/ctrlc-probe — 判定 Windows 控制台信号是否落到运行时取消标记上。
+///
+/// 这个程序不做 MQTT，只做一件事：每 50 ms 醒一次，看运行时全局取消标记有没有
+/// 被置上。用来把「Ctrl+C 没让 CLI 退出」这件事拆成两半：
+///
+/// - 探针自己也不退出 ⇒ 运行时在 Windows 上没有把控制台事件映射成取消；
+/// - 探针退出但 CLI 不退出 ⇒ CLI 的服务循环卡在阻塞读里，没机会看标记。
+///
+/// 退出码：0 = 观察到取消；2 = 60 秒内没观察到取消。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/env",
+}

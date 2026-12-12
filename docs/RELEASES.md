@@ -72,6 +72,31 @@ origin 上有 `v0.3.3`（1520b57），Releases 页没有对应条目。补一条
 GitHub 元数据写入，必须有认证才能做，所以这两步**未执行**，留成下面可直接复制的命令。
 `git push` 走的是本机已有的仓库凭据，不受影响。
 
+## CI 稳定性记录：Windows 上的工具链安装
+
+2026-12-11 到 12-12 期间，Windows 上的 `Setup MoonBit`（`hustcer/setup-moonbit@v1`）反复失败，
+失败步骤是 `Setup MoonBit` 与紧接着的 `Setup MoonBit (retry)`，同一轮 ubuntu 作业全绿。
+
+| 阶段 | run id | 提交 | Windows 工具链步骤 |
+| --- | --- | --- | --- |
+| 故障现场 | 48796979774 | `9df9e90` | `Setup MoonBit` 失败，重试同一 action 也失败 |
+| 故障现场 | 48799294542 | `c393e40` | 同上（当时加了 30 秒间隔再重试，仍失败） |
+| 加直装兜底 | 48972657829 | `08746c3` | action 本轮成功；兜底未触发，十作业全绿 |
+| 文档提交 | 48975837100 | `1e20761` | action 本轮成功；兜底未触发，十作业全绿 |
+| Windows 改主路径 | 48976869093 | `4403859` | 直装首次跑，三次 Windows 作业都失败 |
+| 修解码后 | 48978309392 | `24f6fbb` | 直装成功，十作业全绿（含两个 Windows TLS 作业） |
+
+`48976869093` 的失败原因在 annotation 里就看得见：
+`Exception calling "Create" ... "At line:1 char:4`。根因是 `cli.moonbitlang.com` 用
+`Content-Type: binary/octet-stream` 返回安装脚本，`Invoke-WebRequest -UseBasicParsing`
+于是把 `.Content` 给成 `Byte[]`，`[scriptblock]::Create($byte[])` 必然失败。本机用同一请求
+复现（`is-bytes=True`），改成「判类型后按 UTF-8 解码再执行」后，本机 `parse ok`、
+runner 上 `48978309392` 十作业全绿。
+
+现在 Windows 的三个作业不再依赖那个 action：`Install MoonBit (Windows, official installer)`
+每次都由本仓脚本拉官方 `powershell.ps1`、四轮退避重试、装完 `moon version` 自检；
+Linux/macOS 仍用 action，失败时由 `unix.sh` 兜底。
+
 ## 待执行的命令（有认证的环境）
 
 ```sh

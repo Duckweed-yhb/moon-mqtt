@@ -39,8 +39,17 @@ jobs:
           for ($attempt = 1; $attempt -le 4; $attempt++) {
             Write-Host "::notice::moonbit install attempt $attempt"
             try {
-              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
-              & ([scriptblock]::Create($script))
+              $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120
+              # 服务端把脚本标成 application/octet-stream，-UseBasicParsing 会把 Content
+              # 给成 Byte[]；直接丢给 [scriptblock]::Create 会报 "At line:1 char:4"
+              # （2026-12-12 在 runner 上实测）。这里显式按 UTF-8 解码再执行。
+              if ($resp.Content -is [byte[]]) {
+                $text = [System.Text.Encoding]::UTF8.GetString($resp.Content)
+              } else {
+                $text = [string]$resp.Content
+              }
+              [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'moonbit-install.ps1'), $text)
+              & ([scriptblock]::Create($text))
               $bin = Join-Path $env:USERPROFILE '.moon\bin'
               $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
               & (Join-Path $bin 'moon.exe') version
@@ -237,8 +246,17 @@ jobs:
           for ($attempt = 1; $attempt -le 4; $attempt++) {
             Write-Host "::notice::moonbit install attempt $attempt"
             try {
-              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
-              & ([scriptblock]::Create($script))
+              $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120
+              # 服务端把脚本标成 application/octet-stream，-UseBasicParsing 会把 Content
+              # 给成 Byte[]；直接丢给 [scriptblock]::Create 会报 "At line:1 char:4"
+              # （2026-12-12 在 runner 上实测）。这里显式按 UTF-8 解码再执行。
+              if ($resp.Content -is [byte[]]) {
+                $text = [System.Text.Encoding]::UTF8.GetString($resp.Content)
+              } else {
+                $text = [string]$resp.Content
+              }
+              [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'moonbit-install.ps1'), $text)
+              & ([scriptblock]::Create($text))
               $bin = Join-Path $env:USERPROFILE '.moon\bin'
               $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
               & (Join-Path $bin 'moon.exe') version
@@ -325,8 +343,17 @@ jobs:
           for ($attempt = 1; $attempt -le 4; $attempt++) {
             Write-Host "::notice::moonbit install attempt $attempt"
             try {
-              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
-              & ([scriptblock]::Create($script))
+              $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120
+              # 服务端把脚本标成 application/octet-stream，-UseBasicParsing 会把 Content
+              # 给成 Byte[]；直接丢给 [scriptblock]::Create 会报 "At line:1 char:4"
+              # （2026-12-12 在 runner 上实测）。这里显式按 UTF-8 解码再执行。
+              if ($resp.Content -is [byte[]]) {
+                $text = [System.Text.Encoding]::UTF8.GetString($resp.Content)
+              } else {
+                $text = [string]$resp.Content
+              }
+              [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'moonbit-install.ps1'), $text)
+              & ([scriptblock]::Create($text))
               $bin = Join-Path $env:USERPROFILE '.moon\bin'
               $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
               & (Join-Path $bin 'moon.exe') version
@@ -432,8 +459,17 @@ jobs:
           for ($attempt = 1; $attempt -le 4; $attempt++) {
             Write-Host "::notice::moonbit install attempt $attempt"
             try {
-              $script = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120).Content
-              & ([scriptblock]::Create($script))
+              $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 120
+              # 服务端把脚本标成 application/octet-stream，-UseBasicParsing 会把 Content
+              # 给成 Byte[]；直接丢给 [scriptblock]::Create 会报 "At line:1 char:4"
+              # （2026-12-12 在 runner 上实测）。这里显式按 UTF-8 解码再执行。
+              if ($resp.Content -is [byte[]]) {
+                $text = [System.Text.Encoding]::UTF8.GetString($resp.Content)
+              } else {
+                $text = [string]$resp.Content
+              }
+              [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'moonbit-install.ps1'), $text)
+              & ([scriptblock]::Create($text))
               $bin = Join-Path $env:USERPROFILE '.moon\bin'
               $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
               & (Join-Path $bin 'moon.exe') version

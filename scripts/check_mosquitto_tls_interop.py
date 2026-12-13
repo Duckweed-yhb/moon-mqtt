@@ -169,32 +169,38 @@ def start_broker(mosquitto: str, cfg: pathlib.Path, log_path: pathlib.Path) -> s
     return proc
 
 
-def wait_port(port: int, proc: subprocess.Popen, log_path: pathlib.Path) -> None:
+def wait_port(port: int, proc: subprocess.Popen, logs: list[pathlib.Path]) -> None:
     """等 broker 自己宣布监听，而不是用裸 TCP 连一下——后者会在 TLS 监听上留下
-    一条 "unexpected eof while reading" 噪声日志，污染证据。"""
+    一条 "unexpected eof while reading" 噪声日志，污染证据。
+
+    监控两份日志：stdout 捕获（Linux 用 log_dest stdout）与 log_dest file 指定的文件
+    （Windows）。哪份先出现“listen socket”都算起来。
+    """
+    def tail() -> str:
+        text = ""
+        for cand in logs:
+            if cand.exists():
+                t = cand.read_text(encoding="utf-8", errors="replace")
+                if t.strip():
+                    text = t
+        return text
+
     deadline = time.monotonic() + 20.0
     while time.monotonic() < deadline:
+        body = tail()
+        if "listen socket" in body or "waiting for connections" in body:
+            # 再给 OpenSSL 初始化留一点时间。
+            time.sleep(0.3)
+            return
         if proc.poll() is not None:
-            # 启动期的错误可能落在 stdout（我们重定向到 mosquitto.log），也可能落在
-            # log_dest file 指定的文件里，两个都看。
-            tail = ""
-            for cand in (log_path, log_path.parent / "mosquitto.log"):
-                if cand.exists():
-                    text = cand.read_text(encoding="utf-8", errors="replace")
-                    if text.strip():
-                        tail = text
-            for line in tail.splitlines()[-20:]:
+            for line in body.splitlines()[-20:]:
                 print("::error::mosquitto: " + line[:300], flush=True)
             raise RuntimeError(
-                "mosquitto exited before listening; log:\n" + tail[-2000:]
+                "mosquitto exited before listening; log:\n" + body[-2000:]
             )
-        if log_path.exists():
-            text = log_path.read_text(encoding="utf-8", errors="replace")
-            if "listen socket" in text or "waiting for connections" in text:
-                # 再给 OpenSSL 初始化留一点时间。
-                time.sleep(0.3)
-                return
         time.sleep(0.1)
+    for line in tail().splitlines()[-20:]:
+        print("::error::mosquitto: " + line[:300], flush=True)
     raise RuntimeError("mosquitto did not listen in 20s")
 
 
@@ -258,7 +264,7 @@ def main() -> int:
         "",
     ]
     try:
-        wait_port(port, broker, broker_log_path)
+        wait_port(port, broker, [log_path, broker_log_path])
         exe = build_probe()
         transcript.append(f"# probe: {exe}")
         transcript.append("")

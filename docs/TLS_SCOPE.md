@@ -155,8 +155,13 @@ harness 自己用 `scripts/tls/make_certs.py` 生成自签 CA / 服务端证书 
 三种不同原因（协商成功 / 没给证书 / 链不受信），两侧都成立才算过；TCP 层连不上会被
 单独判失败，不会被算成「证书被拒」。
 
-CI：`tls-mosquitto-interop` job（ubuntu-latest）装 mosquitto 后跑同一条命令，证书现场生成，
-不依赖本机材料。
+CI：`mqtts mutual TLS with Mosquitto` job（ubuntu-latest）装 mosquitto 后跑同一条命令，证书现场生成，
+不依赖本机材料。首次通过是 run **49110570538**（提交 `1cab121`），摘要行
+`MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1`。
+中间修过三处环境差异，都记在这个 job 的 commit 里：配置不能放 `/tmp`（Ubuntu 的 mosquitto 带
+AppArmor 描述文件，只放行 `/etc/mosquitto/**`）、Linux 改走 `log_dest stdout` 后 `wait_port`
+要同时盯两份日志、以及 Ubuntu 自带 mosquitto 2.0.x 不逐连接记协商版本（版本断言改为弱断言，
+真正硬的是两条拒绝原因）。
 
 ## 回归覆盖
 
@@ -178,6 +183,7 @@ CI：`tls-mosquitto-interop` job（ubuntu-latest）装 mosquitto 后跑同一条
 | `build & test (ubuntu-latest)` | 48799294542（提交 `c393e40`） | 四后端构建与测试 |
 | `build & test (windows-latest)` | 48794442060（提交 `417352c`） | 四后端构建与测试 |
 | `local Mosquitto interoperability` | 48796979774（提交 `9df9e90`） | 19 场景互操作 |
+| `mqtts mutual TLS with Mosquitto` | 49110570538（提交 `1cab121`） | 真实 broker 的 mqtts 双向 TLS，四用例 |
 
 run `48794442060` 是十个作业里九个 success 的一轮（当时 `local Mosquitto interoperability`
 因为 10 分钟超时被取消，随后把该作业的超时改到 15 分钟并在后续 run 中转绿）。

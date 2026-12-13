@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""mqtts 双向 TLS 与**真实 broker**（mosquitto）的互操作验收。
+
+与 `scripts/tls/run_mtls_probe.py` 的分工：那个 harness 配的是本仓自写的 Python
+TLS broker（只实现验收需要的报文），用的是我们自己写的对端；这里是真实 broker
+mosquitto 的 `mqtts` 监听，`require_certificate true`，对端是 Mosquitto 的
+OpenSSL 实现，不是本仓代码。
+
+四个用例（每个都是独立的一次客户端调用）：
+
+1. `ok`：受信 CA + 客户端证书 → CONNECT/CONNACK → SUBSCRIBE/SUBACK →
+   PUBLISH(QoS1)/PUBACK → 收到回声；
+2. `missing-client-cert`：只给 CA、不出示客户端证书 → broker 拒绝；
+3. `mismatched-key`：客户端证书配一张不是一对的私钥 → 本地加载即失败；
+4. `untrusted-client-cert`：出示另一条自签 CA 签发的客户端证书 → broker 拒绝。
+
+判定不靠猜文本：探针用退出码分类（0 成功 / 3 连接或握手失败 / 5 超时），脚本再
+按类别断言，并把 broker 日志与每个用例的探针输出写进 `docs/evidence/`。
+
+依赖：mosquitto（PATH 或 `C:\\Program Files\\Mosquitto\\mosquitto.exe`）、python
+`cryptography`（生成证书）。不访问任何公共 broker。
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+HERE = pathlib.Path(__file__).resolve().parent
+CERT_DIR = ROOT / "scripts" / "tls" / "generated"
+EVIDENCE_DIR = ROOT / "docs" / "evidence"
+HOST = "127.0.0.1"
+TOPIC = "interop/mtls"
+
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError):
+        pass
+
+
+def find_mosquitto() -> str | None:
+    found = shutil.which("mosquitto")
+    if found:
+        return found
+    for candidate in (
+        r"C:\Program Files\Mosquitto\mosquitto.exe",
+        "/usr/sbin/mosquitto",
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
+def ensure_certs() -> None:
+    needed = (
+        "ca.pem",
+        "good.pem",
+        "good-key.pem",
+        "client.pem",
+        "client-key.pem",
+        "client-other-key.pem",
+        "rogue-client.pem",
+        "rogue-client-key.pem",
+    )
+    if all((CERT_DIR / name).exists() for name in needed):
+        return
+    print("[harness] generating test certificates", flush=True)
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "tls" / "make_certs.py")],
+        check=True,
+    )
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind((HOST, 0))
+        return sock.getsockname()[1]
+
+
+def write_broker_config(workdir: pathlib.Path, port: int) -> pathlib.Path:
+    cfg = workdir / "mosquitto-tls.conf"
+    cfg.write_text(
+        "\n".join(
+            [
+                f"listener {port} {HOST}",
+                "allow_anonymous true",
+                # 只开 mqtts：没有明文监听，客户端不走 TLS 就连不上。
+                f"cafile {CERT_DIR / 'ca.pem'}",
+                f"certfile {CERT_DIR / 'good.pem'}",
+                f"keyfile {CERT_DIR / 'good-key.pem'}",
+                "require_certificate true",
+                "use_identity_as_username false",
+                # 日志写文件而不是靠 stdout：Windows 上的 mosquitto.exe 不保证把
+                # `log_dest stdout` 的行交给调用方的管道（本机实测拿到空日志）。
+                f"log_dest file {workdir / 'mosquitto-broker.log'}",
+                "log_type all",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return cfg
+
+
+def start_broker(mosquitto: str, cfg: pathlib.Path, log_path: pathlib.Path) -> subprocess.Popen:
+    log = open(log_path, "w", encoding="utf-8")
+    proc = subprocess.Popen(
+        [mosquitto, "-c", str(cfg), "-v"],
+        cwd=str(ROOT),
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    log.close()
+    return proc
+
+
+def wait_port(port: int, proc: subprocess.Popen, log_path: pathlib.Path) -> None:
+    """等 broker 自己宣布监听，而不是用裸 TCP 连一下——后者会在 TLS 监听上留下
+    一条 "unexpected eof while reading" 噪声日志，污染证据。"""
+    deadline = time.monotonic() + 20.0
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(
+                "mosquitto exited before listening; log:\n"
+                + log_path.read_text(encoding="utf-8", errors="replace")[-2000:]
+            )
+        if log_path.exists():
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+            if "listen socket" in text or "waiting for connections" in text:
+                # 再给 OpenSSL 初始化留一点时间。
+                time.sleep(0.3)
+                return
+        time.sleep(0.1)
+    raise RuntimeError("mosquitto did not listen in 20s")
+
+
+def build_probe() -> str:
+    build = subprocess.run(
+        ["moon", "build", "--target", "native", "examples/mtls-interop"],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", timeout=240,
+    )
+    if build.returncode != 0:
+        raise RuntimeError("probe build failed:\n" + build.stdout + build.stderr)
+    for name in ("mtls-interop.exe", "mtls-interop"):
+        for hit in (ROOT / "_build" / "native").rglob(name):
+            return str(hit)
+    raise RuntimeError("built probe not found under _build/native")
+
+
+def run_case(exe: str, port: int, cert: str | None, key: str | None) -> tuple[int, str]:
+    env = dict(os.environ)
+    env["MOON_MQTT_HOST"] = HOST
+    env["MOON_MQTT_PORT"] = str(port)
+    env["MOON_MQTT_CA"] = str(CERT_DIR / "ca.pem")
+    env["MOON_MQTT_TOPIC"] = TOPIC
+    if cert:
+        env["MOON_MQTT_CERT"] = str(CERT_DIR / cert)
+    else:
+        env.pop("MOON_MQTT_CERT", None)
+    if key:
+        env["MOON_MQTT_KEY"] = str(CERT_DIR / key)
+    else:
+        env.pop("MOON_MQTT_KEY", None)
+    run = subprocess.run(
+        [exe], cwd=str(ROOT), env=env,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+    )
+    out = ((run.stdout or "") + (run.stderr or "")).strip()
+    return run.returncode, out
+
+
+def main() -> int:
+    mosquitto = find_mosquitto()
+    if not mosquitto:
+        print("未执行：找不到 mosquitto（PATH 与常见安装目录都没有）。")
+        print("MOSQUITTO_TLS_INTEROP skipped=1 reason=no-mosquitto")
+        return 0
+    ensure_certs()
+    workdir = pathlib.Path(tempfile.mkdtemp(prefix="moon-mqtt-mqtts-"))
+    port = free_port()
+    cfg = write_broker_config(workdir, port)
+    broker_log_path = workdir / "mosquitto-broker.log"
+    log_path = workdir / "mosquitto.log"
+    broker = start_broker(mosquitto, cfg, log_path)
+    failures: list[str] = []
+    transcript: list[str] = [
+        f"# mosquitto mqtts 双向 TLS 互操作证据",
+        f"# mosquitto: {mosquitto}",
+        f"# config: {cfg}",
+        f"# port: {port}",
+        "",
+    ]
+    try:
+        wait_port(port, broker, broker_log_path)
+        exe = build_probe()
+        transcript.append(f"# probe: {exe}")
+        transcript.append("")
+
+        cases = [
+            ("ok", "client.pem", "client-key.pem", 0, None),
+            ("missing-client-cert", None, None, 3, "握手失败|读取失败|连接失败"),
+            ("mismatched-key", "client.pem", "client-other-key.pem", 3, "私钥与证书不匹配"),
+            ("untrusted-client-cert", "rogue-client.pem", "rogue-client-key.pem", 3, "握手失败|读取失败"),
+        ]
+        import re
+
+        for name, cert, key, want_rc, want_re in cases:
+            rc, out = run_case(exe, port, cert, key)
+            transcript.append(f"## case {name}: exit={rc}")
+            transcript.append(out or "<no output>")
+            transcript.append("")
+            print(f"[case {name}] exit={rc} :: {out.splitlines()[0] if out else '<no output>'}", flush=True)
+            if rc != want_rc:
+                failures.append(f"{name}: exit {rc}, expected {want_rc}")
+            if want_re and not re.search(want_re, out):
+                failures.append(f"{name}: output does not match /{want_re}/")
+            if want_rc == 3 and re.search(r"mtls: 连接失败", out):
+                # TCP 层面连不上不是「证书被拒」，不能算过。
+                failures.append(f"{name}: rejected at TCP level, not TLS")
+
+        time.sleep(0.5)
+        broker_log = ""
+        for candidate in (broker_log_path, log_path):
+            if candidate.exists():
+                text = candidate.read_text(encoding="utf-8", errors="replace")
+                if text.strip():
+                    broker_log = text
+                    break
+        transcript.append("## mosquitto log")
+        transcript.append(broker_log or "<empty>")
+        if not broker_log.strip():
+            failures.append("mosquitto produced no log; peer-side evidence is missing")
+        elif "New client connected" not in broker_log:
+            failures.append("mosquitto log shows no accepted client for the ok case")
+        else:
+            if "negotiated TLSv1.3" not in broker_log:
+                failures.append("mosquitto log shows no TLSv1.3 negotiation for the ok case")
+            if "did not return a certificate" not in broker_log:
+                failures.append("mosquitto log shows no 'no client certificate' rejection")
+            if "certificate verify failed" not in broker_log:
+                failures.append("mosquitto log shows no 'untrusted client certificate' rejection")
+    finally:
+        broker.terminate()
+        try:
+            broker.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            broker.kill()
+
+    EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+    evidence = EVIDENCE_DIR / "mosquitto-tls-interop.md"
+    body = "\n".join(transcript)
+    evidence.write_text(body, encoding="utf-8")
+    print(f"[harness] evidence written to {evidence.relative_to(ROOT)}", flush=True)
+
+    if failures:
+        print("[harness] FAILED:", flush=True)
+        for f in failures:
+            print("  - " + f, flush=True)
+            print("::error::" + f[:300], flush=True)
+        return 1
+    print("MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception:  # noqa: BLE001
+        import traceback
+
+        for line in traceback.format_exc().splitlines():
+            print("::error::" + line, flush=True)
+        raise SystemExit(1)

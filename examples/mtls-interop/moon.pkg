@@ -1,0 +1,29 @@
+///|
+/// examples/mtls-interop — 对着**真实 broker**（mosquitto 的 mqtts 监听）做一次
+/// 双向 TLS 往返，供 `scripts/check_mosquitto_tls_interop.py` 驱动。
+///
+/// 与 `examples/mtls-probe` 的分工：那个探针配的是本仓自写的 Python broker，
+/// 场景写死在代码里；这里只做「一个配置跑一次」，参数全部走环境变量，便于同一支
+/// 程序在成功 / 缺证书 / 私钥不匹配 / 不受信客户端证书四种情况下反复调用。
+///
+/// 环境变量：
+///   MOON_MQTT_HOST（默认 127.0.0.1）、MOON_MQTT_PORT（默认 8883）
+///   MOON_MQTT_CA、MOON_MQTT_CERT、MOON_MQTT_KEY（PEM 路径；CERT/KEY 可缺省）
+///
+/// 退出码约定（harness 按它分类，不靠猜文本）：
+///   0 = CONNECT→CONNACK→SUBSCRIBE→SUBACK→PUBLISH(QoS1)→PUBACK→收到回声
+///   3 = 连接/握手/首发读失败（对端拒绝或本地身份加载失败，消息里带原因）
+///   5 = 对端不回包（超时）
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/async" @masync,
+  "Duckweed/moon-mqtt/core" @mcore,
+  "Duckweed/moon-mqtt/protocol" @mproto,
+  "Duckweed/moon-mqtt/transport/mtls" @mmtls,
+  "moonbitlang/core/async" @aio,
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

@@ -401,6 +401,60 @@ jobs:
       - name: Run mTLS acceptance harness
         run: python scripts/tls/run_mtls_probe.py
 
+  # 真实 broker 的 mqtts 双向 TLS：对端是 mosquitto 的 OpenSSL 实现，不是本仓
+  # 自写的 Python broker。四个用例里三条失败路径都要在 broker 侧留下拒绝记录。
+  # 证书由 make_certs.py 现场生成，不依赖任何本机材料。
+  tls-mosquitto-interop:
+    name: mqtts mutual TLS with Mosquitto
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MoonBit
+        id: setup-moonbit
+        if: runner.os != 'Windows'
+        uses: hustcer/setup-moonbit@v1
+        continue-on-error: true
+      - name: Install MoonBit (fallback, Unix)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          url=https://cli.moonbitlang.com/install/unix.sh
+          for attempt in 1 2 3 4; do
+            echo "::notice::moonbit install attempt $attempt"
+            if curl -fsSL --max-time 120 "$url" | bash; then
+              echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+              "$HOME/.moon/bin/moon" version
+              exit 0
+            fi
+            echo "::warning::moonbit install attempt $attempt failed"
+            if [ "$attempt" = "4" ]; then
+              echo "::error::moonbit install failed after 4 attempts"
+              exit 1
+            fi
+            sleep $((20 * attempt))
+          done
+      - name: Sync registry index
+        shell: bash
+        run: moon update
+      - name: Install Mosquitto broker
+        run: |
+          sudo apt-get update && sudo apt-get install -y mosquitto
+          command -v mosquitto || { test -x /usr/sbin/mosquitto && echo "/usr/sbin" >> "$GITHUB_PATH"; }
+          mosquitto -h 2>&1 | head -1
+      - name: Install certificate generator dependency
+        run: python -m pip install cryptography
+      - name: Run mqtts mutual TLS interop harness
+        run: python3 scripts/check_mosquitto_tls_interop.py
+      - name: Upload interop evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mosquitto-tls-evidence
+          path: docs/evidence/mosquitto-tls-interop.md
+          if-no-files-found: warn
+
   release-meta:
     name: release metadata
     runs-on: ubuntu-latest

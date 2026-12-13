@@ -42,7 +42,7 @@ python scripts/check_websocket_interop.py
 
 `transport/mtls` 提供双向 TLS：客户端证书与私钥由 `ClientIdentity` 加载并在发出任何字节前校验是否成对，握手与记录层由纯 MoonBit 的 `moonbitstack/moontls` 驱动（工具链 TLS 的客户端入口没有注入客户端证书的参数）。2026-12-11 本机 Windows 实测：`python scripts/tls/run_mtls_probe.py` 输出 `mtls-probe: 5/5 scenarios passed`，broker 侧看到客户端证书 `CN=moon-mqtt-client`，三条失败路径（证书缺失、私钥与证书不匹配、对端拒绝不受信客户端证书）各有断言。
 
-未做部分：CLI 的 `--tls` / `--mtls` 开关、与 Mosquitto 的 `mqtts://` 互操作（本机无 Mosquitto 与 Docker）、带口令的加密私钥加载、OCSP、会话复用、密码套件白名单；Linux/macOS 的 OpenSSL 后端未在本机跑过，以 CI 为准。详见 [docs/TLS_SCOPE.md](docs/TLS_SCOPE.md)。
+未做部分：CLI 的 `--tls` / `--mtls` 开关、带口令的加密私钥加载、OCSP、会话复用、密码套件白名单；与 Mosquitto 的 `mqtts://` 双向 TLS 互操作已于 2026-12-13 跑通（`scripts/check_mosquitto_tls_interop.py`，四个用例，证据 `docs/evidence/mosquitto-tls-interop.md`）。Linux/macOS 的 OpenSSL 后端未在本机跑过，以 CI 为准。详见 [docs/TLS_SCOPE.md](docs/TLS_SCOPE.md)。
 
 性能基线与 API 稳定性政策分别在 [docs/PERFORMANCE_BASELINE.md](docs/PERFORMANCE_BASELINE.md) 与 [docs/API_STABILITY.md](docs/API_STABILITY.md)。
 

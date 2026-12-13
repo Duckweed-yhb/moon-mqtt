@@ -125,6 +125,39 @@ clone 下来执行 `python scripts/tls/run_mtls_probe.py` 即可复现，不依�
 干净环境里第一次构建前要先跑 `moon update` 同步索引，否则 `moon check` / `moon run` 会在
 依赖解析阶段失败——CI 里每个构建 job 都显式加了这一步。
 
+## 真实 broker 互操作：Mosquitto `mqtts` + 双向 TLS（2026-12-13）
+
+前面的验收用的是本仓自写的 Python TLS broker；本节是**真实 broker**：Mosquitto 2.1.4
+的 `mqtts` 监听 + `require_certificate true`，对端是 Mosquitto 的 OpenSSL 实现。
+
+跑法（仓根目录，本机需装 mosquitto 与 python `cryptography`）：
+
+```sh
+python scripts/check_mosquitto_tls_interop.py
+```
+
+harness 自己用 `scripts/tls/make_certs.py` 生成自签 CA / 服务端证书 / 客户端证书 /
+不受信 CA 链，写一份只开 `listener <port>` 的 mosquitto 配置，然后分四次调用
+`examples/mtls-interop`（参数走环境变量，退出码 0 成功 / 3 连接或握手失败 / 5 超时）：
+
+| 用例 | 结果 | 对端（mosquitto 日志） |
+| --- | --- | --- |
+| `ok`（CA + 客户端证书） | CONNECT/CONNACK → SUBSCRIBE/SUBACK → PUBLISH(QoS1)/PUBACK → 收到回声，`TLSv1.3` | `negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384` |
+| `missing-client-cert` | `ERROR mtls: 读取失败: certificate_required` | `peer did not return a certificate` |
+| `mismatched-key` | `ERROR mtls: 私钥与证书不匹配`（本地就拒绝，没有连上去） | — |
+| `untrusted-client-cert` | `ERROR mtls: 读取失败: unknown_ca` | `certificate verify failed` |
+
+摘要行：`MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1`。
+完整日志（含 mosquitto 自己的逐条记录）存在
+[`docs/evidence/mosquitto-tls-interop.md`](./evidence/mosquitto-tls-interop.md)，每次跑都会重写。
+
+判定口径：探针用**退出码**分类（不靠猜文本），harness 再核对 broker 侧日志里的
+三种不同原因（协商成功 / 没给证书 / 链不受信），两侧都成立才算过；TCP 层连不上会被
+单独判失败，不会被算成「证书被拒」。
+
+CI：`tls-mosquitto-interop` job（ubuntu-latest）装 mosquitto 后跑同一条命令，证书现场生成，
+不依赖本机材料。
+
 ## 回归覆盖
 
 - `transport/mtls/mtls_wbtest.mbt`：7 条白盒，覆盖证书/私钥加载成功、私钥与证书不匹配、
@@ -166,9 +199,8 @@ job 结论，而不是摘录的日志文本。
 
 - **CLI 的 `--tls` / `--mtls` 开关**：`cmd/moon-mqtt` 仍只有明文 TCP。两条 TLS 路径目前
   只能从各自的 async API 用，命令行用户用不上。
-- **与 Mosquitto 的 `mqtts://` 互操作**：对端是 `scripts/tls/tls_broker.py`（最小
-  MQTT 3.1.1 over TLS broker，支持 `--client-ca`），它不是通用 broker，也不实现
-  QoS 2、保留消息、遗嘱与持久会话。
+- **与 Mosquitto 的 `mqtts://` 互操作**：2026-12-13 已完成双向 TLS 四用例（见上节）。仍未做的是
+  明文/TLS 的 CLI 开关、以及 Mosquitto 侧更完整的订阅与会话语义（当前一跳往返 + 三条失败路径）。
 - **OCSP、吊销检查、会话复用、密码套件白名单**：均未做，交给各后端的默认行为。
 - **客户端证书的私钥口令**：`mooncrypt` 提供 `PrivateKey::pem_encrypted`，但本仓没有
   暴露带口令的加载入口，加密私钥当前会以「无法解析」失败。

@@ -1,0 +1,10 @@
+///|
+/// examples/quickstart — 20 行内连上 broker、订阅、发布并收到回声（native，阻塞 API）
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/client",
+  "Duckweed/moon-mqtt/protocol",
+}

@@ -91,8 +91,8 @@ The core protocol can be tested without any network API, which also makes it eas
 - Protocol fields such as subscribe, unsubscribe, will, and retained messages;
 - Fragmented input, packet coalescing, malformed remaining length, illegal fixed-header flags, UTF-8 forbidden characters (NUL, surrogate range, noncharacters), and topic name/filter boundary checks; trailing bytes after a frame are rejected as a bad frame.
 - Fault-injection and long-running regressions: packet-id wrap-around at 65535, duplicate PUBACK/PUBREC/PUBREL/PUBCOMP idempotency, wrong-stage acknowledgments, disconnect at different handshake phases, and the `session_present` true/false difference.
-- The MQTT 5.0 extension boundary is documented in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md). This cycle only pins the 3.1.1 version anchor; 5.0 properties and dedicated 5.0 packets are not parsed.
-- TLS and mutual TLS are documented in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). `transport/tls` covers server authentication only (toolchain Schannel/OpenSSL backends); `transport/mtls` accepts a client certificate, and the three failure paths — missing certificate, key not matching the certificate, and the peer rejecting an untrusted client chain — each have assertions. The CLI `--tls` / `--mtls` switches and Mosquitto TLS interop are not done yet.
+- The MQTT 5.0 extension boundary is documented in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md), and the per-property coverage inventory (Session Expiry, Topic Alias, User Property, Reason String, Subscription Identifier, …) with pointers to the evidence for each "not supported" claim is in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md). This cycle only pins the 3.1.1 version anchor; 5.0 properties and dedicated 5.0 packets are not parsed, and every 5.0 item is marked Planned in the ROADMAP.
+- TLS and mutual TLS are documented in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). `transport/tls` covers server authentication only (toolchain Schannel/OpenSSL backends); `transport/mtls` accepts a client certificate, and the three failure paths — missing certificate, key not matching the certificate, and the peer rejecting an untrusted client chain — each have assertions. **Mutual TLS against a real broker (Mosquitto `mqtts`) now passes**: `scripts/check_mosquitto_tls_interop.py` runs four cases and writes its evidence to [`docs/evidence/mosquitto-tls-interop.md`](./docs/evidence/mosquitto-tls-interop.md). The CLI `--tls` / `--mtls` switches are still not done.
 
 ### MQTT over TLS
 
@@ -210,11 +210,11 @@ An integration shape also exists as a package that only uses the public API surf
 ## Known boundaries
 
 - Only MQTT 3.1.1 is implemented; MQTT 5.0 is not supported yet;
-- The native CLI transport is still plain TCP; TLS and mutual TLS are reachable only through the `transport/tls` and `transport/mtls` async APIs. `cmd/moon-mqtt` has no `--tls` / `--mtls` switch, `mqtts://` interop with Mosquitto is not done, and OCSP, revocation checks and session resumption are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
+- The native CLI transport is still plain TCP; TLS and mutual TLS are reachable only through the `transport/tls` and `transport/mtls` async APIs. `cmd/moon-mqtt` has no `--tls` / `--mtls` switch; mutual TLS against Mosquitto over `mqtts://` passes today (four cases, evidence under `docs/evidence/`), while OCSP, revocation checks and session resumption are not done, see [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md);
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
 - The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E harness defaults to a local Mosquitto WS endpoint, with public EMQX kept only as the `MOON_MQTT_E2E_BROKER=public` fallback; the manually opened demo page still defaults to public EMQX;
-- The real-console Ctrl+C path on Windows is a **known limitation (environment-dependent)**: on 2026-12-12 the event was delivered successfully on a real console (`CREATE_NEW_CONSOLE` plus `FreeConsole`/`AttachConsole`, then `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)`), but the minimal probe `examples/ctrlc-probe` never observed the runtime cancellation flag within 15 seconds, so `cmd/moon-mqtt` does not exit on its own (judged by `scripts/check_windows_console_ctrlc.py`, summary `WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s`). Trigger conditions: Windows + native + a real console; the POSIX SIGTERM / SIGINT cases are unaffected. If the runtime wires console events into the cancellation mask, the same script turns into a real assertion;
+- The real-console Ctrl+C path on Windows is a **known limitation (environment-dependent)**: re-checked on 2026-12-13 (first run 2026-12-12): the event was delivered successfully on a real console (`CREATE_NEW_CONSOLE` plus `FreeConsole`/`AttachConsole`, then `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)`), but the minimal probe `examples/ctrlc-probe` never observed the runtime cancellation flag within 15 seconds, so `cmd/moon-mqtt` does not exit on its own (judged by `scripts/check_windows_console_ctrlc.py`, summary `WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s`). Trigger conditions: Windows + native + a real console; the POSIX SIGTERM / SIGINT cases are unaffected. If the runtime wires console events into the cancellation mask, the same script turns into a real assertion;
 - The performance baseline is mainly for regression checking; a systematic performance report against MQTT.js and Paho has not been produced yet. The measured numbers and their conditions are in [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md);
 
 ## Open source and provenance
@@ -224,4 +224,5 @@ This is a native MoonBit implementation; it contains no ported code from MQTT.js
 ## License
 
 MIT, see [`LICENSE`](./LICENSE).
+
 

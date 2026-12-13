@@ -15,6 +15,10 @@
 - `docs/RELEASES.md`：tag ↔ Release 对照、缺口定位与补齐用的标题与正文。
 - CI 工具链安装兼底：`Setup MoonBit`（`hustcer/setup-moonbit@v1`）失败后不再重试同一个 action，而改用官方安装脚本直装（`powershell.ps1` / `unix.sh`），四轮退避重试（20/40/60 秒），每轮结果打 `::notice::` / `::warning::`，最终失败打 `::error::`。四个用到工具链的 job 都挂了这层兜底。
 - `scripts/check_windows_console_ctrlc.py` + `examples/ctrlc-probe`：Windows 真实控制台 Ctrl+C 的判定工具。脚本用 `CREATE_NEW_CONSOLE` 起被测进程，父进程无条件 `FreeConsole` 后 `AttachConsole`，再用 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)` 投给该控制台（`CTRL_C_EVENT` 带非零进程组 id 会被系统忽略，这是之前一直失败的原因）；探针只等 `@async.is_being_cancelled()`，用来把「运行时未映射」和「CLI 卡在阻塞读」分开。
+- `scripts/check_mosquitto_tls_interop.py` + `examples/mtls-interop`：与**真实 broker**（Mosquitto 2.1.4 的 `mqtts` 监听 + `require_certificate true`）的双向 TLS 互操作，四个用例（受信客户端证书、缺证书、私钥不匹配、不受信客户端证书），断言同时看客户端退出码与 broker 日志（协商 TLSv1.3 / `peer did not return a certificate` / `certificate verify failed`）。本机实测 `MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1`，日志存 `docs/evidence/mosquitto-tls-interop.md`。
+- CI 新增 `tls-mosquitto-interop` job（ubuntu-latest，装 mosquitto 后跑同一条 harness，证书现场生成）。
+- `examples/quickstart`：`moon add` 之后 15 行内连上 broker、订阅、发 QoS1、收回声；README「快速开始」改为直接贴这段代码。本机对 Mosquitto 2.1.4 实测输出 `收到回声: demo/hello -> 2 字节`。
+- `docs/MQTT5_COVERAGE.md`：MQTT 5.0 逐属性覆盖度盘点（协议版本、Properties 框架、原因码、AUTH 报文、Session Expiry / Receive Maximum / Maximum Packet Size / Topic Alias / User Property / Reason String / Subscription Identifier / Will Delay / Payload Format Indicator / Message Expiry / Content Type / Response Topic / Correlation Data / Subscription Options / Shared Subscription 等），每条写明「未支持」可核对的位置；ROADMAP 同步新增 Planned 分组。
 
 ### 变更
 
@@ -24,6 +28,8 @@
 - `docs/ADOPTION.md` 复测：2026-12-12 重取 stars / forks / watchers / issue（仍均 0）与 mooncakes 下载（326 → 329），结论仍为「暂无外部采用」。
 - `docs/PERFORMANCE_BASELINE.md` 增「复测（2026-12-12）」一节与五次测量的合并区间：同一条命令的编解码读数在不同负载下能差 1.7 倍，记录层块相对稳；文档从「单一数字」改为「量级 + 区间」，并写清什么不该拿来判回归。
 - `docs/ARCHITECTURE.md` / `ROADMAP.md`：`async/` 不再是「只挂骨架未接运行时」——两条 TLS 路径已经用 `@socket.Tcp` + `@async.with_timeout_opt` 把它接到真实异步 IO 上（证据：`examples/tls-probe`、`examples/mtls-probe`）；明文 native 路径仍走阻塞 `transport/`，属有意保留。
+- `docs/PERFORMANCE_BASELINE.md` 第三次复测（2026-12-13 三轮）：改成八次测量的区间（如 codec QoS0/32B 80645 ～ 139860 消息/秒，mtls_record 15552 ～ 19380，峰值内存 8772 ～ 9424 KiB），并写清命令与机器。
+- 文档口径同步：与 Mosquitto 的 `mqtts://` 双向 TLS 互操作从「未做」改为「已跑通（四用例）」，README / README_EN / DELIVERY / docs/INTEROPERABILITY.md / docs/TLS_SCOPE.md 同一说法；CLI `--tls` / `--mtls` 仍写未做。
 
 ### 未做
 

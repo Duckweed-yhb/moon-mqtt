@@ -85,28 +85,72 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def write_broker_config(workdir: pathlib.Path, port: int) -> pathlib.Path:
-    cfg = workdir / "mosquitto-tls.conf"
-    cfg.write_text(
-        "\n".join(
-            [
-                f"listener {port} {HOST}",
-                "allow_anonymous true",
-                # 只开 mqtts：没有明文监听，客户端不走 TLS 就连不上。
-                f"cafile {CERT_DIR / 'ca.pem'}",
-                f"certfile {CERT_DIR / 'good.pem'}",
-                f"keyfile {CERT_DIR / 'good-key.pem'}",
-                "require_certificate true",
-                "use_identity_as_username false",
-                # 日志写文件而不是靠 stdout：Windows 上的 mosquitto.exe 不保证把
-                # `log_dest stdout` 的行交给调用方的管道（本机实测拿到空日志）。
-                f"log_dest file {workdir / 'mosquitto-broker.log'}",
-                "log_type all",
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
+def broker_asset_dir(workdir: pathlib.Path) -> tuple[pathlib.Path, list[pathlib.Path]]:
+    """返回 (放配置与证书的目录, 结束后要删的文件)。
+
+    Ubuntu 的 mosquitto 包带 AppArmor 描述文件，只放行 /etc/mosquitto/**，
+    从 /tmp 读配置会被拒：run 49101644495 的 annotation 就是
+    ``Error: Unable to open config file /tmp/moon-mqtt-mqtts-.../mosquitto-tls.conf``。
+    所以 Linux 上把材料放到 /etc/mosquitto 下（用 sudo 拷，跑完删），
+    Windows 没有这个限制，继续用临时目录。
+    """
+    etc = pathlib.Path("/etc/mosquitto")
+    if sys.platform.startswith("linux") and etc.is_dir():
+        copied: list[pathlib.Path] = []
+        for name in ("ca.pem", "good.pem", "good-key.pem"):
+            target = etc / f"moon-mqtt-interop-{name}"
+            subprocess.run(
+                ["sudo", "cp", str(CERT_DIR / name), str(target)], check=True
+            )
+            subprocess.run(["sudo", "chmod", "644", str(target)], check=True)
+            copied.append(target)
+        return etc, copied
+    return workdir, []
+
+
+def write_broker_config(
+    workdir: pathlib.Path, port: int, asset_dir: pathlib.Path, log_to_file: bool
+) -> pathlib.Path:
+    cfg = asset_dir / "moon-mqtt-interop.conf"
+    if asset_dir == workdir:
+        ca = CERT_DIR / "ca.pem"
+        cert = CERT_DIR / "good.pem"
+        key = CERT_DIR / "good-key.pem"
+    else:
+        # 拷到 /etc/mosquitto 的那三份用固定前缀名，直接把路径写进配置。
+        ca = asset_dir / "moon-mqtt-interop-ca.pem"
+        cert = asset_dir / "moon-mqtt-interop-good.pem"
+        key = asset_dir / "moon-mqtt-interop-good-key.pem"
+    lines = [
+        f"listener {port} {HOST}",
+        "allow_anonymous true",
+        # 只开 mqtts：没有明文监听，客户端不走 TLS 就连不上。
+        f"cafile {ca}",
+        f"certfile {cert}",
+        f"keyfile {key}",
+        "require_certificate true",
+        "use_identity_as_username false",
+        "log_type all",
+        "",
+    ]
+    if log_to_file:
+        # Windows 上的 mosquitto.exe 不保证把 `log_dest stdout` 的行交给调用方的
+        # 管道（本机实测拿到空日志），所以那边写文件；Linux 用 stdout 避免往
+        # /etc/mosquitto 写文件。
+        lines.insert(-1, f"log_dest file {workdir / 'mosquitto-broker.log'}")
+    else:
+        lines.insert(-1, "log_dest stdout")
+    if asset_dir != workdir:
+        subprocess.run(
+            ["sudo", "tee", str(cfg)],
+            input="\n".join(lines),
+            text=True,
+            stdout=subprocess.DEVNULL,
+            check=True,
+        )
+        subprocess.run(["sudo", "chmod", "644", str(cfg)], check=True)
+    else:
+        cfg.write_text("\n".join(lines), encoding="utf-8")
     return cfg
 
 
@@ -198,7 +242,10 @@ def main() -> int:
     ensure_certs()
     workdir = pathlib.Path(tempfile.mkdtemp(prefix="moon-mqtt-mqtts-"))
     port = free_port()
-    cfg = write_broker_config(workdir, port)
+    asset_dir, copied = broker_asset_dir(workdir)
+    # Windows 上写文件、Linux 上写 stdout（不往 /etc/mosquitto 写东西）。
+    log_to_file = asset_dir == workdir
+    cfg = write_broker_config(workdir, port, asset_dir, log_to_file)
     broker_log_path = workdir / "mosquitto-broker.log"
     log_path = workdir / "mosquitto.log"
     broker = start_broker(mosquitto, cfg, log_path)
@@ -265,6 +312,12 @@ def main() -> int:
             broker.wait(timeout=5)
         except subprocess.TimeoutExpired:
             broker.kill()
+        # 拷到 /etc/mosquitto 的配置与证书用完就删，不在 runner 上留残留。
+        if copied:
+            subprocess.run(
+                ["sudo", "rm", "-f", str(cfg), *[str(p) for p in copied]],
+                check=False,
+            )
 
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     evidence = EVIDENCE_DIR / "mosquitto-tls-interop.md"

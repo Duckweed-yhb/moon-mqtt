@@ -131,9 +131,18 @@ def wait_port(port: int, proc: subprocess.Popen, log_path: pathlib.Path) -> None
     deadline = time.monotonic() + 20.0
     while time.monotonic() < deadline:
         if proc.poll() is not None:
+            # 启动期的错误可能落在 stdout（我们重定向到 mosquitto.log），也可能落在
+            # log_dest file 指定的文件里，两个都看。
+            tail = ""
+            for cand in (log_path, log_path.parent / "mosquitto.log"):
+                if cand.exists():
+                    text = cand.read_text(encoding="utf-8", errors="replace")
+                    if text.strip():
+                        tail = text
+            for line in tail.splitlines()[-20:]:
+                print("::error::mosquitto: " + line[:300], flush=True)
             raise RuntimeError(
-                "mosquitto exited before listening; log:\n"
-                + log_path.read_text(encoding="utf-8", errors="replace")[-2000:]
+                "mosquitto exited before listening; log:\n" + tail[-2000:]
             )
         if log_path.exists():
             text = log_path.read_text(encoding="utf-8", errors="replace")

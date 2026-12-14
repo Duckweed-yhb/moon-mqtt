@@ -5,10 +5,14 @@ pkgtype(kind: "executable")
 import {
   "moonbitlang/core/env",
   "moonbitlang/core/string",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @afs,
+  "Duckweed/moon-mqtt/async" @masync,
   "Duckweed/moon-mqtt/client",
   "Duckweed/moon-mqtt/core",
   "Duckweed/moon-mqtt/persistence/native",
   "Duckweed/moon-mqtt/protocol",
   "Duckweed/moon-mqtt/transport",
-  "moonbitlang/core/async",
+  "Duckweed/moon-mqtt/transport/tls",
+  "Duckweed/moon-mqtt/transport/mtls",
 }

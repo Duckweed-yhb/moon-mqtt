@@ -1,0 +1,18 @@
+# moon-mqtt CLI --tls / --mtls acceptance (A1 / M6)
+# captured: 2026-12-14T14:50:34.173003+08:00
+# harness: python scripts/tls/run_cli_tls.py
+# broker: scripts/tls/tls_broker.py（Python ssl 的最小 MQTT over TLS broker）
+#   tls : --cert good
+#   mtls: --cert good --client-ca scripts/tls/generated/ca.pem
+# client: moon run cmd/moon-mqtt --target native -- ...
+# exit code: 0
+# ---- output ----
+PASS tls-roundtrip :: CONNECT/CONNACK/SUBSCRIBE/SUBACK/PUBLISH(QoS1)/PUBACK/echo exit=0
+PASS mtls-roundtrip :: CONNECT/CONNACK/SUBSCRIBE/SUBACK/PUBLISH(QoS1)/PUBACK/echo exit=0
+PASS reject-missing-ca-file :: TLS CA file not found
+PASS reject-cert-without-key :: --cert requires --key
+PASS reject-both-transports :: mutually exclusive
+PASS no-plaintext-fallback :: first byte 0x16 (TLS handshake), no plaintext CONNECT
+NEGOTIATION tls :: handshake ok: version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384 client=-
+NEGOTIATION mtls :: handshake ok: version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384 client=commonName=moon-mqtt-client
+CLI_TLS executed=8 passed=8 failed=0

@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+### 新增
+
+- CLI `--tls` / `--mtls`（ROADMAP 的 M6）：`cmd/moon-mqtt` 的 `pub` / `sub` / `will` 三个子命令都能走 TLS。
+  `--tls` 配 `--ca CA.pem`（缺省用系统信任库）与可选 `--sni NAME`，走 `transport/tls`；`--mtls` 强制
+  `--cert` + `--key`（再可加 `--ca` / `--sni`），走 `transport/mtls`。参数在连网之前校验：文件不存在、
+  只给证书不给私钥、`--tls` 与 `--mtls` 同时给，三种都在这里报错；TLS 分支与明文分支在调用图上互不可达，
+  没有「握手失败退回明文」的边。
+- `scripts/tls/run_cli_tls.py`：CLI 层 TLS 验收。起 `scripts/tls/tls_broker.py`，跑单向与双向两次完整往返
+  （CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→收回声→DISCONNECT，两个进程退出码 0），
+  三条拒绝路径，再用一个只记首字节的监听断言「不回落明文」（对端收到 0x16 而不是 0x10）。本机 Windows 实测
+  `CLI_TLS executed=8 passed=8 failed=0`，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`，mTLS 侧 broker 看到客户端证书
+  `CN=moon-mqtt-client`；日志 `docs/evidence/2026-12-14-cli-tls/01-cli-tls.log`。
+
+### 变更
+
+- `cmd/moon-mqtt` 的 TLS 参数解析单独成 `tls_options.mbt`，并补 15 条白盒：默认明文、两组开关的正常解析、
+  互斥 / 成对 / 缺文件三类拒绝，以及「TLS 连接失败只返回 `tls: ...` 的 Err、不回落明文」。
+- README / README_EN 补 CLI 的 TLS 用法与限制（`--snapshot` 与 TLS 互斥），能力表与「TLS 的三层说法」
+  从「待补（M6）」改为「已支持」；ROADMAP 的 M6 行与 TLS 收尾项标记完成。
+
 ## [0.5.0] - 2026-12-14
 
 ### 新增

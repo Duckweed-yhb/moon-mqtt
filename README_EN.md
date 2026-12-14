@@ -13,7 +13,7 @@ The current version is **0.5.0**; the Mooncakes registry and git tag `v0.5.0` po
 | Native apps | TCP, DNS resolution, keep-alive, reconnect, publish and subscribe | Native | Supported |
 | Encrypted transport (library API) | MQTT over TLS with broker validation | Native / Wasm | Supported (since 0.4.0) |
 | Mutual TLS (library API) | Client certificates, mTLS acceptance and real-broker interop | Native / Wasm | Supported (since 0.5.0) |
-| CLI TLS | `--tls` / `--mtls` switches in `cmd/moon-mqtt` | Native | Pending (M6) |
+| CLI TLS | `--tls` / `--mtls` switches in `cmd/moon-mqtt` (M6) | Native | Supported【main, not in 0.5.0】 |
 | Browser apps | WebSocket, auto reconnect, event callbacks, online demo | JS | Supported |
 | Custom transports | MQTT codec, session state machine, QoS state transitions | Native / JS / Wasm / Wasm-GC | Supported |
 | Engineering integration | CLI, four-backend tests, browser E2E, Mosquitto interop | CI | Supported |
@@ -25,7 +25,7 @@ Status is one of three words: **Supported** / **Pending** (an M-id is mandatory)
 ### TLS in three layers (single source of truth)
 
 > The library API supports TLS and mutual TLS: `transport/tls` and `transport/mtls` complete real handshakes and certificate validation, and `examples/tls-probe`, `examples/mtls-probe` and `examples/mtls-interop` run; evidence is in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md) and `docs/evidence/`.
-> The command-line tool's `--tls` / `--mtls` switches are **not implemented** (pending, milestone M6 — not a never); `cmd/moon-mqtt` is plain TCP today.
+> The command-line tool's `--tls` / `--mtls` switches are supported (**M6 done**): `--tls --ca CA.pem` for one-way TLS, `--mtls --cert --key --ca` for mutual TLS; a failed handshake is an error, never a plaintext fallback. Locally measured on 2026-12-14: `CLI_TLS executed=8 passed=8 failed=0` (`TLSv1.3 / TLS_AES_256_GCM_SHA384`), evidence in [`docs/evidence/2026-12-14-cli-tls/`](./docs/evidence/2026-12-14-cli-tls/). `--snapshot` and TLS are mutually exclusive — a TLS session has no snapshot seam.
 
 ### MQTT 5.0 boundary (single source of truth)
 
@@ -58,6 +58,29 @@ moon run cmd/moon-mqtt --target native -- pub 127.0.0.1 1883 demo/topic "hello"
 ```
 
 The CLI supports IPv4, IPv6, and ASCII hostnames; when resolution returns multiple addresses, it tries them in order.
+
+### TLS on the command line (M6)
+
+All three subcommands take one of two TLS flag groups; without either they use plain TCP:
+
+```sh
+# One-way TLS: the broker certificate is validated
+moon run cmd/moon-mqtt --target native -- sub localhost 8883 "demo/#" --once \
+  --tls --ca scripts/tls/generated/ca.pem
+
+# Mutual TLS: also present a client certificate
+moon run cmd/moon-mqtt --target native -- pub localhost 8883 demo/topic "hello" \
+  --mtls --cert client.pem --key client-key.pem --ca scripts/tls/generated/ca.pem
+```
+
+- `--tls`: `--ca CA.pem` (omitted means the system trust store), optional `--sni NAME`;
+- `--mtls`: `--cert` and `--key` are mandatory, the rest is the same;
+- flags are validated before any network call: a missing file, a certificate without its key, or `--tls` together with `--mtls` all fail there;
+- **a failed handshake is an error, never a plaintext fallback** (`scripts/tls/run_cli_tls.py` asserts it with a listener that only records the first byte: the peer sees the TLS handshake record `0x16`, never an MQTT CONNECT `0x10`);
+- `--snapshot` and TLS are mutually exclusive: a TLS session has no snapshot seam, so the CLI rejects the combination instead of ignoring it.
+
+Measured locally (Windows, `TLSv1.3 / TLS_AES_256_GCM_SHA384`; the mTLS broker saw client certificate `CN=moon-mqtt-client`):
+`CLI_TLS executed=8 passed=8 failed=0`, log in [`docs/evidence/2026-12-14-cli-tls/`](./docs/evidence/2026-12-14-cli-tls/).
 
 ## Client and examples
 
@@ -214,7 +237,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `300/300`; Wasm `241/241`; JS and Wasm-GC each `230/230` (the 0.4.0 release was 293/234/230/230; the difference is the `transport/mtls` white-box tests added in 0.5.0). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
+Current test scale: Native `315/315`; Wasm `241/241`; JS and Wasm-GC each `230/230` (the 0.4.0 release was 293/234/230/230; the difference is the `transport/mtls` white-box tests added in 0.5.0. The further 15 are the new CLI TLS argument white-box tests, which run on native only). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
 
 Run `moon update` once in a clean environment (or in CI) before building: since `0.4.0` this repo has registry dependencies (`moonbitstack/moontls` and friends), and a stale index makes `moon check` / `moon run` fail during dependency resolution.
 
@@ -225,7 +248,7 @@ An integration shape also exists as a package that only uses the public API surf
 ## Known boundaries
 
 - MQTT 5.0: the core implementation is 3.1.1; 5.0 packets and property semantics are unimplemented (pending, M5.1 → M5.3; "full 5.0 reason-code set in one go" is Never), see the "MQTT 5.0 boundary" paragraph above;
-- The command-line transport is still plain TCP: the library API supports TLS and mTLS, but `cmd/moon-mqtt` has no `--tls` / `--mtls` switch yet (pending, M6) — see the "TLS in three layers" paragraph above; OCSP, revocation checks, session resumption and passphrase-protected keys are also not done;
+- The command line is plain TCP by default; add `--tls` / `--mtls` for encryption (M6, see the "TLS in three layers" paragraph above). `--snapshot` and TLS are mutually exclusive (a TLS session has no snapshot seam), and OCSP, revocation checks, session resumption and passphrase-protected keys are not done;
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;
 - The standalone local WebSocket broker harness verifies ws round trips and runs in its own `websocket-interop` CI job; the browser E2E harness defaults to a local Mosquitto WS endpoint, with public EMQX kept only as the `MOON_MQTT_E2E_BROKER=public` fallback; the manually opened demo page still defaults to public EMQX;

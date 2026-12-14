@@ -27,7 +27,7 @@
 ### TLS 的三层说法（本仓唯一出处）
 
 > 库 API 层支持 TLS 与双向 TLS（mTLS）：`transport/tls` 与 `transport/mtls` 完成真实握手与证书校验，示例程序 `examples/tls-probe`、`examples/mtls-probe`、`examples/mtls-interop` 可跑，证据见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md) 与 `docs/evidence/`；
-> 命令行工具的 `--tls` / `--mtls` 开关尚未实现（**待补，里程碑 M6，不是永久不做**），`cmd/moon-mqtt` 目前只有明文 TCP。
+> 命令行工具的 `--tls` / `--mtls` 开关已支持（**M6 完成**）：`--tls --ca CA.pem` 走单向、`--mtls --cert --key --ca` 走双向，握手失败只报错、不回落明文；2026-12-14 本机真链路 `CLI_TLS executed=8 passed=8 failed=0`（`TLSv1.3 / TLS_AES_256_GCM_SHA384`），证据 [`docs/evidence/2026-12-14-cli-tls/`](./docs/evidence/2026-12-14-cli-tls/)。`--snapshot` 与 TLS 互斥，TLS 会话没有快照接缝。
 
 ### MQTT 5.0 的边界（本仓唯一出处）
 
@@ -74,6 +74,29 @@ moon run cmd/moon-mqtt --target native -- pub 127.0.0.1 1883 demo/topic "hello"
 ```
 
 CLI 支持 IPv4、IPv6 与 ASCII 域名；域名解析出多个地址时会依次尝试连接。
+
+### 命令行的 TLS（M6）
+
+三个子命令都接受两组 TLS 开关，任选一组，不给就是明文 TCP：
+
+```sh
+# 单向 TLS：校验 broker 证书
+moon run cmd/moon-mqtt --target native -- sub localhost 8883 "demo/#" --once \
+  --tls --ca scripts/tls/generated/ca.pem
+
+# 双向 TLS：再出示客户端证书
+moon run cmd/moon-mqtt --target native -- pub localhost 8883 demo/topic "hello" \
+  --mtls --cert client.pem --key client-key.pem --ca scripts/tls/generated/ca.pem
+```
+
+- `--tls`：`--ca CA.pem`（不给则用系统信任库）、可选 `--sni NAME`；
+- `--mtls`：必须同时给 `--cert` 与 `--key`，其余同上；
+- 参数在连网之前校验：文件不存在、只给证书不给私钥、`--tls` 与 `--mtls` 同时给，都在这里报错；
+- **握手失败只报错，不回落明文**（`scripts/tls/run_cli_tls.py` 用一个只记首字节的监听断言：对端收到的第一个字节是 TLS 握手记录 `0x16`，不是 MQTT CONNECT `0x10`）；
+- `--snapshot` 与 TLS 互斥：TLS 会话没有快照接缝，CLI 显式拒绝而不是静默忽略。
+
+本机实测（Windows，`TLSv1.3 / TLS_AES_256_GCM_SHA384`，mTLS 侧 broker 看到客户端证书 `CN=moon-mqtt-client`）：
+`CLI_TLS executed=8 passed=8 failed=0`，日志 [`docs/evidence/2026-12-14-cli-tls/`](./docs/evidence/2026-12-14-cli-tls/)。
 
 ## 客户端与示例
 
@@ -229,7 +252,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `300/300`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`（0.4.0 发布时是 293/234/230/230，差额是 0.5.0 新增的 `transport/mtls` 白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模：Native `315/315`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`（0.4.0 发布时是 293/234/230/230，差额是 0.5.0 新增的 `transport/mtls` 白盒；再往上的 15 条来自本轮新增的 CLI TLS 参数白盒，只在 native 跑）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
@@ -240,7 +263,7 @@ pwsh scripts/check-release.ps1
 ## 已知边界
 
 - MQTT 5.0：核心实现为 3.1.1，5.0 报文与属性语义全部未实现（待补，M5.1 → M5.3；“5.0 全量 reason code 一次性铺开”为永久不做），见上面「MQTT 5.0 的边界」；
-- 命令行传输仍为普通 TCP：库 API 层已支持 TLS 与 mTLS，但 `cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关尚未实现（待补，M6），见上面「TLS 的三层说法」；OCSP、吊销检查、会话复用与带口令的加密私钥加载也未做；
+- 命令行默认明文 TCP；需要加密时加 `--tls` / `--mtls`（M6 已支持，见上面「TLS 的三层说法」）。`--snapshot` 与 TLS 互斥（TLS 会话无快照接缝），OCSP、吊销检查、会话复用与带口令的加密私钥加载仍未做；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
 - 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E harness 默认走本地 Mosquitto WS 端点，公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关；人工打开的演示页面默认仍连公共 EMQX；

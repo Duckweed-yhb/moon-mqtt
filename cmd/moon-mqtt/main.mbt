@@ -1,5 +1,5 @@
 ///|
-let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2] [--no-clean] [--hold] [--client-id ID] [--snapshot PATH]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）"
+let usage = "moon-mqtt pub HOST PORT TOPIC MESSAGE [--qos 0|1|2] [TLS]\nmoon-mqtt sub HOST PORT FILTER [--once] [--qos 0|1|2] [--no-clean] [--hold] [--client-id ID] [--snapshot PATH] [TLS]\nmoon-mqtt will HOST PORT --will-topic T --will-message M [--will-qos 0|1|2] [--will-retain] [--no-clean] [--hold] [--client-id ID] [TLS]\nTLS := --tls --ca CA.pem [--sni NAME] | --mtls --cert CLIENT.pem --key CLIENT-KEY.pem [--ca CA.pem] [--sni NAME]\nMQTT 3.1.1 / TCP / QoS 0/1/2（默认 QoS 1）；--tls / --mtls 握手失败直接报错，不回落明文"
 
 ///|
 /// 输出一行并立刻刷新 stdout。长驻进程的连接/订阅/收包标记行经管道给下游
@@ -36,7 +36,7 @@ async fn run(args : Array[String]) -> Result[Unit, String] {
 }
 
 ///|
-fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
+async fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
   if args.length() < 6 {
     return Err(usage)
   }
@@ -49,6 +49,8 @@ fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
         Err(reason) => return Err(reason)
       }
       i += 2
+    } else if tls_flag(args[i]) {
+      i += if tls_flag_takes_value(args[i]) { 2 } else { 1 }
     } else {
       return Err(usage)
     }
@@ -57,6 +59,17 @@ fn run_pub(args : Array[String], port : Int32) -> Result[Unit, String] {
   match @client.validate_publish_topic(topic) {
     Err(reason) => return Err(reason)
     Ok(_) => ()
+  }
+  let tls = match parse_tls_options(args, 6) {
+    Err(reason) => return Err(reason)
+    Ok(value) => value
+  }
+  if tls.is_tls() {
+    match verify_tls_material(tls) {
+      Err(reason) => return Err(reason)
+      Ok(_) => ()
+    }
+    return run_tls_pub(args[2], port, topic, args[5], qos, tls)
   }
   let client = match
     @client.connect(args[2], port, "m" + @env.now().to_string() + "pub") {
@@ -105,6 +118,8 @@ async fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
     } else if args[i] == "--snapshot" && i + 1 < args.length() {
       snapshot_path = Some(args[i + 1])
       i += 2
+    } else if tls_flag(args[i]) {
+      i += if tls_flag_takes_value(args[i]) { 2 } else { 1 }
     } else {
       return Err(usage)
     }
@@ -119,6 +134,34 @@ async fn run_sub(args : Array[String], port : Int32) -> Result[Unit, String] {
     None => "m" + @env.now().to_string() + "sub"
   }
   let pkt = @protocol.ConnectPacket::new(cid).with_clean_session(!no_clean)
+  let tls = match parse_tls_options(args, 5) {
+    Err(reason) => return Err(reason)
+    Ok(value) => value
+  }
+  if tls.is_tls() {
+    match snapshot_path {
+      Some(_) =>
+        return Err(
+          "--snapshot is not supported with --tls / --mtls（TLS 会话暂无快照接缝）",
+        )
+      None => ()
+    }
+    match verify_tls_material(tls) {
+      Err(reason) => return Err(reason)
+      Ok(_) => ()
+    }
+    return run_tls_sub(
+      args[2],
+      port,
+      filter,
+      qos,
+      once,
+      hold,
+      no_clean,
+      cid,
+      tls,
+    )
+  }
   let client = match @client.connect_opts(args[2], port, pkt) {
     Ok(client) => client
     Err(reason) => return Err(reason)
@@ -284,6 +327,8 @@ async fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
         client_id = Some(args[i + 1])
         i += 2
       }
+      flag if tls_flag(flag) =>
+        i += if tls_flag_takes_value(flag) { 2 } else { 1 }
       _ => return Err(usage)
     }
   }
@@ -306,6 +351,17 @@ async fn run_will(args : Array[String], port : Int32) -> Result[Unit, String] {
     will_qos,
     will_retain,
   )
+  let tls = match parse_tls_options(args, 4) {
+    Err(reason) => return Err(reason)
+    Ok(value) => value
+  }
+  if tls.is_tls() {
+    match verify_tls_material(tls) {
+      Err(reason) => return Err(reason)
+      Ok(_) => ()
+    }
+    return run_tls_will(args[2], port, pkt, cid, hold, tls)
+  }
   let client = match @client.connect_opts(args[2], port, pkt) {
     Ok(client) => client
     Err(reason) => return Err(reason)

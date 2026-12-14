@@ -208,8 +208,10 @@ job 结论，而不是摘录的日志文本。
 
 ## 仍然没做
 
-- **CLI 的 `--tls` / `--mtls` 开关**：`cmd/moon-mqtt` 仍只有明文 TCP。两条 TLS 路径目前
-  只能从各自的 async API 用，命令行用户用不上；状态是**待补（M6）**，不是永久不做。
+- **CLI 的 `--tls` / `--mtls` 开关**：已支持（**M6 完成**，随 0.6.0 发布）——`cmd/moon-mqtt`
+  的 `pub` / `sub` / `will` 都能走 TLS，真链路 `CLI_TLS executed=8 passed=8 failed=0`，
+  证据 `docs/evidence/2026-12-14-cli-tls/`。仍未覆盖的是它与 Mosquitto `mqtts://` 端点的
+  互操作（未验证）、`will --tls` 与 `sub --hold --tls` 未进证据、验收脚本未串进 CI。
 - **与 Mosquitto 的 `mqtts://` 互操作的范围**：2026-12-13 已跑通（见上节）——4 个用例中
   3 个是真实服务端互操作，私钥不匹配那支是客户端本地即拒、不计入。覆盖仍窄：一次一跳往返
   加三条失败路径，Mosquitto 侧更完整的订阅与会话语义没有覆盖。

@@ -1,6 +1,6 @@
 # 贡献说明
 
-面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；本期新增的双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布。
+面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布；本轮的命令行 TLS（M6）与会话基线随 `0.6.0`（2026-12-14）发布。
 
 ## ① 赛前基线
 
@@ -13,7 +13,7 @@
 - CLI `sub --snapshot` 在启动时恢复快照、退出与服务循环中原子落盘；`--no-clean`、`--hold`、`--client-id`、`--qos`；
 - 本地 Mosquitto 双向互操作 harness，19 个场景（core 10 / will 5 / recovery 4），摘要行 `MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4`；
 - 独立本机 WebSocket 互操作脚本 `scripts/check_websocket_interop.py`，摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`，已进 CI 单列 `websocket-interop` job；
-- TLS 走 `transport/tls`（async，复用工具链后端），真实握手已跑通并随 0.4.0 发布；CLI `--tls` / `--mtls` 开关仍待补（M6），与 Mosquitto 的 `mqtts://` 互操作已在 `main` 跑通（4 个用例中 3 个为真实服务端互操作）。三态口径的唯一出处是 README「TLS 的三层说法」。
+- TLS 走 `transport/tls`（async，复用工具链后端），真实握手已跑通并随 0.4.0 发布；`transport/mtls` 双向 TLS 库 API 随 0.5.0 发布；与 Mosquitto 的 `mqtts://` 互操作已在 `main` 跑通（4 个用例中 3 个为真实服务端互操作）。三态口径的唯一出处是 README「TLS 的三层说法」。
 
 ## ② 本期新增
 
@@ -36,6 +36,17 @@
 ### WebSocket harness 接入 CI
 
 - 新增独立 `websocket-interop` job，与主 Mosquitto 19 场景契约完全分开：只起一个 `protocol websockets` 监听，跑一条 `ws://` QoS1 往返，grep `WEBSOCKET_INTEROP executed=1 ws=1`。主 harness 的 `EXPECTED_TOTAL=19`、分类基线与既有摘要行未改动。
+
+### 命令行 TLS（M6）
+
+- `pub` / `sub` / `will` 三个子命令共用一套参数校验与 TLS 会话：`--tls --ca CA.pem` 走单向、`--mtls --cert --key --ca` 走双向；`--snapshot` 与 TLS 互斥。
+- 握手失败只报错、不回落明文。证据是裸 TCP 监听在握手阶段收到 `0x16`（ClientHello）而不是 `0x10`（CONNECT），说明没有退化成明文连接；单向 `--tls` 的协议版本与密码套件取自 broker 日志，`--mtls` 由客户端自读。
+- 验收脚本 `scripts/tls/run_cli_tls.py`，2026-12-14 本机 `CLI_TLS executed=8 passed=8 failed=0`（`TLSv1.3 / TLS_AES_256_GCM_SHA384`），证据 `docs/evidence/2026-12-14-cli-tls/`。该脚本未串进 CI。
+
+### 会话保存 / 恢复 / 重放基线
+
+- `examples/bench-session` + `docs/SESSION_BASELINE.md`：5 轮测量，`save_atomic` 中位 1.84–2.19 ms、`load_client` 1.37–1.41 ms、64 帧重放 109–170 µs、RSS 6,996–7,192 KiB。
+- 无对等实现可对照：MQTT.js 的 `mqtt.Store()` 是内存实现、Paho Python 的 `clean_session=False` 只在内存、Paho C 未在本机构建。所以这是本仓自测基线，不是互操作对照。
 
 ## ③ 验证命令与实测数字
 
@@ -97,13 +108,13 @@ python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-c
 python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
 python scripts/check_browser_e2e.py              # browser E2E PASS（默认本地 Mosquitto WS 端点）
 python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
-pwsh scripts/check-release.ps1                    # release consistency OK @0.5.0
+pwsh scripts/check-release.ps1                    # release consistency OK @0.6.0
 ```
 
 ## ④ 未覆盖边界
 
 - **MQTT 5.0**：未解析 5.0 Properties 与专属报文，版本锚点对未实现级别返回 `None`，不宣称 5.0 兼容。状态是**待补**（M5.1 版本协商 → M5.2 Properties 框架 → M5.3 原因码与单属性），**不是永久不做**；唯一永久不做的是「5.0 全量 reason code 一次性铺开」。
-- **TLS 握手**：库 API 层已支持——`transport/tls` 完成真实握手与证书链 / 主机名 / SNI 校验（本地 broker 7/7）；`transport/mtls` 与 `examples/mtls-interop` 在 `main` 上完成双向 TLS 验收（0.4.0 未包含，随 M7 发布）。CLI 仍是明文 TCP，`--tls` / `--mtls` 待补（**M6，不是永久不做**）。与 Mosquitto 的 `mqtts://` 互操作已在 `main` 跑通：4 个用例中 3 个是真实服务端互操作，私钥不匹配那支是本地即拒、不计入。OCSP 与 TLS 会话复用无实现、也未排期。
+- **TLS 握手**：库 API 层已支持——`transport/tls` 完成真实握手与证书链 / 主机名 / SNI 校验（本地 broker 7/7）；`transport/mtls` 与 `examples/mtls-interop` 完成双向 TLS 验收，随 0.5.0 发布。命令行 `--tls` / `--mtls` 已支持（**M6 完成**，随 0.6.0 发布，真链路 `CLI_TLS executed=8 passed=8`，握手失败不回落明文）；仍未覆盖的是与 Mosquitto `mqtts://` 端点的 CLI 层验证，以及 `will --tls` / `sub --hold --tls` 未进证据、脚本未进 CI。与 Mosquitto 的 `mqtts://` 库 API 互操作：4 个用例中 3 个是真实服务端互操作，私钥不匹配那支是本地即拒、不计入。OCSP 与 TLS 会话复用无实现、也未排期。
 - **快照介质**：落盘适配器仅提供 Native 原子文件实现；JS / Wasm / Wasm-GC 侧没有对应持久化介质，快照由应用自行选择存储后端。
 - **浏览器 E2E**：E2E harness 默认起本地 Mosquitto WS listener，无头浏览器页面连本地端点（本机 Windows 实测 PASS，端点 `local 127.0.0.1:<port>`）；公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，人工打开的演示页面仍默认公共 EMQX。
 - **Windows 信号路径**：POSIX SIGTERM / SIGINT 双用例真链路只在 Linux（云主机 Ubuntu 22.04.5）跑通。Windows 上 `TerminateProcess` / `taskkill /F` 是无条件杀死、不投递信号；Ctrl+C 经控制台控制事件走运行时注册路径，但本轮未在真实 Windows 控制台验证，结论不在此冒充通过。

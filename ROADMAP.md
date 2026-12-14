@@ -1,8 +1,8 @@
 # moon-mqtt Roadmap
 
-> 更新：2026-12-13
-> 当前版本：0.4.0（Mooncakes latest，提交 `136bddc`）；本文其余条目描述 `main`
-> 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵、跨进程会话持久化与 TLS 库 API（`transport/tls`）已随 0.4.0 发布；双向 TLS（`transport/mtls`）、Mosquitto `mqtts://` 互操作与 `examples/quickstart` 只在 `main` 上、尚未随任何版本发布（M7）；CLI 的 `--tls` / `--mtls` 开关待补（M6）
+> 更新：2026-12-14
+> 当前版本：0.6.0（Mooncakes latest，tag `v0.6.0` 与 `main` 同点）；本文其余条目描述 `main`
+> 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵、跨进程会话持久化、TLS 与双向 TLS 库 API（`transport/tls`、`transport/mtls`）已随版本发布（0.4.0 起）；命令行 `--tls` / `--mtls` 开关（M6）已随 0.6.0 发布，会话保存 / 恢复 / 重放基线随 0.6.0 入库；MQTT 5.0 属性语义仍未实现（M5.1 → M5.3）
 
 ## 总评
 

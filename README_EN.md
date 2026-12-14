@@ -6,14 +6,14 @@ An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a
 
 ## Release status
 
-The current version is **0.5.0**; the Mooncakes registry and git tag `v0.5.0` point at the same commit, and this document describes that version: it adds the `transport/mtls` mutual-TLS library API together with `examples/mtls-interop`, `examples/quickstart`, `docs/MQTT5_COVERAGE.md` and the performance baseline. Per-version details are in `CHANGELOG.md`.
+The current version is **0.6.0**; the Mooncakes registry and git tag `v0.6.0` point at the same commit, and this document describes that version: it lands the command-line `--tls` / `--mtls` switches (M6 — `pub`, `sub` and `will` can all carry TLS, a failed handshake is an error and never falls back to plaintext) and adds a session save / restore / replay baseline (`examples/bench-session`, `docs/SESSION_BASELINE.md`). The `0.5.0` mutual-TLS library API (`transport/mtls`, `examples/mtls-interop`), `docs/MQTT5_COVERAGE.md` and the performance baseline remain. Per-version details are in `CHANGELOG.md`.
 
 | Scenario | Capabilities | Target | Status |
 |---|---|---|---|
 | Native apps | TCP, DNS resolution, keep-alive, reconnect, publish and subscribe | Native | Supported |
 | Encrypted transport (library API) | MQTT over TLS with broker validation | Native / Wasm | Supported (since 0.4.0) |
 | Mutual TLS (library API) | Client certificates, mTLS acceptance and real-broker interop | Native / Wasm | Supported (since 0.5.0) |
-| CLI TLS | `--tls` / `--mtls` switches in `cmd/moon-mqtt` (M6) | Native | Supported【main, not in 0.5.0】 |
+| CLI TLS | `--tls` / `--mtls` switches in `cmd/moon-mqtt` (M6) | Native | Supported (0.6.0) |
 | Browser apps | WebSocket, auto reconnect, event callbacks, online demo | JS | Supported |
 | Custom transports | MQTT codec, session state machine, QoS state transitions | Native / JS / Wasm / Wasm-GC | Supported |
 | Engineering integration | CLI, four-backend tests, browser E2E, Mosquitto interop | CI | Supported |
@@ -34,7 +34,7 @@ Status is one of three words: **Supported** / **Pending** (an M-id is mandatory)
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.5.0
+moon add Duckweed/moon-mqtt@0.6.0
 ```
 
 ## Quick start

@@ -6,7 +6,7 @@
 
 ## 版本状态
 
-当前版本 **0.5.0**，Mooncakes 注册表与 git tag `v0.5.0` 指向同一提交，本文描述的就是这一版：新增 `transport/mtls` 双向 TLS 库 API 与 `examples/mtls-interop`、`examples/quickstart`、`docs/MQTT5_COVERAGE.md`、性能基线。历史版本与每版内容见 `CHANGELOG.md`。
+当前版本 **0.6.0**，Mooncakes 注册表与 git tag `v0.6.0` 指向同一提交，本文描述的就是这一版：命令行的 `--tls` / `--mtls` 开关落地（M6，`pub` / `sub` / `will` 三个子命令都能走 TLS，握手失败只报错、不回落明文），并新增会话保存 / 恢复 / 重放基线（`examples/bench-session`、`docs/SESSION_BASELINE.md`）。`0.5.0` 起的 `transport/mtls` 双向 TLS 库 API、`examples/mtls-interop`、`docs/MQTT5_COVERAGE.md` 与性能基线仍在。历史版本与每版内容见 `CHANGELOG.md`。
 
 ## 能力概览
 
@@ -17,7 +17,7 @@
 | 原生应用 | TCP、域名解析、心跳、重连、发布与订阅 | Native | 已支持 |
 | 加密传输（库 API） | MQTT over TLS，校验 broker 证书 | Native / Wasm | 已支持（0.4.0 起） |
 | 双向 TLS（库 API） | 客户端证书认证、mTLS 验收与真实 broker 互操作 | Native / Wasm | 已支持（0.5.0 起） |
-| 命令行 TLS | `cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关 | Native | 待补（M6） |
+| 命令行 TLS | `cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关 | Native | 已支持（0.6.0） |
 | 浏览器应用 | WebSocket、自动重连、事件回调、在线演示 | JS | 已支持 |
 | 自定义传输 | MQTT 编解码、会话状态机、QoS 状态推进 | Native / JS / Wasm / Wasm-GC | 已支持 |
 | 工程集成 | CLI、四后端测试、浏览器 E2E、Mosquitto 互操作 | CI | 已支持 |
@@ -36,12 +36,12 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.5.0
+moon add Duckweed/moon-mqtt@0.6.0
 ```
 
 ## 快速开始
 
-`moon add Duckweed/moon-mqtt@0.5.0` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.6.0` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 

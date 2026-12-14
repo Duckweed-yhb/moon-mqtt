@@ -15,10 +15,10 @@
 - `docs/RELEASES.md`：tag ↔ Release 对照、缺口定位与补齐用的标题与正文。
 - CI 工具链安装兼底：`Setup MoonBit`（`hustcer/setup-moonbit@v1`）失败后不再重试同一个 action，而改用官方安装脚本直装（`powershell.ps1` / `unix.sh`），四轮退避重试（20/40/60 秒），每轮结果打 `::notice::` / `::warning::`，最终失败打 `::error::`。四个用到工具链的 job 都挂了这层兜底。
 - `scripts/check_windows_console_ctrlc.py` + `examples/ctrlc-probe`：Windows 真实控制台 Ctrl+C 的判定工具。脚本用 `CREATE_NEW_CONSOLE` 起被测进程，父进程无条件 `FreeConsole` 后 `AttachConsole`，再用 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)` 投给该控制台（`CTRL_C_EVENT` 带非零进程组 id 会被系统忽略，这是之前一直失败的原因）；探针只等 `@async.is_being_cancelled()`，用来把「运行时未映射」和「CLI 卡在阻塞读」分开。
-- `scripts/check_mosquitto_tls_interop.py` + `examples/mtls-interop`：与**真实 broker**（Mosquitto 2.1.4 的 `mqtts` 监听 + `require_certificate true`）的双向 TLS 互操作，四个用例（受信客户端证书、缺证书、私钥不匹配、不受信客户端证书），断言同时看客户端退出码与 broker 日志（协商 TLSv1.3 / `peer did not return a certificate` / `certificate verify failed`）。本机实测 `MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1`，日志存 `docs/evidence/mosquitto-tls-interop.md`。
+- `scripts/check_mosquitto_tls_interop.py` + `examples/mtls-interop`：与**真实 broker**（Mosquitto 2.1.4 的 `mqtts` 监听 + `require_certificate true`）的双向 TLS 互操作，共 4 个用例：**3 个是真实服务端互操作**（受信客户端证书成功握手、缺证书被拒 `certificate_required`、不受信客户端证书被拒 `unknown_ca`），**1 个（私钥不匹配）在客户端本地即拒、不计入互操作**。断言同时看客户端退出码与 broker 日志（协商 TLSv1.3 / `peer did not return a certificate` / `certificate verify failed`）。本机实测 `MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1`，日志存 `docs/evidence/mosquitto-tls-interop.md`。
 - CI 新增 `tls-mosquitto-interop` job（ubuntu-latest，装 mosquitto 后跑同一条 harness，证书现场生成）。
 - `examples/quickstart`：`moon add` 之后 15 行内连上 broker、订阅、发 QoS1、收回声；README「快速开始」改为直接贴这段代码。本机对 Mosquitto 2.1.4 实测输出 `收到回声: demo/hello -> 2 字节`。
-- `docs/MQTT5_COVERAGE.md`：MQTT 5.0 逐属性覆盖度盘点（协议版本、Properties 框架、原因码、AUTH 报文、Session Expiry / Receive Maximum / Maximum Packet Size / Topic Alias / User Property / Reason String / Subscription Identifier / Will Delay / Payload Format Indicator / Message Expiry / Content Type / Response Topic / Correlation Data / Subscription Options / Shared Subscription 等），每条写明「未支持」可核对的位置；ROADMAP 同步新增 Planned 分组。
+- `docs/MQTT5_COVERAGE.md`：MQTT 5.0 逐属性覆盖度盘点（协议版本、Properties 框架、原因码、AUTH 报文、Session Expiry / Receive Maximum / Maximum Packet Size / Topic Alias / User Property / Reason String / Subscription Identifier / Will Delay / Payload Format Indicator / Message Expiry / Content Type / Response Topic / Correlation Data / Subscription Options / Shared Subscription 等），每条写明「未支持」可核对的位置；ROADMAP 对应新增「MQTT 5.0：分阶段 M5.1 → M5.3」分组。
 
 ### 变更
 
@@ -29,7 +29,7 @@
 - `docs/PERFORMANCE_BASELINE.md` 增「复测（2026-12-12）」一节与五次测量的合并区间：同一条命令的编解码读数在不同负载下能差 1.7 倍，记录层块相对稳；文档从「单一数字」改为「量级 + 区间」，并写清什么不该拿来判回归。
 - `docs/ARCHITECTURE.md` / `ROADMAP.md`：`async/` 不再是「只挂骨架未接运行时」——两条 TLS 路径已经用 `@socket.Tcp` + `@async.with_timeout_opt` 把它接到真实异步 IO 上（证据：`examples/tls-probe`、`examples/mtls-probe`）；明文 native 路径仍走阻塞 `transport/`，属有意保留。
 - `docs/PERFORMANCE_BASELINE.md` 第三次复测（2026-12-13 三轮）：改成八次测量的区间（如 codec QoS0/32B 80645 ～ 139860 消息/秒，mtls_record 15552 ～ 19380，峰值内存 8772 ～ 9424 KiB），并写清命令与机器。
-- 文档口径同步：与 Mosquitto 的 `mqtts://` 双向 TLS 互操作从「未做」改为「已跑通（四用例）」，README / README_EN / DELIVERY / docs/INTEROPERABILITY.md / docs/TLS_SCOPE.md 同一说法；CLI `--tls` / `--mtls` 仍写未做。
+- 文档口径同步：与 Mosquitto 的 `mqtts://` 双向 TLS 互操作从「未做」改为「已跑通（4 用例中 3 个为服务端互操作；私钥不匹配那支是本地拒绝）」，README / README_EN / DELIVERY / docs/INTEROPERABILITY.md / docs/TLS_SCOPE.md 同一说法；CLI `--tls` / `--mtls` 仍写未做。
 
 ### 未做
 
@@ -37,14 +37,14 @@
 - `v0.3.5` / `v0.3.15` / `v0.3.16` 三个 tag 只存在于本地（`git ls-remote --tags origin` 里没有），要补 Release 得先把 tag 推到 origin，而那属于发版动作，本轮不做；四个 tag 的核实结论与命令在 `docs/RELEASES.md`。
 - Windows 真实控制台 Ctrl+C：已用正确路径复测（投递成功），但最小探针 15 秒内未观察到运行时取消标记，**运行时未把控制台事件映射到 `is_being_cancelled()`**；状态记为「已知限制（环境依赖）」，判定脚本与探针已入库，运行时改好后自动变成真断言。
 - Linux / macOS 的 OpenSSL 后端本机未跑，以 CI 为准；本机只跑过 Windows。
-- CLI 的 `--tls` / `--mtls`、与 Mosquitto 的 `mqtts://` 互操作、带口令的加密私钥加载仍未做。
+- CLI 的 `--tls` / `--mtls` 开关（**待补，M6，不是永久不做**）与带口令的加密私钥加载仍未做；与 Mosquitto 的 `mqtts://` 互操作已在上「新增」段记为跑通（4 用例中 3 个为服务端互操作），不在此列。
 
 ## [0.4.0] - 2026-12-09
 
 ### 从 0.3.20 升级必读（破坏性）
 
 - 删除 `transport` 包里的同步 TLS 占位骨架：`transport.TlsConfig`、`transport.TlsClient`、`transport.connect_tls` 及其 `write` / `read_some` / `wait_read` / `close` 全部移除。这些入口从未工作过，一律返回 `Err("TLS transport skeleton: ... not implemented")`，删除它们不会让任何原本能跑的程序跑不起来，但引用过这些类型的代码需要改指到新的 `transport/tls` 子包。
-- 原骨架预留的 `cert_file` / `key_file`（双向 TLS）字段一并删除，不留假装支持的配置项。双向 TLS 仍未实现。
+- 原骨架预留的 `cert_file` / `key_file`（双向 TLS）字段一并删除，不留假装支持的配置项。双向 TLS 在 0.4.0 时仍未实现（`main` 上的 `transport/mtls` 要等下一版，见 [Unreleased]）。
 - 明文 TCP 路径（`transport.TcpClient`、`client/`、`cmd/moon-mqtt`）的公开签名与行为完全不变。
 
 ### 新增

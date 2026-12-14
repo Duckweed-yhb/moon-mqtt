@@ -1,6 +1,8 @@
-# MQTT 5.0 扩展边界（设计稿，未实现）
+# MQTT 5.0 扩展边界（设计稿：未实现，分阶段编号 M5.1 → M5.3）
 
 当前 `moon-mqtt` 只实现 MQTT 3.1.1。本文划定 5.0 扩展的最小边界：哪些位置将来接、按什么顺序接、本周期明确不做什么。协议版本锚点集中在 `protocol/version.mbt`，3.1.1 级别常量为 `MQTT_311_LEVEL`，`protocol_level_name(5)` 返回 `None`——5.0 在落地前不会被当成受支持版本对外上报。
+
+对外状态只有三态（已支持 / 待补（带 M 号）/ 永久不做）：5.0 除了「全量 reason code 一次性铺开」列为永久不做，其余全部是**待补**；M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节，本文只给接入顺序与验收判据，不另起一套阶段名。
 
 ## 当前状态
 
@@ -44,11 +46,11 @@ PUBACK、PUBREC、PUBREL、PUBCOMP、SUBACK、UNSUBACK、CONNACK 的返回码从
 
 启动 5.0 工作前，先满足 ROADMAP 既有前提：3.1.1 会话恢复 E2E、可靠性与延迟/内存基线完成。之后按下列顺序推进，每一步都配四后端回归，不一次性铺开：
 
-1. **版本协商探测**：CONNECT 级别可配置，按 CONNACK 原因码判断 broker 支持的版本；`protocol_level_name` 补全 5.0 名称映射。
-2. **Properties 框架**：先实现 Properties Length 的读取、跳过与透传，不解释具体属性；确保 3.1.1 帧路径不受影响。
-3. **原因码表**：扩展 PUBACK/PUBREC/PUBREL/PUBCOMP/SUBACK/UNSUBACK/CONNACK 的 5.0 原因码，保留 3.1.1 子集映射。
-4. **单属性落地**：按实际场景逐个接入 Topic Alias、Message Expiry、用户属性等，每个属性独立提交、独立回归。
-5. **订阅与会话特性**：共享订阅、Subscription Identifier、Session Expiry 等最后评估。
+1. **M5.1 版本协商探测**：CONNECT 级别可配置，按 CONNACK 原因码判断 broker 支持的版本；`protocol_level_name` 补全 5.0 名称映射。
+2. **M5.2 Properties 框架**：先实现 Properties Length 的读取、跳过与透传，不解释具体属性；确保 3.1.1 帧路径不受影响。
+3. **M5.3 原因码表**：扩展 PUBACK/PUBREC/PUBREL/PUBCOMP/SUBACK/UNSUBACK/CONNACK 的 5.0 原因码，保留 3.1.1 子集映射。
+4. **M5.3 单属性落地**：按实际场景逐个接入 Topic Alias、Message Expiry、用户属性等，每个属性独立提交、独立回归。
+5. **M5.3 订阅与会话特性**：共享订阅、Subscription Identifier、Session Expiry 等最后评估。
 
 ## 非目标
 

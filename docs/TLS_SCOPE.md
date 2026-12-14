@@ -127,6 +127,9 @@ clone 下来执行 `python scripts/tls/run_mtls_probe.py` 即可复现，不依�
 
 ## 真实 broker 互操作：Mosquitto `mqtts` + 双向 TLS（2026-12-13）
 
+本文件只写细节与证据；「库 API / 示例程序 / CLI 开关」的三层边界定义在 README 的
+「TLS 的三层说法」一节，这里不另写一种说法。
+
 前面的验收用的是本仓自写的 Python TLS broker；本节是**真实 broker**：Mosquitto 2.1.4
 的 `mqtts` 监听 + `require_certificate true`，对端是 Mosquitto 的 OpenSSL 实现。
 
@@ -148,6 +151,8 @@ harness 自己用 `scripts/tls/make_certs.py` 生成自签 CA / 服务端证书 
 | `untrusted-client-cert` | `ERROR mtls: 读取失败: unknown_ca` | `certificate verify failed` |
 
 摘要行：`MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1`。
+**4 个用例里只有 3 个是真实服务端互操作**（`ok` / `missing-client-cert` / `untrusted-client-cert`），
+`mismatched-key` 在客户端加载私钥时就失败、根本没连出去，因此**不计入互操作证据**。
 完整日志（含 mosquitto 自己的逐条记录）存在
 [`docs/evidence/mosquitto-tls-interop.md`](./evidence/mosquitto-tls-interop.md)，每次跑都会重写。
 
@@ -183,7 +188,7 @@ AppArmor 描述文件，只放行 `/etc/mosquitto/**`）、Linux 改走 `log_des
 | `build & test (ubuntu-latest)` | 48799294542（提交 `c393e40`） | 四后端构建与测试 |
 | `build & test (windows-latest)` | 48794442060（提交 `417352c`） | 四后端构建与测试 |
 | `local Mosquitto interoperability` | 48796979774（提交 `9df9e90`） | 19 场景互操作 |
-| `mqtts mutual TLS with Mosquitto` | 49110570538（提交 `1cab121`） | 真实 broker 的 mqtts 双向 TLS，四用例 |
+| `mqtts mutual TLS with Mosquitto` | 49110570538（提交 `1cab121`） | 真实 broker 的 mqtts 双向 TLS：4 用例中 3 个为服务端互操作 |
 
 run `48794442060` 是十个作业里九个 success 的一轮（当时 `local Mosquitto interoperability`
 因为 10 分钟超时被取消，随后把该作业的超时改到 15 分钟并在后续 run 中转绿）。
@@ -204,9 +209,10 @@ job 结论，而不是摘录的日志文本。
 ## 仍然没做
 
 - **CLI 的 `--tls` / `--mtls` 开关**：`cmd/moon-mqtt` 仍只有明文 TCP。两条 TLS 路径目前
-  只能从各自的 async API 用，命令行用户用不上。
-- **与 Mosquitto 的 `mqtts://` 互操作**：2026-12-13 已完成双向 TLS 四用例（见上节）。仍未做的是
-  明文/TLS 的 CLI 开关、以及 Mosquitto 侧更完整的订阅与会话语义（当前一跳往返 + 三条失败路径）。
+  只能从各自的 async API 用，命令行用户用不上；状态是**待补（M6）**，不是永久不做。
+- **与 Mosquitto 的 `mqtts://` 互操作的范围**：2026-12-13 已跑通（见上节）——4 个用例中
+  3 个是真实服务端互操作，私钥不匹配那支是客户端本地即拒、不计入。覆盖仍窄：一次一跳往返
+  加三条失败路径，Mosquitto 侧更完整的订阅与会话语义没有覆盖。
 - **OCSP、吊销检查、会话复用、密码套件白名单**：均未做，交给各后端的默认行为。
 - **客户端证书的私钥口令**：`mooncrypt` 提供 `PrivateKey::pem_encrypted`，但本仓没有
   暴露带口令的加载入口，加密私钥当前会以「无法解析」失败。

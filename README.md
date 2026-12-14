@@ -4,17 +4,36 @@
 
 用 MoonBit 实现的 MQTT 3.1.1 客户端库。它不只负责报文编解码：项目同时提供协议层、会话状态机、原生 TCP 客户端、浏览器 WebSocket 客户端和命令行工具，并覆盖 QoS 0/1/2、持久会话、断线重连与在途消息恢复。
 
+## 版本状态（先说清哪一版有什么）
+
+- 注册表（mooncakes）与 git tag 上的最新版本都是 **0.4.0**，对应提交 `136bddc`（本机 `moon search` 与 `git rev-list -n 1 v0.4.0` 实测）。
+- 本文描述的是 **`main` 分支**（当前 `7e56c16`）。`main` 领先 `v0.4.0` **26 个提交**；`transport/mtls`、`examples/mtls-interop`、`examples/quickstart`、`docs/MQTT5_COVERAGE.md`、`docs/evidence/` 与性能复测只存在于 `main`，**尚未随任何版本发布**。
+- 所以：`moon add Duckweed/moon-mqtt@0.4.0` 得到的能力以 `CHANGELOG.md` 的 0.4.0 段为准；本文标【main】的条目要等下一次发布才能从注册表获得。
+
 ## 能力概览
 
-| 场景 | 能力 | 运行目标 |
-|---|---|---|
-| 原生应用 | TCP、域名解析、心跳、重连、发布与订阅 | Native |
-| 加密传输 | MQTT over TLS（校验 broker）与双向 TLS（客户端证书认证） | Native / Wasm |
-| 浏览器应用 | WebSocket、自动重连、事件回调、在线演示 | JS |
-| 自定义传输 | MQTT 编解码、会话状态机、QoS 状态推进 | Native / JS / Wasm / Wasm-GC |
-| 工程集成 | CLI、四后端测试、浏览器 E2E、Mosquitto 互操作 | CI |
+状态只有三种：**已支持** / **待补**（必须带里程碑编号）/ **永久不做**。
 
-当前实现面向 MQTT 3.1.1；MQTT 5.0 是后续路线，不属于当前兼容性承诺。
+| 场景 | 能力 | 运行目标 | 状态 |
+|---|---|---|---|
+| 原生应用 | TCP、域名解析、心跳、重连、发布与订阅 | Native | 已支持 |
+| 加密传输（库 API） | MQTT over TLS，校验 broker 证书 | Native / Wasm | 已支持（0.4.0 起） |
+| 双向 TLS（库 API） | 客户端证书认证、mTLS 验收与真实 broker 互操作 | Native / Wasm | 待补发布（M7）【main 已实现，0.4.0 未包含】 |
+| 命令行 TLS | `cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关 | Native | 待补（M6） |
+| 浏览器应用 | WebSocket、自动重连、事件回调、在线演示 | JS | 已支持 |
+| 自定义传输 | MQTT 编解码、会话状态机、QoS 状态推进 | Native / JS / Wasm / Wasm-GC | 已支持 |
+| 工程集成 | CLI、四后端测试、浏览器 E2E、Mosquitto 互操作 | CI | 已支持 |
+| MQTT 5.0 属性语义 | 逐项清单见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md) | — | 待补（M5.1 → M5.3） |
+| MQTT 5.0 全量 reason code | 一次性铺开全部 5.0 原因码 | — | 永久不做 |
+
+### TLS 的三层说法（本仓唯一出处）
+
+> 库 API 层支持 TLS 与双向 TLS（mTLS）：`transport/tls` 与 `transport/mtls` 完成真实握手与证书校验，示例程序 `examples/tls-probe`、`examples/mtls-probe`、`examples/mtls-interop` 可跑，证据见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md) 与 `docs/evidence/`；
+> 命令行工具的 `--tls` / `--mtls` 开关尚未实现（**待补，里程碑 M6，不是永久不做**），`cmd/moon-mqtt` 目前只有明文 TCP。
+
+### MQTT 5.0 的边界（本仓唯一出处）
+
+> 核心实现为 MQTT 3.1.1（CONNECT 协议级别 4）。MQTT 5.0 的报文布局与属性语义**全部未实现**，也不在任何已发布版本中；逐项状态与证据见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md)。完整支持是**分阶段里程碑**（M5.1 版本协商 / M5.2 Properties 框架 / M5.3 原因码、单属性与订阅会话语义），**不是永久不做**；唯一列为永久不做的是「5.0 全量 reason code 一次性铺开」。
 
 ## 安装
 
@@ -104,8 +123,8 @@ python -m http.server 8765
 - Keep Alive、PINGREQ / PINGRESP 与连接超时；
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
 - 分片输入、粘包、畸形剩余长度、非法固定头标志、UTF-8 禁止字符（NUL、代理区、非字符）与主题名/过滤器边界检查；帧尾多余字节按坏帧拒绝。
-- MQTT 5.0 扩展边界见 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)，逐属性覆盖度（Session Expiry / Topic Alias / User Property / Reason String / Subscription Identifier 等）与「为什么能说未支持」的证据位置见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md)：本周期只固化 3.1.1 版本锚点，不解析 5.0 Properties 与专属报文，5.0 条目在 ROADMAP 里均为 Planned。
-- TLS 与双向 TLS 见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)：`transport/tls` 只做服务端认证（工具链 Schannel/OpenSSL 后端），`transport/mtls` 接受客户端证书，证书缺失、私钥与证书不匹配、对端拒绝不受信客户端证书三条失败路径各有断言；**与真实 broker（Mosquitto `mqtts`）的双向 TLS 互操作已跑通**（`scripts/check_mosquitto_tls_interop.py`，四个用例，证据 [`docs/evidence/mosquitto-tls-interop.md`](./docs/evidence/mosquitto-tls-interop.md)）；CLI 的 `--tls` / `--mtls` 开关仍未做。
+- MQTT 5.0 的边界以上面「MQTT 5.0 的边界」一段为准：逐属性状态与证据位置在 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md)，分期判据在 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)；本仓不解析 5.0 报文。
+- TLS / mTLS 的三层说法以上面「TLS 的三层说法」一段为准，细节与证据见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)。提到「用例数」时按 4 个用例中 3 个为真实服务端互操作（受信证书成功握手 / 缺证书被拒 `certificate_required` / 不受信 CA 被拒 `unknown_ca`）、1 个（私钥不匹配）在客户端本地即拒的口径，不把后者算进互操作。
 
 ### MQTT over TLS
 
@@ -212,7 +231,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `300/300`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模【main】：Native `300/300`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`（0.4.0 发布时是 293/234/230/230，差额来自只在 main 上的 `transport/mtls` 白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 之后有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
@@ -222,8 +241,8 @@ pwsh scripts/check-release.ps1
 
 ## 已知边界
 
-- 仅实现 MQTT 3.1.1，尚不支持 MQTT 5.0；
-- 原生 CLI 传输仍为普通 TCP；TLS 与 mTLS 只能从 `transport/tls` / `transport/mtls` 的 async API 使用，`cmd/moon-mqtt` 未加 `--tls` / `--mtls`；与 Mosquitto 的 `mqtts://` 双向 TLS 互操作已跑通（四用例，证据在 `docs/evidence/`），OCSP、吊销检查、会话复用未做，见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)；
+- MQTT 5.0：核心实现为 3.1.1，5.0 报文与属性语义全部未实现（待补，M5.1 → M5.3；“5.0 全量 reason code 一次性铺开”为永久不做），见上面「MQTT 5.0 的边界」；
+- 命令行传输仍为普通 TCP：库 API 层已支持 TLS 与 mTLS，但 `cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关尚未实现（待补，M6），见上面「TLS 的三层说法」；OCSP、吊销检查、会话复用与带口令的加密私钥加载也未做；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
 - 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E harness 默认走本地 Mosquitto WS 端点，公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关；人工打开的演示页面默认仍连公共 EMQX；

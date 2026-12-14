@@ -1,8 +1,8 @@
 # moon-mqtt Roadmap
 
-> 更新：2026-12-09
-> 当前版本：0.4.0（Mooncakes latest）
-> 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵和跨进程会话持久化均已发布
+> 更新：2026-12-13
+> 当前版本：0.4.0（Mooncakes latest，提交 `136bddc`）；本文其余条目描述 `main`
+> 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵、跨进程会话持久化与 TLS 库 API（`transport/tls`）已随 0.4.0 发布；双向 TLS（`transport/mtls`）、Mosquitto `mqtts://` 互操作与 `examples/quickstart` 只在 `main` 上、尚未随任何版本发布（M7）；CLI 的 `--tls` / `--mtls` 开关待补（M6）
 
 ## 总评
 
@@ -14,9 +14,22 @@
 - 浏览器宿主：`browser/`（js 后端，WebSocket 胶水层）
 - native 宿主：`client/` + `transport/`（C FFI TCP）
 
+## 里程碑编号
+
+本文与 README 里的 M 号只在这里定义，别处只引用，不再另起编号。
+
+- **M5.x：MQTT 5.0 分阶段**（不是永久不做；顺序与判据见 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)）
+  - **M5.1 版本协商**：CONNECT 级别可配置，按 CONNACK 原因码判版，`protocol_level_name` 补 5.0 名称映射。
+  - **M5.2 Properties 框架**：属性长度读取 / 跳过 / 透传，只搬字节不解释具体属性，3.1.1 帧路径不变。
+  - **M5.3 原因码、单属性与订阅会话语义**：5.0 原因码表、逐属性落地（Topic Alias / Message Expiry / User Property 等）、AUTH 与 DISCONNECT 原因码、共享订阅与 Subscription Identifier 收尾。
+- **M6 命令行 TLS**：`cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关。库 API 已可用，缺的只是 CLI 入口。
+- **M7 发布双向 TLS**：`transport/mtls` 与 `examples/mtls-interop` 已存在于 `main`，待随下一个版本发布（注册表最新仍是 0.4.0）。
+
+任何「待补」条目必须写出上述编号之一；没有编号的，要么已支持，要么在下面「不做」段里列明永久不做。
+
 ## 滚动台账
 
-> 状态只取：已完成 / 进行中 / 未开始 / 阻塞（阻塞须写明原因）。证据来源标注实测环境与 CI run；跑不了的项写明未执行与原因，不把计划写成现状。
+> 状态口径分两层，不混用：**对外能力**只取三态——`已支持` / `待补`（必须带里程碑编号，见上节）/ `永久不做`；**本表的台账项**只取 `已完成 / 进行中 / 未开始 / 阻塞`（阻塞须写明原因）。证据来源标注实测环境与 CI run；跑不了的项写明未执行与原因，不把计划写成现状。
 
 | 条目 | 优先级 | 现状 | 验收标准 | 证据来源 | 状态 |
 |---|---|---|---|---|---|
@@ -24,7 +37,7 @@
 | Windows 真实控制台 Ctrl+C 优雅断连 | P2 | 已知限制（环境依赖）。2026-12-13 复测（首次 2026-12-12）：`scripts/check_windows_console_ctrlc.py` 给被测进程 `CREATE_NEW_CONSOLE`（并带 `CREATE_NEW_PROCESS_GROUP`），父进程无条件 `FreeConsole` 后 `AttachConsole(子进程)`，`SetConsoleCtrlHandler(NULL, TRUE)` 自保，再 `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)` 投给该控制台上的全部进程——投递本身成功（日志 `delivered=True`）。最小探针 `examples/ctrlc-probe`（只等 `@async.is_being_cancelled()`）在 15 秒内没有观察到取消、进程仍在运行，说明运行时层没有把控制台事件映射成取消标记；因此 CLI 的 `sub --hold` 同样不会自己退出。摘要行 `WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s`（退出码 0，记录限制而不是伪造通过）。POSIX 侧不受影响：`SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1` 仍成立。 | 触发条件：Windows + native + 真实控制台按 Ctrl+C；POSIX 不受影响。运行时若把控制台事件接入取消掩码，脚本会自动从「记录限制」变成真断言（先跑探针再跑 CLI，两条都过才打 `executed=2 probe=1 cli=1`）。 | `scripts/check_windows_console_ctrlc.py`（新增）；`examples/ctrlc-probe/`（新增，退出码 2 = 60s 未观测到取消）；2026-12-12 本机 Windows 实测投递成功但 15s 未取消；README / README_EN「已知边界」同一口径。 | 已知限制（环境依赖）：运行时未把 Windows 控制台 Ctrl+C 映射到取消标记，产品层无法在该条件下优雅退出；已提供可重跑的判定脚本与探针。 |
 | WS harness 进 CI | P1 | `check_websocket_interop.py` 本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）实测 PASS；CI 单列 `websocket-interop` job，run `48021802811` 该 job success。 | 本地 ws 往返在 CI 持续通过；与主 19 场景计数契约保持分离，互不漂移。 | `.github/workflows/ci.yml` `websocket-interop`；run `48021802811`；README 本机 WS 小节。 | 已完成 |
 | 浏览器 E2E 切本地端点 | P1 | `check_browser_e2e.py` 默认在回环随机端口起独立 Mosquitto WS listener，无头浏览器页面连本地 `ws://127.0.0.1:<port>`；公共 EMQX 保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，`MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 可注入外部 broker。本机 Windows（Mosquitto 2.1.4）两轮实测 PASS，日志端点形如 `local 127.0.0.1:<port>`。CI `browser-e2e` job 已改为先装 mosquitto 再起本地 broker；runner 首跑待推送后由 CI 确认，本轮未在 runner 上执行。 | 无头浏览器页面链路走本地 Mosquitto WS 端点，移除对公共 EMQX 的网络依赖；本地往返在 CI 持续通过；公共端点仅作兜底。 | 本机两轮 E2E 日志 `browser E2E: PASS (local 127.0.0.1:52456 / :59482; connect, subscribe, publish, reconnect, resubscribe)`；`.github/workflows/ci.yml` `browser-e2e`；`scripts/check_browser_e2e.py`。 | 已完成：本机本地端点链路验证通过；CI runner 首跑待下一次推送。 |
-| TLS 最小实现 | P3 | 2026-12-09 已落地 `transport/tls`（async）：复用工具链 `moonbitlang/core/async/tls`（Windows Schannel / POSIX OpenSSL），真实握手 + 证书链 / 主机名 / SNI 校验。本机 `scripts/tls/run_tls_probe.py` 拉起四个本地 TLS broker，`examples/tls-probe` 7/7 通过，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。同步占位骨架已删除，配置语义覆盖移植为 4 条白盒。 | 补 CLI `--tls` 开关；补与 Mosquitto 的 `mqtts://` 互操作（本机无 Mosquitto/Docker，需 CI 或换机器）；双向 TLS、OCSP、会话复用另排。 | `docs/TLS_SCOPE.md`；`transport/tls/`；`examples/tls-probe/`；`scripts/tls/`。 | 部分完成 |
+| TLS 最小实现 | P3 | 2026-12-09 已落地 `transport/tls`（async）：复用工具链 `moonbitlang/core/async/tls`（Windows Schannel / POSIX OpenSSL），真实握手 + 证书链 / 主机名 / SNI 校验。本机 `scripts/tls/run_tls_probe.py` 拉起四个本地 TLS broker，`examples/tls-probe` 7/7 通过，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。同步占位骨架已删除，配置语义覆盖移植为 4 条白盒。 | 补 CLI `--tls` / `--mtls` 开关（M6）；与 Mosquitto 的 `mqtts://` 互操作已在 `main` 跑通（4 个用例中 3 个是真实服务端互操作，私钥不匹配那支是本地即拒、不计入），证据 `docs/evidence/mosquitto-tls-interop.md`；双向 TLS 库 API 已在 `main` 落地、随 M7 发布。 | `docs/TLS_SCOPE.md`；`transport/tls/`；`transport/mtls/`；`examples/tls-probe/`；`examples/mtls-interop/`；`scripts/tls/`。 | 库 API 已支持（双向 TLS 待 M7 发布）/ CLI 待补（M6） |
 | 发布版本与源码分叉 | P2 | 2026-12-09 已发 `0.4.0`：`transport/tls` 真实握手落地，同步 TLS 占位骨架删除（破坏性，故次版本号递增）。`moon.mod` / CHANGELOG / README 中英 / DELIVERY 版本一致，annotated tag `v0.4.0` 指向发布提交。上一版 `0.3.20` 同日发出。 | 后续每轮发版前由 `check-release.ps1` 核对 `moon.mod` / CHANGELOG / README 中英版本一致；未发布改动并入下一版本号后再打 tag 与 publish。 | `moon.mod`；`CHANGELOG.md`；`scripts/check-release.ps1`。 | 已完成 |
 
 ## 已完成
@@ -131,22 +144,22 @@
 
 ## 下一阶段（12 月起）
 
-### Planned：MQTT 5.0（未实现，逐项状态见 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)）
+### MQTT 5.0：分阶段 M5.1 → M5.3（未实现，逐项状态见 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)）
 
-状态一律为 **Planned**：下列条目在仓库里**没有实现代码**，对外不声明支持。对接顺序与判据见
+下列条目在仓库里**没有实现代码**，对外不声明支持，状态一律是**待补（M5.x）**——分阶段里程碑，不是永久不做；M 号定义见上「里程碑编号」。对接顺序与判据见
 [`docs/MQTT5_SCOPE.md`](docs/MQTT5_SCOPE.md)，逐属性清单（含“为什么能说未支持”的证据位置）见
 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)。
 
-- Planned：版本协商（CONNECT 级别可配置、CONNACK 原因码判版、`protocol_level_name` 补 5.0）
-- Planned：Properties 框架（属性长度读取 / 跳过 / 透传，不解释具体属性）
-- Planned：5.0 原因码表（PUBACK / PUBREC / PUBREL / PUBCOMP / SUBACK / UNSUBACK / CONNACK）
-- Planned：Session Expiry Interval、Receive Maximum、Maximum Packet Size、Topic Alias（含 Topic Alias Maximum）、Will Delay Interval
-- Planned：User Property、Reason String、Subscription Identifier、Request Response Information、Request Problem Information
-- Planned：Assigned Client Identifier、Server Keep Alive、Authentication Method / Data、AUTH 报文
-- Planned：Payload Format Indicator、Message Expiry Interval、Content Type、Response Topic、Correlation Data
-- Planned：Subscription Options（No Local / Retain As Published / Retain Handling）、Shared Subscription（`$share/<group>/<topic>`）
+- 待补（M5.1）：版本协商（CONNECT 级别可配置、CONNACK 原因码判版、`protocol_level_name` 补 5.0）
+- 待补（M5.2）：Properties 框架（属性长度读取 / 跳过 / 透传，不解释具体属性）
+- 待补（M5.3）：5.0 原因码表（PUBACK / PUBREC / PUBREL / PUBCOMP / SUBACK / UNSUBACK / CONNACK）
+- 待补（M5.3）：Session Expiry Interval、Receive Maximum、Maximum Packet Size、Topic Alias（含 Topic Alias Maximum）、Will Delay Interval
+- 待补（M5.3）：User Property、Reason String、Subscription Identifier、Request Response Information、Request Problem Information
+- 待补（M5.3）：Assigned Client Identifier、Server Keep Alive、Authentication Method / Data、AUTH 报文
+- 待补（M5.3）：Payload Format Indicator、Message Expiry Interval、Content Type、Response Topic、Correlation Data
+- 待补（M5.3）：Subscription Options（No Local / Retain As Published / Retain Handling）、Shared Subscription（`$share/<group>/<topic>`）
 
-- [ ] TLS 收尾：CLI `--tls` / `--mtls` 开关仍未做（TLS 只能从 async API 用）；与 Mosquitto 的 `mqtts://` 双向 TLS 互操作 2026-12-13 已跑通（`scripts/check_mosquitto_tls_interop.py`，四个用例，证据 `docs/evidence/mosquitto-tls-interop.md`），OCSP / 会话复用 / 密码套件白名单未做
+- [ ] TLS 收尾：CLI `--tls` / `--mtls` 开关待补（**M6**，不是永久不做；TLS 目前只能从 async API 用）；双向 TLS 库 API 已在 `main` 落地、待随 **M7** 发布；与 Mosquitto 的 `mqtts://` 互操作已在 `main` 跑通（`scripts/check_mosquitto_tls_interop.py` 四个用例中 **3 个是真实服务端互操作**，私钥不匹配那支是本地即拒、不计入；证据 `docs/evidence/mosquitto-tls-interop.md`）。OCSP 与 TLS 会话复用本仓无实现、也未排期，不在上节三态内登记，避免把计划写成现状。
 - [x] Will message 的端到端测试（异常断链 QoS1/QoS0 retained/QoS2 均由真实 broker 投递给独立订阅者）。
 - [x] 会话快照、版本化 JSON 与 Native 原子文件落盘；恢复路径覆盖 QoS 1/2、入站去重、订阅和 Packet ID。
 - [x] 真实 broker 崩溃/重启的端到端场景：客户端进程在 QoS2 PUBREC 后退出、重启加载文件快照对重发 DUP PUBLISH 去重（R3-A）；`persistence true` broker 重启后从落盘会话恢复并送达排队 QoS1/QoS2（R2-C）。
@@ -161,7 +174,7 @@
 - native `client/` 不做后台自动重连循环：调用方在 `poll_loop` 失败后自己调 `reconnect()`，避免黑盒
   - 浏览器 `browser/` 是高层的，内置最多 3 次、每次间隔 1 秒的自动重连
 - native 不做异步 / 回调 IO：保持阻塞式，定位是 CLI 与边缘遥测
-- 不做 MQTT 5.0 的全量 reason code：先把 3.1.1 打透
+- **永久不做**：MQTT 5.0 的全量 reason code 一次性铺开（先把 3.1.1 打透）。5.0 的其余部分按 M5.1 → M5.3 分阶段做，见上「里程碑编号」。
 
 ## 2026-12-08 runner 持久化修复补充
 

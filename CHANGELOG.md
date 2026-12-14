@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 ### 新增
 
 - `transport/mtls`：MQTT over 双向 TLS。`MtlsConfig` 提供 `with_ca` 与 `with_client_identity`；`ClientIdentity::from_pem` / `load` 在发出任何字节之前校验私钥是不是叶子证书对应的那把（`@x509.Cert::spki.holds`），只配证书或只配私钥、链为空、PEM 坏掉都返回 `Err`；`connect_mtls` 完成 TCP 连接、TLS 握手与 broker 证书校验并出示客户端证书；`MtlsConn` 的 `write` / `read_some` / `tls_version` / `close` 沿用全仓 `Array[Int32]` 字节接缝。工具链 `moonbitlang/core/async/tls` 的客户端入口没有注入客户端证书的参数（`Tls::client` 只有 `host` / `sni` / `require_shutdown` / `trust`），这条路径改由纯 MoonBit 的 `moonbitstack/moontls` 驱动；`moon.mod` 因此新增 `moonbitstack/moontls@0.10.5`、`moonbitstack/mooncred@0.8.2`、`moonbitstack/moonseed@0.2.2`。

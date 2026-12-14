@@ -4,17 +4,15 @@
 
 An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a protocol layer, a session state machine, a native TCP client, a browser WebSocket client, and a command-line tool, covering QoS 0/1/2, persistent sessions, reconnect, and in-flight message recovery.
 
-## Release status (which version has what)
+## Release status
 
-- The newest version on the registry (mooncakes) and on git tags is **0.4.0**, at commit `136bddc` (measured locally with `moon search` and `git rev-list -n 1 v0.4.0`).
-- This document describes **`main`** (currently `7e56c16`). `main` is **26 commits ahead** of `v0.4.0`; `transport/mtls`, `examples/mtls-interop`, `examples/quickstart`, `docs/MQTT5_COVERAGE.md`, `docs/evidence/` and the re-measured performance baseline exist only on `main` and are **not part of any release yet**.
-- So `moon add Duckweed/moon-mqtt@0.4.0` gives exactly what the 0.4.0 section of `CHANGELOG.md` lists; anything marked【main】 here needs the next release.
+The current version is **0.5.0**; the Mooncakes registry and git tag `v0.5.0` point at the same commit, and this document describes that version: it adds the `transport/mtls` mutual-TLS library API together with `examples/mtls-interop`, `examples/quickstart`, `docs/MQTT5_COVERAGE.md` and the performance baseline. Per-version details are in `CHANGELOG.md`.
 
 | Scenario | Capabilities | Target | Status |
 |---|---|---|---|
 | Native apps | TCP, DNS resolution, keep-alive, reconnect, publish and subscribe | Native | Supported |
 | Encrypted transport (library API) | MQTT over TLS with broker validation | Native / Wasm | Supported (since 0.4.0) |
-| Mutual TLS (library API) | Client certificates, mTLS acceptance and real-broker interop | Native / Wasm | Pending (M7)【implemented on main, not in 0.4.0】 |
+| Mutual TLS (library API) | Client certificates, mTLS acceptance and real-broker interop | Native / Wasm | Supported (since 0.5.0) |
 | CLI TLS | `--tls` / `--mtls` switches in `cmd/moon-mqtt` | Native | Pending (M6) |
 | Browser apps | WebSocket, auto reconnect, event callbacks, online demo | JS | Supported |
 | Custom transports | MQTT codec, session state machine, QoS state transitions | Native / JS / Wasm / Wasm-GC | Supported |
@@ -22,7 +20,7 @@ An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a
 | MQTT 5.0 property semantics | Per-item list in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md) | — | Pending (M5.1 → M5.3) |
 | MQTT 5.0 full reason-code set | One-shot implementation of every 5.0 reason code | — | Never |
 
-Status is one of three words: **Supported** / **Pending** (an M-id is mandatory) / **Never**. "Pending" covers both "not written yet" and "written on `main`, waiting for a release" — which one it is, the note in the row says; M-id definitions are in [`ROADMAP.md`](./ROADMAP.md), section "里程碑编号".
+Status is one of three words: **Supported** / **Pending** (an M-id is mandatory) / **Never**. "Pending" means implemented or documented but not yet done this cycle — the row note says which; M-id definitions are in [`ROADMAP.md`](./ROADMAP.md), section "里程碑编号".
 
 ### TLS in three layers (single source of truth)
 
@@ -36,7 +34,7 @@ Status is one of three words: **Supported** / **Pending** (an M-id is mandatory)
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.4.0
+moon add Duckweed/moon-mqtt@0.5.0
 ```
 
 ## Quick start
@@ -216,7 +214,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale【main】: Native `300/300`; Wasm `241/241`; JS and Wasm-GC each `230/230` (the 0.4.0 release was 293/234/230/230; the difference is the `transport/mtls` white-box tests that only exist on main). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
+Current test scale: Native `300/300`; Wasm `241/241`; JS and Wasm-GC each `230/230` (the 0.4.0 release was 293/234/230/230; the difference is the `transport/mtls` white-box tests added in 0.5.0). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
 
 Run `moon update` once in a clean environment (or in CI) before building: since `0.4.0` this repo has registry dependencies (`moonbitstack/moontls` and friends), and a stale index makes `moon check` / `moon run` fail during dependency resolution.
 

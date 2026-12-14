@@ -4,11 +4,9 @@
 
 用 MoonBit 实现的 MQTT 3.1.1 客户端库。它不只负责报文编解码：项目同时提供协议层、会话状态机、原生 TCP 客户端、浏览器 WebSocket 客户端和命令行工具，并覆盖 QoS 0/1/2、持久会话、断线重连与在途消息恢复。
 
-## 版本状态（先说清哪一版有什么）
+## 版本状态
 
-- 注册表（mooncakes）与 git tag 上的最新版本都是 **0.4.0**，对应提交 `136bddc`（本机 `moon search` 与 `git rev-list -n 1 v0.4.0` 实测）。
-- 本文描述的是 **`main` 分支**（当前 `7e56c16`）。`main` 领先 `v0.4.0` **26 个提交**；`transport/mtls`、`examples/mtls-interop`、`examples/quickstart`、`docs/MQTT5_COVERAGE.md`、`docs/evidence/` 与性能复测只存在于 `main`，**尚未随任何版本发布**。
-- 所以：`moon add Duckweed/moon-mqtt@0.4.0` 得到的能力以 `CHANGELOG.md` 的 0.4.0 段为准；本文标【main】的条目要等下一次发布才能从注册表获得。
+当前版本 **0.5.0**，Mooncakes 注册表与 git tag `v0.5.0` 指向同一提交，本文描述的就是这一版：新增 `transport/mtls` 双向 TLS 库 API 与 `examples/mtls-interop`、`examples/quickstart`、`docs/MQTT5_COVERAGE.md`、性能基线。历史版本与每版内容见 `CHANGELOG.md`。
 
 ## 能力概览
 
@@ -18,7 +16,7 @@
 |---|---|---|---|
 | 原生应用 | TCP、域名解析、心跳、重连、发布与订阅 | Native | 已支持 |
 | 加密传输（库 API） | MQTT over TLS，校验 broker 证书 | Native / Wasm | 已支持（0.4.0 起） |
-| 双向 TLS（库 API） | 客户端证书认证、mTLS 验收与真实 broker 互操作 | Native / Wasm | 待补发布（M7）【main 已实现，0.4.0 未包含】 |
+| 双向 TLS（库 API） | 客户端证书认证、mTLS 验收与真实 broker 互操作 | Native / Wasm | 已支持（0.5.0 起） |
 | 命令行 TLS | `cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关 | Native | 待补（M6） |
 | 浏览器应用 | WebSocket、自动重连、事件回调、在线演示 | JS | 已支持 |
 | 自定义传输 | MQTT 编解码、会话状态机、QoS 状态推进 | Native / JS / Wasm / Wasm-GC | 已支持 |
@@ -38,12 +36,12 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.4.0
+moon add Duckweed/moon-mqtt@0.5.0
 ```
 
 ## 快速开始
 
-`moon add Duckweed/moon-mqtt@0.4.0` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.5.0` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 
@@ -231,9 +229,9 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模【main】：Native `300/300`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`（0.4.0 发布时是 293/234/230/230，差额来自只在 main 上的 `transport/mtls` 白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模：Native `300/300`，Wasm `241/241`，JS 与 Wasm-GC 各 `230/230`（0.4.0 发布时是 293/234/230/230，差额是 0.5.0 新增的 `transport/mtls` 白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
-首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 之后有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
+首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
 性能与稳定性另有两份可查文档：吞吐与峰值内存基线见 [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md)（`moon run examples/perf-baseline --target native` 可重跑），API 稳定性与版本兼容政策见 [`docs/API_STABILITY.md`](./docs/API_STABILITY.md)。
 

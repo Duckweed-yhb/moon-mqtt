@@ -165,7 +165,7 @@
 - [x] 真实 broker 崩溃/重启的端到端场景：客户端进程在 QoS2 PUBREC 后退出、重启加载文件快照对重发 DUP PUBLISH 去重（R3-A）；`persistence true` broker 重启后从落盘会话恢复并送达排队 QoS1/QoS2（R2-C）。
 - [x] 本机独立 WebSocket broker harness：Mosquitto `protocol websockets` listener + MQTT.js 双对端 `ws://` 往返（`scripts/check_websocket_interop.py`），本机已验证，已接入 CI（`websocket-interop` job）。
 - [x] 浏览器 E2E harness 改走本地 Mosquitto WS 端点（本机 Windows 实测 PASS），移除浏览器链路对公共 EMQX 的默认依赖；CI `browser-e2e` job 同步改为本地 broker，runner 首跑待推送后确认；公共 EMQX 仅保留兜底开关。
-- [ ] 会话保存、恢复、重放的延迟和内存基线，并与成熟客户端形成可复现对照。
+- [x] 会话保存、恢复、重放的延迟和内存基线：`examples/bench-session` 测 `save_atomic`（含 `sync=Full` + rename）、`load_client`（读 + JSON 解码 + MQTT 语义校验）与 64 条在途帧重放，每块 200 样本、单进程无网络，并读进程峰值 RSS。本机 5 轮（debug 构建、64 条在途、24534 B 快照）中位区间：写入 **1.84～2.19 ms**、读取+校验 **1.37～1.41 ms**、重放 **109～170 µs**（每帧 1.7～2.7 µs）、峰值 RSS **6996～7192 KiB**；文档 `docs/SESSION_BASELINE.md`，日志 `docs/evidence/2026-12-14-session-baseline/01-bench-session.log`。**与成熟客户端的可复现对照未做**：MQTT.js 自带的 `mqtt.Store()` 是内存实现、Paho Python 明说不落盘、Paho C 的落盘路径本机未构建也未核实，因此只给本库绝对值，不写跨实现比较。
 - [x] 异步 / 回调封装（保持 native 阻塞式 API 不变，另起一层）：`async/` 的 `AsyncClient` + 待发/事件队列已接上真实异步 IO 运行时——`transport/tls`、`transport/mtls` 用 `@socket.Tcp` 读写，`examples/tls-probe`、`examples/mtls-probe` 用 `@async.with_timeout_opt` 套每轮超时（2026-12 实测 7/7 与 5/5）。明文 native 路径继续用阻塞 `transport/`，不在本项范围。
 - [ ] 浏览器 demo 增加手动 publish 输入框（当前是 SUBACK 后自动发一条）
 

@@ -256,7 +256,7 @@ pwsh scripts/check-release.ps1
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
-性能与稳定性另有两份可查文档：吞吐与峰值内存基线见 [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md)（`moon run examples/perf-baseline --target native` 可重跑），API 稳定性与版本兼容政策见 [`docs/API_STABILITY.md`](./docs/API_STABILITY.md)。
+性能与稳定性另有三份可查文档：吞吐与峰值内存基线见 [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md)（`moon run examples/perf-baseline --target native` 可重跑），会话保存 / 恢复 / 重放的延迟与内存基线见 [`docs/SESSION_BASELINE.md`](./docs/SESSION_BASELINE.md)（`moon run examples/bench-session --target native` 可重跑），API 稳定性与版本兼容政策见 [`docs/API_STABILITY.md`](./docs/API_STABILITY.md)。
 
 集成形状另有一个只使用公开 API 的示例：`examples/downstream-app` 用 `protocol/` 与 `core/` 的公开面跑完一条六步时序（`moon run examples/downstream-app --target native`）。它是本模块里的独立包、**不是外部采用案例**，也不证明注册表消费链路；外部采用证据与 mooncakes 下载数核实见 [`docs/ADOPTION.md`](./docs/ADOPTION.md)。
 

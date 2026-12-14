@@ -23,6 +23,14 @@
   互斥 / 成对 / 缺文件三类拒绝，以及「TLS 连接失败只返回 `tls: ...` 的 Err、不回落明文」。
 - README / README_EN 补 CLI 的 TLS 用法与限制（`--snapshot` 与 TLS 互斥），能力表与「TLS 的三层说法」
   从「待补（M6）」改为「已支持」；ROADMAP 的 M6 行与 TLS 收尾项标记完成。
+- 会话保存 / 恢复 / 重放的延迟与内存基线：新增 `examples/bench-session`（单进程、无 broker、无网络，
+  纳秒级进程内时钟 + 进程自身峰值 RSS），测 `save_atomic`（含 `sync=Full` + rename）、`load_client`
+  （读 + JSON 解码 + MQTT 语义校验）与 64 条在途帧重放。本机 5 轮（debug 构建）中位区间：写入
+  1.84～2.19 ms、读取+校验 1.37～1.41 ms、重放 109～170 µs（每帧 1.7～2.7 µs）、峰值 RSS
+  6996～7192 KiB；文档 `docs/SESSION_BASELINE.md`，原始输出
+  `docs/evidence/2026-12-14-session-baseline/01-bench-session.log`。对等实现对照未做成：MQTT.js 自带的
+  `mqtt.Store()` 是内存实现、Paho Python 明说不落盘、Paho C 的落盘路径本机未构建也未核实，故只给本库
+  绝对值，不写跨实现比较（「无对等实现」这句写在文档里）。
 
 ## [0.5.0] - 2026-12-14
 

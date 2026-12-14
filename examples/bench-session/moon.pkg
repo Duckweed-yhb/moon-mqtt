@@ -1,0 +1,28 @@
+///|
+/// examples/bench-session — 会话保存 / 恢复 / 重放的延迟与峰值内存基线（native）
+///
+/// 目的不是跑分，而是给出一组可重跑的绝对值 + 口径：
+///
+/// 1. `snapshot_write`：`save_atomic`（临时文件 + sync=Full + rename）的单次耗时；
+/// 2. `snapshot_load`：`load_client`（读文件 + JSON 解码 + MQTT 语义校验）的单次耗时；
+/// 3. `replay`：恢复出的客户端重放 64 条在途帧的单次耗时；
+/// 4. 进程峰值常驻内存：被测进程自己读 PeakWorkingSetSize / VmHWM。
+///
+/// 单进程、无 broker、无网络；读数是同机同提交的纵向基线，不是与
+/// MQTT.js / Paho 的横向结论（那两个栈没有等价的可比入口）。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "bench_clock.c" ],
+)
+
+import {
+  "Duckweed/moon-mqtt/core",
+  "Duckweed/moon-mqtt/persistence",
+  "Duckweed/moon-mqtt/persistence/native",
+  "Duckweed/moon-mqtt/protocol",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+}

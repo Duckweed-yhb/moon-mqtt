@@ -241,7 +241,7 @@ Current test scale: Native `315/315`; Wasm `241/241`; JS and Wasm-GC each `230/2
 
 Run `moon update` once in a clean environment (or in CI) before building: since `0.4.0` this repo has registry dependencies (`moonbitstack/moontls` and friends), and a stale index makes `moon check` / `moon run` fail during dependency resolution.
 
-Two more checkable documents: the throughput and peak-memory baseline is in [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md) (re-run with `moon run examples/perf-baseline --target native`), and the API stability and versioning policy is in [`docs/API_STABILITY.md`](./docs/API_STABILITY.md).
+Three more checkable documents: the throughput and peak-memory baseline is in [`docs/PERFORMANCE_BASELINE.md`](./docs/PERFORMANCE_BASELINE.md) (re-run with `moon run examples/perf-baseline --target native`), the session save / restore / replay latency and memory baseline is in [`docs/SESSION_BASELINE.md`](./docs/SESSION_BASELINE.md) (re-run with `moon run examples/bench-session --target native`), and the API stability and versioning policy is in [`docs/API_STABILITY.md`](./docs/API_STABILITY.md).
 
 An integration shape also exists as a package that only uses the public API surface: `examples/downstream-app` drives a six-step sequence through `protocol/` and `core/` (`moon run examples/downstream-app --target native`). It is a package inside this module and **not an external adoption case**, and it does not prove registry-consumption; external adoption evidence and the mooncakes download count are in [`docs/ADOPTION.md`](./docs/ADOPTION.md).
 

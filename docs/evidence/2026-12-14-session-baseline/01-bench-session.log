@@ -1,0 +1,54 @@
+# moon-mqtt session save / restore / replay baseline (A2)
+# captured: 2026-12-14T15:21:07.481020+08:00
+# base commit: a91c378（测量时 examples/bench-session 尚未提交，A2 提交即入库）
+# toolchain: moon 0.1.20261126 (ccd306a 2026-11-26)
+# command: moon run examples/bench-session --target native
+# fixture: 64 in-flight QoS1 frames, 8 subscriptions, 16 inbound QoS2 ids, 24534-byte JSON
+# samples: 200 per block, 5 extra warmup, single process, no broker, no network
+# exit codes: [0, 0, 0, 0, 0]
+# ---- output ----
+=== round 1 ===
+PERF kind=fixture inflight=64 subscriptions=8 inbound_qos2=16 json_bytes=24534 samples=200
+PERF kind=snapshot_write samples=200 total_ms=389.87 min_us=1395.20 median_us=1838.30 p95_us=2560.10 max_us=6453.80 samples_per_s=512.98 ops_per_s=512.98
+PERF kind=snapshot_write file_bytes=24534
+PERF kind=snapshot_load samples=200 total_ms=289.41 min_us=1072.90 median_us=1370.80 p95_us=1989.60 max_us=3399.50 samples_per_s=691.04 ops_per_s=691.04
+PERF kind=replay samples=200 total_ms=30.60 min_us=111.50 median_us=157.10 p95_us=191.50 max_us=283.60 samples_per_s=6534.45 ops_per_s=418204.98
+PERF kind=replay frames_per_sample=64
+PERF kind=rss peak_kib=7172
+BENCH_SESSION done
+=== round 2 ===
+PERF kind=fixture inflight=64 subscriptions=8 inbound_qos2=16 json_bytes=24534 samples=200
+PERF kind=snapshot_write samples=200 total_ms=422.18 min_us=1504.90 median_us=1924.90 p95_us=3277.90 max_us=9611.10 samples_per_s=473.73 ops_per_s=473.73
+PERF kind=snapshot_write file_bytes=24534
+PERF kind=snapshot_load samples=200 total_ms=291.79 min_us=1111.40 median_us=1395.80 p95_us=1882.00 max_us=2958.40 samples_per_s=685.42 ops_per_s=685.42
+PERF kind=replay samples=200 total_ms=23.26 min_us=88.70 median_us=108.70 p95_us=179.00 max_us=274.50 samples_per_s=8596.08 ops_per_s=550149.57
+PERF kind=replay frames_per_sample=64
+PERF kind=rss peak_kib=7120
+BENCH_SESSION done
+=== round 3 ===
+PERF kind=fixture inflight=64 subscriptions=8 inbound_qos2=16 json_bytes=24534 samples=200
+PERF kind=snapshot_write samples=200 total_ms=460.01 min_us=1519.60 median_us=2166.50 p95_us=3389.90 max_us=8750.00 samples_per_s=434.76 ops_per_s=434.76
+PERF kind=snapshot_write file_bytes=24534
+PERF kind=snapshot_load samples=200 total_ms=291.41 min_us=1066.30 median_us=1381.00 p95_us=2083.50 max_us=2725.20 samples_per_s=686.29 ops_per_s=686.29
+PERF kind=replay samples=200 total_ms=32.91 min_us=104.60 median_us=169.50 p95_us=234.80 max_us=367.90 samples_per_s=6076.23 ops_per_s=388879.26
+PERF kind=replay frames_per_sample=64
+PERF kind=rss peak_kib=7184
+BENCH_SESSION done
+=== round 4 ===
+PERF kind=fixture inflight=64 subscriptions=8 inbound_qos2=16 json_bytes=24534 samples=200
+PERF kind=snapshot_write samples=200 total_ms=474.75 min_us=1540.30 median_us=2187.80 p95_us=3719.00 max_us=7721.80 samples_per_s=421.26 ops_per_s=421.26
+PERF kind=snapshot_write file_bytes=24534
+PERF kind=snapshot_load samples=200 total_ms=288.65 min_us=1125.09 median_us=1402.60 p95_us=1843.70 max_us=2421.19 samples_per_s=692.87 ops_per_s=692.87
+PERF kind=replay samples=200 total_ms=23.66 min_us=91.60 median_us=113.70 p95_us=177.30 max_us=286.10 samples_per_s=8449.76 ops_per_s=540784.89
+PERF kind=replay frames_per_sample=64
+PERF kind=rss peak_kib=7192
+BENCH_SESSION done
+=== round 5 ===
+PERF kind=fixture inflight=64 subscriptions=8 inbound_qos2=16 json_bytes=24534 samples=200
+PERF kind=snapshot_write samples=200 total_ms=414.42 min_us=1355.20 median_us=1978.20 p95_us=2741.10 max_us=6172.40 samples_per_s=482.60 ops_per_s=482.60
+PERF kind=snapshot_write file_bytes=24534
+PERF kind=snapshot_load samples=200 total_ms=296.81 min_us=1133.20 median_us=1414.30 p95_us=1949.80 max_us=2768.40 samples_per_s=673.82 ops_per_s=673.82
+PERF kind=replay samples=200 total_ms=23.64 min_us=91.80 median_us=112.70 p95_us=147.50 max_us=410.30 samples_per_s=8458.37 ops_per_s=541336.08
+PERF kind=replay frames_per_sample=64
+PERF kind=rss peak_kib=6996
+BENCH_SESSION done

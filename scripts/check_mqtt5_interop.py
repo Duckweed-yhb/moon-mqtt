@@ -210,6 +210,12 @@ def main() -> int:
     print(f"broker: {mosquitto}", flush=True)
 
     tmp = tempfile.mkdtemp(prefix="moon-mqtt5-")
+    # CI run #170（2027c3b）在 ubuntu runner 上挂在这里：runner 以 root 启动
+    # mosquitto，mosquitto 启动后会把自己掉权到 `mosquitto` 用户；mkdtemp 建的
+    # 目录是 0700、open() 写的配置是 0600，掉权后读不到配置文件，broker 根本没
+    # 起来（日志：Error: Unable to open config file /tmp/moon-mqtt5-.../mosquitto.conf.）。
+    # 这里显式给目录 0755、配置 0644，不依赖 root，也不写 `user root`。
+    os.chmod(tmp, 0o755)
     # CI 用 MOON_MQTT5_PORT 固定端口（例如 18830）；本地不给就用空闲端口。
     fixed_port = os.environ.get("MOON_MQTT5_PORT", "").strip()
     port = int(fixed_port) if fixed_port else free_port()
@@ -218,6 +224,7 @@ def main() -> int:
         f.write(f"listener {port} 127.0.0.1\n")
         f.write("allow_anonymous true\n")
         f.write("persistence false\n")
+    os.chmod(conf, 0o644)
     log_path = os.path.join(tmp, "broker.log")
     log = open(log_path, "w", encoding="utf-8")
 
@@ -229,6 +236,7 @@ def main() -> int:
     try:
         deadline = time.time() + 15
         ready = False
+        text = ""
         while time.time() < deadline:
             broker.poll()
             text = open(log_path, encoding="utf-8", errors="replace").read()
@@ -239,8 +247,20 @@ def main() -> int:
             if broker.returncode is not None:
                 break
             time.sleep(0.1)
-        if not checker.check("broker-started", ready, f"port={port} log={text[:200].replace(chr(10), ' | ')}"):
+        if not ready:
+            checker.check(
+                "broker-started",
+                False,
+                f"port={port} exit={broker.returncode} "
+                f"first={text[:200].replace(chr(10), ' | ')}",
+            )
+            # 不只打一句 FAIL：把 mosquitto 最后 10 行原样写进日志，下一次红点
+            # 能直接从 harness 输出读出根因，不用再等 artifact。
+            print("---- mosquitto output (last 10 lines) ----", flush=True)
+            for line in text.splitlines()[-10:]:
+                print("broker:", line, flush=True)
             return finish(checker)
+        checker.check("broker-started", True, f"port={port}")
 
         # 先 3.1.1
         r4 = run_example(port, 4)

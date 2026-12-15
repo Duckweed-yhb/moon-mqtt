@@ -468,12 +468,31 @@ def main() -> int:
         lines = verify_properties_lines(r5.stdout, checker, "level5")
         checker.check("level5-properties-lines", lines >= 4, f"verified {lines} PROPERTIES lines")
 
-        # broker 侧日志：两级别都认出来
+        # broker 侧日志：两级别都认出来。
+        # 注意 Mosquitto 2.0.x 与 2.1.x 对 3.1.1 的日志记号不同：run #172 的
+        # artifact 里 Ubuntu runner（mosquitto 2.0.x）对级别 4 客户端打的是
+        # `(p2, c1, k60)`（内部枚举值），本机 Mosquitto 2.1.4 打的是 `(p4, ...)`
+        # （协议级别）；5.0 两边都是 p5。这里按客户端 id 找对应行，3.1.1 接受
+        # p2 或 p4 两种写法，5.0 必须是 p5。
         text = open(log_path, encoding="utf-8", errors="replace").read()
-        checker.check("broker-log-level4", "(p4," in text,
-                      "mosquitto log has a p4 (MQTT 3.1.1, protocol level 4) client")
-        checker.check("broker-log-level5", "(p5," in text,
-                      "mosquitto log has a p5 (MQTT 5.0, protocol level 5) client")
+        line4 = next(
+            (ln for ln in text.splitlines() if "as moon-mqtt5-4-" in ln), ""
+        )
+        line5 = next(
+            (ln for ln in text.splitlines() if "as moon-mqtt5-5-" in ln), ""
+        )
+        checker.check(
+            "broker-log-level4",
+            "(p2," in line4 or "(p4," in line4,
+            "mosquitto log marks the level-4 client as p2 (2.0.x enum) or p4 "
+            "(2.1.x level); line=" + (line4.strip()[:160] or "<missing>"),
+        )
+        checker.check(
+            "broker-log-level5",
+            "(p5," in line5,
+            "mosquitto log marks the level-5 client as p5; line="
+            + (line5.strip()[:160] or "<missing>"),
+        )
         for line in text.splitlines():
             if "as moon-mqtt5-" in line or "CONNACK" in line:
                 print("broker:", line, flush=True)

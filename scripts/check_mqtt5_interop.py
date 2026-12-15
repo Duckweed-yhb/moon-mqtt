@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import os
+import pathlib
 import shutil
 import socket
 import subprocess
@@ -61,6 +62,159 @@ def free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+# 与 scripts/check_mosquitto_interop.py / scripts/check_websocket_interop.py 同一套
+# 判定：Ubuntu 的 mosquitto 包带 AppArmor 策略，enforce 模式下只放行策略里列出的
+# 配置与数据目录。临时目录里的配置会让 broker 直接 `Unable to open config file
+# /tmp/...` 退出 3——CI run #170（2027c3b）与 run #171（572a5a7）在 runner 上都是
+# 这一条；只把临时目录 chmod 755 / 配置 chmod 644 不够（#171 仍红），必须识别策略
+# 并把配置落到 /etc/mosquitto。策略文件名随发行版变（22.04 没有、24.04 是
+# usr.sbin.mosquitto、26.04 叫 mosquitto），所以不押注文件名：先扫 /etc/apparmor.d，
+# 扫不到就直接拿 broker 试读一份 /tmp 配置，用实测结果决定走哪条路径。
+APPARMOR_DIR = pathlib.Path("/etc/apparmor.d")
+APPARMOR_FORCE_ENV = "MOON_MQTT_APPMARMOR"  # force / off，便于手工复现
+BROKER_CONF_DIR = pathlib.Path("/etc/mosquitto")
+SANDBOX_CACHE: dict[str, bool] = {}
+
+
+def annotate(message: str) -> None:
+    """失败首行落成 check-run 注解（Actions 日志要认证才能下载，注解匿名可读）。"""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    head = " ".join(message.strip().splitlines()[:1]) or message.strip()
+    print(f"::error::{head[:900]}", flush=True)
+
+
+def sudo_available() -> bool:
+    if shutil.which("sudo") is None:
+        return False
+    return subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
+
+
+def apparmor_profiles() -> list[str]:
+    if not APPARMOR_DIR.is_dir():
+        return []
+    return sorted(
+        entry.name for entry in APPARMOR_DIR.glob("*mosquitto*") if entry.is_file()
+    )
+
+
+def config_rejected(broker: str, conf: pathlib.Path, wait: float = 1.0) -> bool:
+    """让 broker 试读一份配置：起不来且报 Unable to open config file 即被拦。"""
+    probe = subprocess.Popen(
+        [broker, "-c", str(conf)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    try:
+        output, _ = probe.communicate(timeout=wait)
+    except subprocess.TimeoutExpired:
+        probe.terminate()
+        try:
+            probe.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            probe.kill()
+            probe.communicate()
+        return False  # 能跑住说明这份配置读得进来
+    return probe.returncode == 3 and "Unable to open config file" in (output or "")
+
+
+def probe_temp_config(broker: str) -> bool:
+    """扫不到策略文件时实测一次：临时目录里的配置能不能被 broker 读到。"""
+    probe_dir = pathlib.Path(tempfile.mkdtemp(prefix="moon-mqtt5-probe-"))
+    try:
+        conf = probe_dir / "probe.conf"
+        conf.write_text(
+            f"listener {free_port()} 127.0.0.1\n"
+            "allow_anonymous true\n"
+            "persistence false\n",
+            encoding="utf-8",
+        )
+        return config_rejected(broker, conf)
+    finally:
+        shutil.rmtree(probe_dir, ignore_errors=True)
+
+
+def broker_sandboxed(broker: str) -> bool:
+    """broker 是否只能读策略目录里的配置；同一进程内按 broker 路径缓存。"""
+    if broker in SANDBOX_CACHE:
+        return SANDBOX_CACHE[broker]
+    force = os.environ.get(APPARMOR_FORCE_ENV, "").strip().lower()
+    if force == "off":
+        result = False
+    elif force == "force":
+        result = True
+    elif not sudo_available():
+        result = False
+    elif apparmor_profiles():
+        result = True
+    else:
+        result = probe_temp_config(broker)
+    SANDBOX_CACHE[broker] = result
+    return result
+
+
+def sandbox_summary(broker: str) -> str:
+    """一行说明本轮走了哪条路径，CI 日志里直接能对账。"""
+    restricted = broker_sandboxed(broker)
+    return (
+        f"broker config path: {'policy dirs' if restricted else 'temp dir'} "
+        f"(sudo={'yes' if sudo_available() else 'no'}, "
+        f"apparmor profiles={', '.join(apparmor_profiles()) or 'none'})"
+    )
+
+
+def ensure_broker_dir(path: pathlib.Path, mode: str) -> None:
+    """策略只放行固定目录，包没建好时补建一次（幂等）。"""
+    if path.is_dir():
+        return
+    subprocess.run(
+        ["sudo", "-n", "install", "-d", "-m", mode, str(path)],
+        check=True,
+        capture_output=True,
+    )
+
+
+def place_config(
+    text: str, name: str, directory: pathlib.Path, broker: str
+) -> tuple[pathlib.Path, bool]:
+    """落一份 broker 配置，返回 (路径, 是否需要 sudo 清理)。
+
+    被策略限制时写到 /etc/mosquitto（root 拥有、644 可读），broker 本身仍是
+    普通用户，读配置不需要提权。临时目录分支也显式 chmod 644，并在调用方把
+    目录 chmod 755：即使没有 AppArmor，掉权到 mosquitto 用户的 broker 也读得到。
+    """
+    if not broker_sandboxed(broker):
+        path = directory / name
+        path.write_text(text, encoding="utf-8")
+        os.chmod(path, 0o644)
+        return path, False
+    ensure_broker_dir(BROKER_CONF_DIR, "755")
+    path = BROKER_CONF_DIR / name
+    subprocess.run(
+        ["sudo", "-n", "tee", str(path)],
+        input=text,
+        text=True,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["sudo", "-n", "chmod", "644", str(path)],
+        check=True,
+        capture_output=True,
+    )
+    return path, True
+
+
+def drop_config(path: pathlib.Path, needs_sudo: bool) -> None:
+    if needs_sudo:
+        subprocess.run(
+            ["sudo", "-n", "rm", "-f", str(path)], check=False, capture_output=True
+        )
 
 
 def decode_varint(data: bytes, pos: int) -> tuple[int, int]:
@@ -132,6 +286,7 @@ class Checker:
         self.passed = 0
         self.failed = 0
         self.messages: list[str] = []
+        self.first_failure = ""
 
     def check(self, name: str, condition: bool, detail: str = "") -> bool:
         self.executed += 1
@@ -140,6 +295,8 @@ class Checker:
             print(f"PASS {name}" + (f" :: {detail}" if detail else ""), flush=True)
         else:
             self.failed += 1
+            if not self.first_failure:
+                self.first_failure = f"{name} :: {detail}" if detail else name
             print(f"FAIL {name}" + (f" :: {detail}" if detail else ""), flush=True)
         return condition
 
@@ -208,29 +365,38 @@ def main() -> int:
         print("MQTT5_INTEROP executed=1 passed=0 failed=1", flush=True)
         return 1
     print(f"broker: {mosquitto}", flush=True)
+    print(sandbox_summary(mosquitto), flush=True)
 
     tmp = tempfile.mkdtemp(prefix="moon-mqtt5-")
-    # CI run #170（2027c3b）在 ubuntu runner 上挂在这里：runner 以 root 启动
-    # mosquitto，mosquitto 启动后会把自己掉权到 `mosquitto` 用户；mkdtemp 建的
-    # 目录是 0700、open() 写的配置是 0600，掉权后读不到配置文件，broker 根本没
-    # 起来（日志：Error: Unable to open config file /tmp/moon-mqtt5-.../mosquitto.conf.）。
-    # 这里显式给目录 0755、配置 0644，不依赖 root，也不写 `user root`。
+    # 两层原因都要处理：
+    # 1) run #170（2027c3b）：runner 上以 root 启动的 mosquitto 会掉权到 `mosquitto`
+    #    用户，mkdtemp 建的 0700 目录与 0600 配置读不到 → 显式 chmod 755 / 644，
+    #    不依赖 root、也不写 `user root`；
+    # 2) run #171（572a5a7）：chmod 之后仍报 `Unable to open config file`，因为
+    #    Ubuntu 的 AppArmor 策略不放行 /tmp 里的配置 → 由 place_config 识别并在
+    #    需要时把配置落到 /etc/mosquitto（与其它两个 Mosquitto harness 同一套做法）。
     os.chmod(tmp, 0o755)
     # CI 用 MOON_MQTT5_PORT 固定端口（例如 18830）；本地不给就用空闲端口。
     fixed_port = os.environ.get("MOON_MQTT5_PORT", "").strip()
     port = int(fixed_port) if fixed_port else free_port()
-    conf = os.path.join(tmp, "mosquitto.conf")
-    with open(conf, "w", encoding="utf-8") as f:
-        f.write(f"listener {port} 127.0.0.1\n")
-        f.write("allow_anonymous true\n")
-        f.write("persistence false\n")
-    os.chmod(conf, 0o644)
+    conf_text = (
+        f"listener {port} 127.0.0.1\n"
+        "allow_anonymous true\n"
+        "persistence false\n"
+    )
+    conf, conf_sudo = place_config(
+        conf_text,
+        f"moon-mqtt5-{os.getpid()}.conf",
+        pathlib.Path(tmp),
+        mosquitto,
+    )
+    print(f"broker config: {conf}", flush=True)
     log_path = os.path.join(tmp, "broker.log")
     log = open(log_path, "w", encoding="utf-8")
 
     checker = Checker()
     broker = subprocess.Popen(
-        [mosquitto, "-c", conf, "-v"],
+        [mosquitto, "-c", str(conf), "-v"],
         cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
     )
     try:
@@ -259,6 +425,14 @@ def main() -> int:
             print("---- mosquitto output (last 10 lines) ----", flush=True)
             for line in text.splitlines()[-10:]:
                 print("broker:", line, flush=True)
+            err_line = next(
+                (line for line in text.splitlines() if "Error" in line),
+                next((line for line in text.splitlines() if line.strip()), ""),
+            )
+            annotate(
+                "mqtt5 interop broker-started failed: "
+                + (err_line.strip() or "no broker output")
+            )
             return finish(checker)
         checker.check("broker-started", True, f"port={port}")
 
@@ -310,6 +484,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             broker.kill()
         log.close()
+        drop_config(conf, conf_sudo)
 
     return finish(checker)
 
@@ -319,6 +494,8 @@ def finish(checker: Checker) -> int:
         f"MQTT5_INTEROP executed={checker.executed} passed={checker.passed} failed={checker.failed}",
         flush=True,
     )
+    if checker.failed > 0 and checker.first_failure:
+        annotate("MQTT5_INTEROP failed: " + checker.first_failure)
     return 0 if checker.failed == 0 else 1
 
 

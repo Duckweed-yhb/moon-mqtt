@@ -1,6 +1,6 @@
 name = "Duckweed/moon-mqtt"
 
-version = "0.7.1"
+version = "0.7.2"
 
 description = "moon-mqtt：MoonBit 生态的 MQTT 3.1.1 客户端库——QoS0/1/2、持久会话恢复、core/ 纯计算状态机（四后端可测）、浏览器 WebSocket 高层 API；MQTT 5.0 的 M5.1 版本协商与 M5.2 Properties 框架已落地，M5.3 待补"
 

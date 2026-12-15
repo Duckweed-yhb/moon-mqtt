@@ -210,7 +210,9 @@ def main() -> int:
     print(f"broker: {mosquitto}", flush=True)
 
     tmp = tempfile.mkdtemp(prefix="moon-mqtt5-")
-    port = free_port()
+    # CI 用 MOON_MQTT5_PORT 固定端口（例如 18830）；本地不给就用空闲端口。
+    fixed_port = os.environ.get("MOON_MQTT5_PORT", "").strip()
+    port = int(fixed_port) if fixed_port else free_port()
     conf = os.path.join(tmp, "mosquitto.conf")
     with open(conf, "w", encoding="utf-8") as f:
         f.write(f"listener {port} 127.0.0.1\n")

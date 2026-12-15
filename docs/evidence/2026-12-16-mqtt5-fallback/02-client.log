@@ -1,0 +1,20 @@
+# moon-mqtt examples/live_mqtt5_fallback — client stdout/stderr and exit code
+# captured: 2026-12-15T15:15:38.755116+08:00
+# base commit: aad5044（2026-10 仓；0.7.2 发布提交随后）
+# toolchain: moon 0.1.20261126 (ccd306a 2026-11-26)
+# stub: python scripts/stub_broker_311.py --port 51738
+# command: moon run examples/live_mqtt5_fallback --target native -- 127.0.0.1 51738
+# exit code: 0
+# ---- stdout ----
+PROBE connect level=5 name=MQTT 5.0
+PROBE connack reason=132 properties_bytes=0 session_present=false
+NEGOTIATED level=4 (fallback from 5)
+RECONNECT level=4 name=MQTT 3.1.1
+CONNACK level=4 accepted=true session_present=false
+SUBACK packet_id=1 accepted=true
+PUBLISH packet_id=2 qos=1 payload_bytes=11
+PUBACK packet_id=2
+ECHO topic=moon/mqtt5/echo payload=fallback-ok payload_bytes=11
+DISCONNECT level=4
+DONE fallback=4
+# ---- stderr ----

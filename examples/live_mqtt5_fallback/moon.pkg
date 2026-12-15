@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5_fallback — MQTT 5.0 → 3.1.1 降级真链路探针（M5.1）
+///
+/// 先以级别 5 发 CONNECT 拿 0x84（Unsupported Protocol Version），
+/// `negotiate_protocol_level` 判定退回 4，再以级别 4 重连走完一次 QoS1 往返。
+/// 对端是 scripts/stub_broker_311.py（只认级别 4 的测试桩），不是互操作对端；
+/// 真实 broker 上的两级别往返见 examples/live_mqtt5 与 scripts/check_mqtt5_interop.py。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

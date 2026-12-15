@@ -6,7 +6,7 @@ An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a
 
 ## Release status
 
-The current version is **0.7.0**; the Mooncakes registry and git tag `v0.7.0` point at the same commit, and this document describes that version: it lands the MQTT 5.0 **M5.1 version negotiation** and **M5.2 Properties framework** — configurable CONNECT protocol level 4/5, level negotiation from CONNACK, variable-length Properties Length read / skip / passthrough (no property is interpreted) — with two real round trips against Mosquitto 2.1.4, one at 3.1.1 and one at 5.0 (`examples/live_mqtt5`, evidence in `docs/evidence/2026-12-15-mqtt5-properties/`). **M5.3 is pending**: 5.0 property semantics, the reason-code table and subscription/session semantics are still unsupported; the only protocol version advertised as supported is still 3.1.1, and the default entry points and high-level clients still send level 4. The `0.6.0` CLI TLS (M6) and session baseline and the `0.5.0` mutual-TLS library API remain. Per-version details are in `CHANGELOG.md`.
+The current version is **0.7.2**; the Mooncakes registry and git tag `v0.7.2` point at the same commit, and this document describes that version. On top of the MQTT 5.0 **M5.1 version negotiation** and **M5.2 Properties framework** shipped in 0.7.0, 0.7.2 only adds evidence and CI wiring: `examples/live_mqtt5_fallback` sends level 5 to a level-4-only stub broker (`scripts/stub_broker_311.py`), receives 0x84, negotiates back to 4 and reconnects at level 4 for a full QoS1 round trip (exit code 0, evidence in `docs/evidence/2026-12-16-mqtt5-fallback/`); `scripts/check_mqtt5_interop.py` and `scripts/check_mqtt5_fallback.py` are wired into the CI `mqtt5-interop` job (Mosquitto installed via apt and started on fixed port 18830; if installation fails the step prints an explicit SKIP and fails — never disguised as success). **The stub is not an interoperability peer**; real-broker evidence remains the two Mosquitto 2.1.4 round trips at 3.1.1 and 5.0 (`docs/evidence/2026-12-15-mqtt5-properties/`). **M5.3 is pending**: 5.0 property semantics, the reason-code table and subscription/session semantics are still unsupported; the only protocol version advertised as supported is still 3.1.1, and the default entry points and high-level clients still send level 4. The `0.6.0` CLI TLS (M6) and session baseline and the `0.5.0` mutual-TLS library API remain; 0.7.1 only fixed README wording and the package description. Per-version details are in `CHANGELOG.md`.
 
 | Scenario | Capabilities | Target | Status |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Status is one of three words: **Supported** / **Pending** (an M-id is mandatory)
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.1
+moon add Duckweed/moon-mqtt@0.7.2
 ```
 
 ## Quick start
@@ -239,7 +239,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `328/328`; Wasm `254/254`; JS and Wasm-GC each `243/243` (the 0.4.0 release was 293/234/230/230; 0.5.0 added the `transport/mtls` white-box tests, 0.6.0 added 15 native-only CLI TLS argument tests, and 0.7.0 adds 13 M5.1/M5.2 white-box tests on every backend). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
+Current test scale: Native `330/330`; Wasm `256/256`; JS and Wasm-GC each `245/245` (the 0.4.0 release was 293/234/230/230; 0.5.0 added the `transport/mtls` white-box tests, 0.6.0 added 15 native-only CLI TLS argument tests, 0.7.0 added 13 M5.1/M5.2 white-box tests on every backend, and 0.7.2 adds 2 fallback white-box tests on every backend). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
 
 Run `moon update` once in a clean environment (or in CI) before building: since `0.4.0` this repo has registry dependencies (`moonbitstack/moontls` and friends), and a stale index makes `moon check` / `moon run` fail during dependency resolution.
 

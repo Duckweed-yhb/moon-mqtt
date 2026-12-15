@@ -2,6 +2,37 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.2] - 2026-12-16
+
+### 新增
+
+- `scripts/stub_broker_311.py`：只认协议级别 4 的极简 MQTT broker 桩（Python 标准库）。收到级别 5 的
+  CONNECT 回 5.0 布局的 CONNACK `0x84`（Unsupported Protocol Version：ack flags 0、reason 0x84、
+  空 Properties Length）；级别 4 回 `0x00` 并可走一次 QoS1 往返（SUBSCRIBE/SUBACK、PUBLISH/PUBACK、
+  按订阅回声、PINGREQ/PINGRESP、DISCONNECT）；每帧打日志并写明协议级别。**是测试夹具，不是可互操作对端**：
+  不含 QoS2 / 遗嘱 / 保留消息 / 持久会话 / 认证。
+- `examples/live_mqtt5_fallback` + `scripts/check_mqtt5_fallback.py`：5.0 → 3.1.1 降级真链路。
+  先以级别 5 发 CONNECT 收 0x84，`decode_connack_at_level(…, 5)` 落到被拒分支、
+  `negotiate_protocol_level(5, …)` 返回 4，再以级别 4 重连走完 CONNECT→CONNACK→SUBSCRIBE/SUBACK→
+  PUBLISH(QoS1)/PUBACK→收回声→回 PUBACK→DISCONNECT，进程退出码 0。本机实测
+  `MQTT5_FALLBACK executed=19 passed=19 failed=0`，证据 `docs/evidence/2026-12-16-mqtt5-fallback/`
+  （桩日志、客户端日志与退出码、harness 输出、Mosquitto 复跑；README 写明桩不是互操作对端）。
+- CI 新增 `mqtt5-interop` job：ubuntu-latest 上用 apt 装 Mosquitto 并以固定端口 18830 真跑
+  `scripts/check_mqtt5_interop.py`，再跑 `scripts/check_mqtt5_fallback.py`（桩由 python 直接起）；
+  装不上或找不到 binary 时**显式打印 `::error::SKIP …` 并 exit 1**，不用 `|| true` 伪装。
+  `scripts/check_mqtt5_interop.py` 支持 `MOON_MQTT5_PORT` 固定端口。
+- 白盒 +2（`protocol/mqtt5_test.mbt`）：0x84 CONNACK 经 `decode_connack_at_level(…, 5)` 后被拒、
+  `negotiate_protocol_level(5, …)` 返回 4；发 4 收到 0x84 则返回 Err。
+
+### 变更
+
+- 四后端 `moon test`：native 328→330、wasm 254→256、wasm-gc 243→245、js 243→245（各 +2）。
+- 文档：`docs/MQTT5_SCOPE.md` 把降级写成「真链路（桩 broker）+ 白盒」并写清桩的边界；
+  `docs/MQTT5_COVERAGE.md` 对应行与核对入口同步；ROADMAP 台账补一行；README / README_EN / DELIVERY
+  版本锚点同步到 0.7.2。
+- 行为不变：未改 `protocol/*_at_level` 语义与 3.1.1 帧布局，未做 M5.3；高层 `client/` `core/`
+  `browser/` `async/` 仍只发级别 4。
+
 ## [0.7.1] - 2026-12-15
 
 ### 修正

@@ -10,7 +10,7 @@
 **待补**；唯一列为永久不做的是「5.0 全量 reason code 一次性铺开」。M5.1 / M5.2 / M5.3
 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态（2026-12-15，0.7.0）
+## 当前状态（2026-12-16，0.7.2）
 
 - **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
   level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。
@@ -34,6 +34,14 @@
   CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→收回声→DISCONNECT，两级别退出码 0；
   5.0 的 CONNACK 实发 11 字节属性被跳过并逐字节核对，broker 日志认到 `p4`/`p5` 两种客户端。
   日志 `docs/evidence/2026-12-15-mqtt5-properties/01-mqtt5-interop.log`。
+- **降级是「真链路（桩 broker）+ 白盒」**（0.7.2）：白盒在 `protocol/mqtt5_test.mbt`——0x84 的
+  CONNACK 经 `decode_connack_at_level(…, 5)` 落到被拒分支后 `negotiate_protocol_level(5, …)`
+  返回 4，而发 4 却收到 0x84 是 Err；真链路在 `examples/live_mqtt5_fallback` 对
+  `scripts/stub_broker_311.py`——先以级别 5 发 CONNECT 收到 5.0 布局的 `0x84`，再以级别 4
+  重连走完一次 QoS1 往返，进程退出码 0，桩日志逐帧记下两段连接的协议级别，证据
+  `docs/evidence/2026-12-16-mqtt5-fallback/`。**这个桩只认级别 4，是测试夹具不是可互操作
+  对端**：不实现 QoS2 / 遗嘱 / 保留消息 / 持久会话 / 认证，也不被任何互操作结论引用；
+  真实 broker 的两级别往返仍由 `scripts/check_mqtt5_interop.py` 对 Mosquitto 2.1.4 跑。
 
 ## 5.0 相对 3.1.1 的结构差异（接入点与已落地区域）
 

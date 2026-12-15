@@ -626,3 +626,84 @@ jobs:
           set -o pipefail
           python3 scripts/check_websocket_interop.py 2>&1 | tee /tmp/websocket-interop.log
           grep -Eq "WEBSOCKET_INTEROP executed=1 ws=1" /tmp/websocket-interop.log
+
+  mqtt5-interop:
+    name: MQTT 5.0 M5.1/M5.2 negotiation, properties and 3.1.1 fallback
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # 固定端口：harness 把 Mosquitto 监听起在这上面（本地没给这个变量时用空闲端口）。
+      MOON_MQTT5_PORT: "18830"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MoonBit
+        id: setup-moonbit
+        if: runner.os != 'Windows'
+        uses: hustcer/setup-moonbit@v1
+        continue-on-error: true
+      - name: Install MoonBit (fallback, Unix)
+        if: steps.setup-moonbit.outcome == 'failure' && runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          url=https://cli.moonbitlang.com/install/unix.sh
+          for attempt in 1 2 3 4; do
+            echo "::notice::moonbit install attempt $attempt"
+            if curl -fsSL --max-time 120 "$url" | bash; then
+              echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+              "$HOME/.moon/bin/moon" version
+              exit 0
+            fi
+            echo "::warning::moonbit install attempt $attempt failed"
+            if [ "$attempt" = "4" ]; then
+              echo "::error::moonbit install failed after 4 attempts"
+              exit 1
+            fi
+            sleep $((20 * attempt))
+          done
+      - name: Sync registry index
+        shell: bash
+        run: moon update
+      - name: Build MQTT 5.0 probes
+        run: |
+          moon build examples/live_mqtt5 --target native
+          moon build examples/live_mqtt5_fallback --target native
+      # 铁律：这一步必须真跑。装不上就显式打 SKIP 并让步骤红——不许 || true 或吞错。
+      - name: Install Mosquitto broker
+        run: |
+          if ! sudo apt-get update; then
+            echo "::error::SKIP mqtt5-mosquitto-install-failed: apt-get update failed on this runner; MQTT 5.0 interop NOT verified"
+            exit 1
+          fi
+          if ! sudo apt-get install -y mosquitto; then
+            echo "::error::SKIP mqtt5-mosquitto-install-failed: apt-get install mosquitto failed on this runner; MQTT 5.0 interop NOT verified"
+            exit 1
+          fi
+          if command -v mosquitto >/dev/null 2>&1; then
+            mosquitto -h 2>&1 | head -1
+          elif test -x /usr/sbin/mosquitto; then
+            echo "/usr/sbin" >> "$GITHUB_PATH"
+            /usr/sbin/mosquitto -h 2>&1 | head -1
+          else
+            echo "::error::SKIP mqtt5-mosquitto-not-found: mosquitto binary missing after install; MQTT 5.0 interop NOT verified"
+            exit 1
+          fi
+      - name: Run MQTT 3.1.1 / 5.0 interop harness against Mosquitto
+        run: |
+          set -o pipefail
+          python3 scripts/check_mqtt5_interop.py 2>&1 | tee /tmp/mqtt5-interop.log
+          grep -Eq "MQTT5_INTEROP executed=[0-9]+ passed=[0-9]+ failed=0" /tmp/mqtt5-interop.log
+      - name: Run MQTT 5.0 to 3.1.1 fallback harness against stub broker
+        run: |
+          set -o pipefail
+          python3 scripts/check_mqtt5_fallback.py 2>&1 | tee /tmp/mqtt5-fallback.log
+          grep -Eq "MQTT5_FALLBACK executed=[0-9]+ passed=[0-9]+ failed=0" /tmp/mqtt5-fallback.log
+      - name: Upload MQTT 5.0 interop logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mqtt5-interop-logs
+          path: |
+            /tmp/mqtt5-interop.log
+            /tmp/mqtt5-fallback.log
+          if-no-files-found: warn

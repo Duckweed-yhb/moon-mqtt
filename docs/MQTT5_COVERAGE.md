@@ -7,7 +7,7 @@
 设计取舍与分期顺序见 [`MQTT5_SCOPE.md`](./MQTT5_SCOPE.md)；本文只做覆盖度盘点。
 
 判定口径：**已支持**＝有实现代码 + 自动测试或真实链路证据；**未支持**＝没有入口，
-并给出「为什么能这么说」的可核对位置。全部条目在本轮（2026-12-15）核对过。
+并给出「为什么能这么说」的可核对位置。全部条目在本轮（2026-12-16）核对过。
 
 本表用词与对外的三态只做一种对应：本表的「未支持」= README 三态里的**待补**（带
 M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四种状态。
@@ -16,7 +16,7 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
 
 | 项 | 状态 | 证据 |
 | --- | --- | --- |
-| CONNECT 协议级别 = 5（M5.1） | 已支持（0.7.0） | `protocol/connect.mbt` 的 `encode_connect_at_level(pkt, level)` 可写 4 或 5，`decode_connack_at_level(data, level)` 按级别解 CONNACK，`negotiate_protocol_level` 按 CONNACK 判版；`protocol_level_name(5)` 返回 `Some("MQTT 5.0")`，`protocol/version_test.mbt` 与 `protocol/mqtt5_test.mbt` 有断言；真实 Mosquitto 2.1.4 上一轮 5.0 会话退出码 0（`docs/evidence/2026-12-15-mqtt5-properties/`）。默认入口 `encode_connect` 仍写 4，高层客户端仍只发 3.1.1 |
+| CONNECT 协议级别 = 5（M5.1） | 已支持（0.7.0） | `protocol/connect.mbt` 的 `encode_connect_at_level(pkt, level)` 可写 4 或 5，`decode_connack_at_level(data, level)` 按级别解 CONNACK，`negotiate_protocol_level` 按 CONNACK 判版；`protocol_level_name(5)` 返回 `Some("MQTT 5.0")`，`protocol/version_test.mbt` 与 `protocol/mqtt5_test.mbt` 有断言；真实 Mosquitto 2.1.4 上一轮 5.0 会话退出码 0（`docs/evidence/2026-12-15-mqtt5-properties/`）；降级（发 5 收 0x84 → 退回 4 → 重连走通）有白盒与对 `scripts/stub_broker_311.py`（只认级别 4 的测试桩，**不是可互操作对端**）的真链路（`docs/evidence/2026-12-16-mqtt5-fallback/`）。默认入口 `encode_connect` 仍写 4，高层客户端仍只发 3.1.1 |
 | 5.0 的 Properties 长度框架（M5.2） | 已支持（0.7.0） | `protocol/properties.mbt`：`read_properties_length` / `skip_properties` / `encode_properties`，只读变长长度与整段跳过/透传；边界白盒 0 / 127 / 128 / 四字节 / 超长 / 截断在 `protocol/mqtt5_test.mbt`；5.0 报文的按级别编解码在 CONNECT/SUBSCRIBE/PUBLISH 插入 0 长度占位、在 CONNACK/SUBACK/PUBLISH/PUBACK 跳过并透传属性字节 |
 | 5.0 的属性语义（逐个属性解释） | 未支持 | 本仓不解释任何属性标识符与值——`protocol/properties.mbt` 只有跳读与透传，第二节逐项全部未支持 |
 | 5.0 原因码（PUBACK/PUBREC/PUBREL/PUBCOMP/SUBACK/UNSUBACK/CONNACK 的原因码表） | 未支持 | 现只有 3.1.1 的 `ConnectReturnCode` / `SubAckCode` 子集 |
@@ -56,7 +56,11 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
 - `protocol/version_test.mbt`：`protocol_level_name(5)` 必须是 `Some("MQTT 5.0")`，而
   `is_mqtt_311_level(5)` 必须是 `false`（对外受支持版本仍只 3.1.1）；
 - `protocol/mqtt5_test.mbt`：Properties Length 边界（0 / 127 / 128 / 四字节 / 超长 / 截断）、
-  跳读与透传字节不变、`decode_connack_at_level(…, 5)` 的返回码与属性透传；
+  跳读与透传字节不变、`decode_connack_at_level(…, 5)` 的返回码与属性透传、0x84 降级判版；
+- `python scripts/check_mqtt5_fallback.py`：对只认级别 4 的桩 broker 跑 5 → 0x84 → 4 重连往返
+  （`MQTT5_FALLBACK executed=19 … failed=0`）；`python scripts/check_mqtt5_interop.py`：对真实
+  Mosquitto 跑 3.1.1 与 5.0 两级别往返（`MQTT5_INTEROP executed=23 … failed=0`）；两者已接进
+  CI 的 `mqtt5-interop` job；
 - `moon test --target native` 里 `protocol` 包的用例：默认 `encode_connect` 仍是级别 4；
 - 全仓检索 `topic_alias` / `reason_string` / `subscription_identifier` / `session_expiry`
   在 `protocol/`、`session/`、`core/`、`client/`、`async/` 下**仍然没有实现命中**——

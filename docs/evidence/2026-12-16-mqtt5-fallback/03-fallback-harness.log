@@ -1,0 +1,57 @@
+# check_mqtt5_fallback.py output (self-started stub on an ephemeral port)
+# captured: 2026-12-15T15:15:38.755116+08:00
+# exit code: 0
+PASS stub-started :: port=51741
+---- client stdout ----
+PROBE connect level=5 name=MQTT 5.0
+PROBE connack reason=132 properties_bytes=0 session_present=false
+NEGOTIATED level=4 (fallback from 5)
+RECONNECT level=4 name=MQTT 3.1.1
+CONNACK level=4 accepted=true session_present=false
+SUBACK packet_id=1 accepted=true
+PUBLISH packet_id=2 qos=1 payload_bytes=11
+PUBACK packet_id=2
+ECHO topic=moon/mqtt5/echo payload=fallback-ok payload_bytes=11
+DISCONNECT level=4
+DONE fallback=4
+
+PASS client-exit-0 :: exit=0
+PASS probe-sent-level-5
+PASS probe-connack-0x84
+PASS negotiated-fallback-4
+PASS reconnect-level-4
+PASS connack-level-4
+PASS suback
+PASS puback
+PASS echo
+PASS disconnect
+PASS done
+---- stub log ----
+stub broker ready: 127.0.0.1:51741 mode=mqtt311-only (stub broker (mqtt311-only))
+stub: accept from 127.0.0.1:51744
+stub: recv CONNECT protocol_level=5 client_id=moon-mqtt5-probe-1797318939653 bytes=45
+stub: sent CONNACK 0x84 Unsupported Protocol Version (5.0 layout: ack_flags=0 reason=0x84 properties_length=0) bytes=5 hex=2003008400
+stub: connection ended: ConnectionError: peer closed
+stub: accept from 127.0.0.1:51745
+stub: recv CONNECT protocol_level=4 client_id=moon-mqtt5-311-1797318939654 bytes=42
+stub: sent CONNACK 0x00 Connection Accepted (3.1.1 layout) bytes=4 hex=20020000
+stub: recv frame type=8 level=4 bytes=22
+stub: subscribe filter=moon/mqtt5/echo qos=1
+stub: sent SUBACK packet_id=1 qos=1 bytes=5 hex=9003000101
+stub: recv frame type=3 level=4 bytes=32
+stub: publish topic=moon/mqtt5/echo qos=1 packet_id=2 payload_bytes=11
+stub: sent PUBACK packet_id=2 bytes=4 hex=40020002
+stub: sent echo PUBLISH topic=moon/mqtt5/echo packet_id=1 payload_bytes=11 bytes=32 hex=321e000f6d6f6f6e2f6d717474352f6563686f000166616c6c6261636b2d6f6b
+stub: recv frame type=4 level=4 bytes=4
+stub: recv PUBACK packet_id=1
+stub: recv frame type=14 level=4 bytes=2
+stub: recv DISCONNECT level=4
+
+PASS stub-saw-level-5-connect
+PASS stub-sent-0x84
+PASS stub-saw-level-4-connect
+PASS stub-saw-level-4-subscribe
+PASS stub-saw-level-4-publish
+PASS stub-echoed-publish
+PASS stub-saw-disconnect
+MQTT5_FALLBACK executed=19 passed=19 failed=0

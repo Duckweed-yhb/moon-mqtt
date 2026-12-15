@@ -6,7 +6,7 @@
 
 ## 版本状态
 
-当前版本 **0.7.0**，Mooncakes 注册表与 git tag `v0.7.0` 指向同一提交，本文描述的就是这一版：MQTT 5.0 的 **M5.1 版本协商**与 **M5.2 Properties 框架**落地——CONNECT 级别可配 4/5、按 CONNACK 判版、属性长度的变长读取 / 跳过 / 透传（不解释属性），并有 Mosquitto 2.1.4 上 3.1.1 与 5.0 两次真实往返（`examples/live_mqtt5`、`docs/evidence/2026-12-15-mqtt5-properties/`）。**M5.3 待补**：5.0 属性语义、原因码表、订阅会话语义仍未支持；对外受支持的协议版本仍只有 3.1.1，默认入口与高层客户端仍只发级别 4。`0.6.0` 的命令行 TLS（M6）与会话基线、`0.5.0` 的双向 TLS 库 API 仍在。历史版本与每版内容见 `CHANGELOG.md`。
+当前版本 **0.7.2**，Mooncakes 注册表与 git tag `v0.7.2` 指向同一提交，本文描述的就是这一版：在 0.7.0 落地的 MQTT 5.0 **M5.1 版本协商**与 **M5.2 Properties 框架**之上，0.7.2 只补证据与 CI 接线——`examples/live_mqtt5_fallback` 对只认级别 4 的桩 broker（`scripts/stub_broker_311.py`）先发 5 拿 0x84，判版退回 4，再以级别 4 重连走完 QoS1 往返（退出码 0，证据 `docs/evidence/2026-12-16-mqtt5-fallback/`）；`scripts/check_mqtt5_interop.py` 与 `scripts/check_mqtt5_fallback.py` 已接进 CI 的 `mqtt5-interop` job（apt 装 Mosquitto 固定端口 18830 真跑，装不上就显式 SKIP 并让 job 红）。**桩不是可互操作对端**，真实 broker 的证据仍是 Mosquitto 2.1.4 上 3.1.1 与 5.0 两次往返（`docs/evidence/2026-12-15-mqtt5-properties/`）。**M5.3 待补**：5.0 属性语义、原因码表、订阅会话语义仍未支持；对外受支持的协议版本仍只有 3.1.1，默认入口与高层客户端仍只发级别 4。`0.6.0` 的命令行 TLS（M6）与会话基线、`0.5.0` 的双向 TLS 库 API 仍在；0.7.1 只修了 README 口径与包描述。历史版本与每版内容见 `CHANGELOG.md`。
 
 ## 能力概览
 
@@ -38,12 +38,12 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.1
+moon add Duckweed/moon-mqtt@0.7.2
 ```
 
 ## 快速开始
 
-`moon add Duckweed/moon-mqtt@0.7.1` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.7.2` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 
@@ -254,7 +254,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `328/328`，Wasm `254/254`，JS 与 Wasm-GC 各 `243/243`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模：Native `330/330`，Wasm `256/256`，JS 与 Wasm-GC 各 `245/245`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 

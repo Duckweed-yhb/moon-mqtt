@@ -355,3 +355,30 @@ test "puback level 5 accepts omitted or present reason and properties" {
     },
   )
 }
+
+///|
+test "5.0 connack 0x84 decodes to the refusal branch and negotiation falls back to 4" {
+  // ack flags 0x00, reason 0x84 (132 Unsupported Protocol Version), properties length 0
+  match @protocol.decode_connack_at_level([0x20, 0x03, 0x00, 132, 0x00], 5) {
+    Ok((connack, props)) => {
+      assert_true(is_unacceptable_version(connack.return_code))
+      assert_eq(props, [])
+      // 被拒分支 → 判版把 5.0 降回 3.1.1
+      assert_eq(@protocol.negotiate_protocol_level(5, connack), Ok(4))
+    }
+    Err(e) => fail(e)
+  }
+}
+
+///|
+test "sent level 4 with a 0x84 connack is an error, not a fallback" {
+  // 同一个 0x84 CONNACK，但客户端本来就发的是级别 4：没有更低版本可退，必须 Err。
+  match @protocol.decode_connack_at_level([0x20, 0x03, 0x00, 132, 0x00], 5) {
+    Ok((connack, _)) =>
+      match @protocol.negotiate_protocol_level(4, connack) {
+        Ok(level) => fail("expected Err, got Ok(" + level.to_string() + ")")
+        Err(msg) => assert_true(msg.contains("refused MQTT 3.1.1"))
+      }
+    Err(e) => fail(e)
+  }
+}

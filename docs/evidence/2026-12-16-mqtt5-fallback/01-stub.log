@@ -1,0 +1,19 @@
+stub broker ready: 127.0.0.1:51738 mode=mqtt311-only (stub broker (mqtt311-only))
+stub: accept from 127.0.0.1:51739
+stub: recv CONNECT protocol_level=5 client_id=moon-mqtt5-probe-1797318939249 bytes=45
+stub: sent CONNACK 0x84 Unsupported Protocol Version (5.0 layout: ack_flags=0 reason=0x84 properties_length=0) bytes=5 hex=2003008400
+stub: connection ended: ConnectionError: peer closed
+stub: accept from 127.0.0.1:51740
+stub: recv CONNECT protocol_level=4 client_id=moon-mqtt5-311-1797318939250 bytes=42
+stub: sent CONNACK 0x00 Connection Accepted (3.1.1 layout) bytes=4 hex=20020000
+stub: recv frame type=8 level=4 bytes=22
+stub: subscribe filter=moon/mqtt5/echo qos=1
+stub: sent SUBACK packet_id=1 qos=1 bytes=5 hex=9003000101
+stub: recv frame type=3 level=4 bytes=32
+stub: publish topic=moon/mqtt5/echo qos=1 packet_id=2 payload_bytes=11
+stub: sent PUBACK packet_id=2 bytes=4 hex=40020002
+stub: sent echo PUBLISH topic=moon/mqtt5/echo packet_id=1 payload_bytes=11 bytes=32 hex=321e000f6d6f6f6e2f6d717474352f6563686f000166616c6c6261636b2d6f6b
+stub: recv frame type=4 level=4 bytes=4
+stub: recv PUBACK packet_id=1
+stub: recv frame type=14 level=4 bytes=2
+stub: recv DISCONNECT level=4

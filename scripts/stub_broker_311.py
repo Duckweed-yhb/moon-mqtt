@@ -1,0 +1,331 @@
+"""极简 MQTT 3.1.1 broker 桩：只认协议级别 4，用来看 5.0 → 3.1.1 的降级链路。
+
+标准库实现，不开外部依赖。它只做降级验收需要的那几件事：
+
+* 收到协议级别 5 的 CONNECT → 回 5.0 布局的 CONNACK ``0x84``（Unsupported Protocol
+  Version：ack flags 0、reason 0x84、空 Properties Length ``0x00``）；
+* 收到协议级别 4 的 CONNECT → 回正常的 3.1.1 CONNACK ``0x00``，之后可以走一次
+  QoS1 往返（SUBSCRIBE/SUBACK、PUBLISH/PUBACK、按订阅回声 PUBLISH、PINGREQ/PINGRESP、
+  DISCONNECT）；
+* 其它协议级别 → 回 3.1.1 布局的 CONNACK ``0x01``（Unacceptable protocol version）后断开；
+* 每收到一个帧都打一行日志，写明帧类型与**该连接协商到的协议级别**（CONNECT 帧直接
+  从可变头里读级别字节）。
+
+它是**测试夹具，不是可互操作对端**：不实现完整 MQTT 3.1.1（没有 QoS2、保留消息、
+遗嘱、持久会话、认证），也不跟任何真实 broker 比肩。仓库的互操作证据只有真实
+Mosquitto（``scripts/check_mqtt5_interop.py``）；本桩只证明「客户端收到 0x84 后真的
+降级到 3.1.1 并把一次 QoS1 往返做完」，其它结论都不要拿它引用。
+
+用法：
+    python scripts/stub_broker_311.py --port 18831
+启动后先打印 ``stub broker ready: 127.0.0.1:<port> mode=mqtt311-only``，再逐帧打印日志。
+"""
+
+from __future__ import annotations
+
+import argparse
+import socket
+import sys
+import threading
+
+STUB_NAME = "stub broker (mqtt311-only)"
+CONNECT_LEVEL_311 = 4
+CONNECT_LEVEL_5 = 5
+CONNACK_RC_UNSUPPORTED_VERSION_5 = 0x84
+CONNACK_RC_UNSUPPORTED_VERSION_311 = 0x01
+
+
+def encode_varint(value: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte = value % 128
+        value //= 128
+        if value:
+            byte |= 0x80
+        out.append(byte)
+        if not value:
+            return bytes(out)
+
+
+def packet(head_byte: int, body: bytes) -> bytes:
+    return bytes([head_byte]) + encode_varint(len(body)) + body
+
+
+def connack_311(return_code: int) -> bytes:
+    # ack flags 0 + 3.1.1 return code
+    return packet(0x20, bytes([0x00, return_code]))
+
+
+def connack_v5_unsupported_version() -> bytes:
+    # ack flags 0 + reason 0x84 + empty Properties Length
+    return packet(0x20, bytes([0x00, CONNACK_RC_UNSUPPORTED_VERSION_5, 0x00]))
+
+
+def puback(packet_id: int) -> bytes:
+    return packet(0x40, packet_id.to_bytes(2, "big"))
+
+
+def suback(packet_id: int, granted_qos: int) -> bytes:
+    return packet(0x90, packet_id.to_bytes(2, "big") + bytes([granted_qos]))
+
+
+def publish_packet(topic: str, payload: bytes, qos: int, packet_id: int) -> bytes:
+    body = len(topic.encode("utf-8")).to_bytes(2, "big") + topic.encode("utf-8")
+    if qos > 0:
+        body += packet_id.to_bytes(2, "big")
+    body += payload
+    return packet(0x30 | ((qos & 0x03) << 1), body)
+
+
+class FrameReader:
+    """按 MQTT 固定头把一条完整报文从 socket 上读出来。"""
+
+    def __init__(self, sock: socket.socket) -> None:
+        self.sock = sock
+
+    def _read_exact(self, count: int) -> bytes:
+        chunks = []
+        got = 0
+        while got < count:
+            piece = self.sock.recv(count - got)
+            if not piece:
+                raise ConnectionError("peer closed")
+            chunks.append(piece)
+            got += len(piece)
+        return b"".join(chunks)
+
+    def next_frame(self) -> tuple[int, bytes]:
+        head = self._read_exact(1)[0]
+        multiplier = 1
+        length = 0
+        for _ in range(4):
+            byte = self._read_exact(1)[0]
+            length += (byte & 0x7F) * multiplier
+            if not (byte & 0x80):
+                break
+            multiplier *= 128
+        else:
+            raise ValueError("malformed remaining length")
+        body = self._read_exact(length) if length else b""
+        return head, body
+
+
+def _read_string(body: bytes, pos: int) -> tuple[str, int]:
+    length = int.from_bytes(body[pos:pos + 2], "big")
+    pos += 2
+    return body[pos:pos + length].decode("utf-8", "replace"), pos + length
+
+
+def _read_varint(body: bytes, pos: int) -> tuple[int, int]:
+    """读变长整数，返回 (值, 下一位置)。5.0 CONNECT 的 Properties Length 用。"""
+    multiplier = 1
+    value = 0
+    for _ in range(4):
+        byte = body[pos]
+        pos += 1
+        value += (byte & 0x7F) * multiplier
+        if not (byte & 0x80):
+            return value, pos
+        multiplier *= 128
+    raise ValueError("varint exceeds 4 bytes")
+
+
+def parse_connect(body: bytes) -> dict:
+    """CONNECT 可变头/载荷里我们关心的那点：协议级别与 client id。"""
+    protocol_name, pos = _read_string(body, 0)
+    level = body[pos]
+    pos += 1
+    flags = body[pos]
+    pos += 1
+    keep_alive = int.from_bytes(body[pos:pos + 2], "big")
+    pos += 2
+    if level == CONNECT_LEVEL_5:
+        props_len, pos = _read_varint(body, pos)
+        pos += props_len
+    client_id = ""
+    if pos < len(body):
+        client_id, pos = _read_string(body, pos)
+    return {
+        "protocol_name": protocol_name,
+        "level": level,
+        "flags": flags,
+        "keep_alive": keep_alive,
+        "client_id": client_id,
+    }
+
+
+def topic_matches(filter_: str, topic: str) -> bool:
+    f_parts = filter_.split("/")
+    t_parts = topic.split("/")
+    for i, f in enumerate(f_parts):
+        if f == "#":
+            return True
+        if i >= len(t_parts):
+            return False
+        if f != "+" and f != t_parts[i]:
+            return False
+    return len(f_parts) == len(t_parts)
+
+
+class StubConnection:
+    """一条连接：按连接记住协商到的协议级别与订阅，逐帧处理并打日志。"""
+
+    def __init__(self, sock: socket.socket, addr, log) -> None:
+        self.sock = sock
+        self.addr = addr
+        self.log = log
+        self.level: int | None = None
+        self.subscriptions: list[tuple[str, int]] = []
+        self.next_echo_id = 1
+
+    def send(self, raw: bytes, note: str) -> None:
+        self.sock.sendall(raw)
+        self.log(f"stub: sent {note} bytes={len(raw)} hex={raw.hex()}")
+
+    def serve(self) -> None:
+        reader = FrameReader(self.sock)
+        try:
+            while True:
+                head, body = reader.next_frame()
+                kind = head >> 4
+                if kind == 1:  # CONNECT
+                    info = parse_connect(body)
+                    level = info["level"]
+                    self.level = level
+                    self.log(
+                        "stub: recv CONNECT protocol_level=%d client_id=%s bytes=%d"
+                        % (level, info["client_id"] or "-", len(body) + 2)
+                    )
+                    if level == CONNECT_LEVEL_5:
+                        self.send(
+                            connack_v5_unsupported_version(),
+                            "CONNACK 0x84 Unsupported Protocol Version "
+                            "(5.0 layout: ack_flags=0 reason=0x84 properties_length=0)",
+                        )
+                        continue
+                    if level == CONNECT_LEVEL_311:
+                        self.send(
+                            connack_311(0x00),
+                            "CONNACK 0x00 Connection Accepted (3.1.1 layout)",
+                        )
+                        continue
+                    self.send(
+                        connack_311(CONNACK_RC_UNSUPPORTED_VERSION_311),
+                        "CONNACK 0x01 Unacceptable protocol version (3.1.1 layout)",
+                    )
+                    return
+                level_text = "?" if self.level is None else str(self.level)
+                self.log(
+                    "stub: recv frame type=%d level=%s bytes=%d"
+                    % (kind, level_text, len(body) + 2)
+                )
+                if kind == 8:  # SUBSCRIBE
+                    pos = 2
+                    pid = int.from_bytes(body[0:2], "big")
+                    while pos < len(body):
+                        topic, pos = _read_string(body, pos)
+                        qos = body[pos] & 0x03
+                        pos += 1
+                        self.subscriptions.append((topic, qos))
+                        self.log("stub: subscribe filter=%s qos=%d" % (topic, qos))
+                    granted = 1
+                    self.send(suback(pid, granted), "SUBACK packet_id=%d qos=%d" % (pid, granted))
+                elif kind == 3:  # PUBLISH
+                    qos = (head >> 1) & 0x03
+                    topic, pos = _read_string(body, 0)
+                    pid = 0
+                    if qos > 0:
+                        pid = int.from_bytes(body[pos:pos + 2], "big")
+                        pos += 2
+                    payload = body[pos:]
+                    self.log(
+                        "stub: publish topic=%s qos=%d packet_id=%d payload_bytes=%d"
+                        % (topic, qos, pid, len(payload))
+                    )
+                    if qos == 1:
+                        self.send(puback(pid), "PUBACK packet_id=%d" % pid)
+                    for filter_, _qos in self.subscriptions:
+                        if topic_matches(filter_, topic):
+                            echo_id = self.next_echo_id
+                            self.next_echo_id += 1
+                            echo = publish_packet(topic, payload, 1, echo_id)
+                            self.send(
+                                echo,
+                                "echo PUBLISH topic=%s packet_id=%d payload_bytes=%d"
+                                % (topic, echo_id, len(payload)),
+                            )
+                elif kind == 12:  # PINGREQ
+                    self.send(packet(0xD0, b""), "PINGRESP")
+                elif kind == 14:  # DISCONNECT
+                    self.log("stub: recv DISCONNECT level=%s" % level_text)
+                    return
+                elif kind == 4:  # PUBACK（客户端确认回声），只记日志
+                    pid = int.from_bytes(body[0:2], "big")
+                    self.log("stub: recv PUBACK packet_id=%d" % pid)
+                else:
+                    self.log("stub: ignore frame type=%d" % kind)
+        except (ConnectionError, OSError, ValueError) as exc:
+            self.log("stub: connection ended: %s: %s" % (type(exc).__name__, exc))
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+class StubBroker:
+    def __init__(self, host: str, port: int, log) -> None:
+        self.host = host
+        self.log = log
+        self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._listener.bind((host, port))
+        self._listener.listen(8)
+        self.port = self._listener.getsockname()[1]
+
+    def serve_forever(self) -> None:
+        while True:
+            try:
+                sock, addr = self._listener.accept()
+            except OSError:
+                return
+            self.log("stub: accept from %s:%d" % (addr[0], addr[1]))
+            connection = StubConnection(sock, addr, self.log)
+            threading.Thread(target=connection.serve, daemon=True).start()
+
+    def close(self) -> None:
+        try:
+            self._listener.close()
+        except OSError:
+            pass
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=18831)
+    args = parser.parse_args()
+
+    def log(line: str) -> None:
+        print(line, flush=True)
+
+    broker = StubBroker(args.host, args.port, log)
+    print(
+        "stub broker ready: %s:%d mode=mqtt311-only (%s)"
+        % (args.host, broker.port, STUB_NAME),
+        flush=True,
+    )
+    try:
+        broker.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        broker.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

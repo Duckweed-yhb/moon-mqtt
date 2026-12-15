@@ -38,12 +38,12 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.0
+moon add Duckweed/moon-mqtt@0.7.1
 ```
 
 ## 快速开始
 
-`moon add Duckweed/moon-mqtt@0.7.0` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.7.1` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 
@@ -146,7 +146,7 @@ python -m http.server 8765
 - Keep Alive、PINGREQ / PINGRESP 与连接超时；
 - 订阅、取消订阅、遗嘱、保留消息等协议字段；
 - 分片输入、粘包、畸形剩余长度、非法固定头标志、UTF-8 禁止字符（NUL、代理区、非字符）与主题名/过滤器边界检查；帧尾多余字节按坏帧拒绝。
-- MQTT 5.0 的边界以上面「MQTT 5.0 的边界」一段为准：逐属性状态与证据位置在 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md)，分期判据在 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)；本仓不解析 5.0 报文。
+- MQTT 5.0 的边界以上面「MQTT 5.0 的边界」一段为准：逐属性状态与证据位置在 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md)，分期判据在 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)；本仓不解释 5.0 属性语义——M5.2 只读长度、跳过并原样透传属性字节，5.0 帧只在 `protocol/*_at_level` 的显式入口解析。
 - TLS / mTLS 的三层说法以上面「TLS 的三层说法」一段为准，细节与证据见 [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md)。提到「用例数」时按 4 个用例中 3 个为真实服务端互操作（受信证书成功握手 / 缺证书被拒 `certificate_required` / 不受信 CA 被拒 `unknown_ca`）、1 个（私钥不匹配）在客户端本地即拒的口径，不把后者算进互操作。
 
 ### MQTT over TLS
@@ -264,7 +264,7 @@ pwsh scripts/check-release.ps1
 
 ## 已知边界
 
-- MQTT 5.0：核心实现为 3.1.1，5.0 报文与属性语义全部未实现（待补，M5.1 → M5.3；“5.0 全量 reason code 一次性铺开”为永久不做），见上面「MQTT 5.0 的边界」；
+- MQTT 5.0：核心实现为 3.1.1。M5.1 版本协商与 M5.2 Properties 框架已随 0.7.0 落地（只读长度、跳过、透传，不解释属性）；M5.3 的原因码表、属性语义、AUTH 与共享订阅仍待补，默认入口与高层客户端仍只发级别 4；“5.0 全量 reason code 一次性铺开”为永久不做。见上面「MQTT 5.0 的边界」；
 - 命令行默认明文 TCP；需要加密时加 `--tls` / `--mtls`（M6 已支持，见上面「TLS 的三层说法」）。`--snapshot` 与 TLS 互斥（TLS 会话无快照接缝），OCSP、吊销检查、会话复用与带口令的加密私钥加载仍未做；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；

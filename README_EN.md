@@ -36,7 +36,7 @@ Status is one of three words: **Supported** / **Pending** (an M-id is mandatory)
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.0
+moon add Duckweed/moon-mqtt@0.7.1
 ```
 
 ## Quick start
@@ -131,7 +131,7 @@ The core protocol can be tested without any network API, which also makes it eas
 - Protocol fields such as subscribe, unsubscribe, will, and retained messages;
 - Fragmented input, packet coalescing, malformed remaining length, illegal fixed-header flags, UTF-8 forbidden characters (NUL, surrogate range, noncharacters), and topic name/filter boundary checks; trailing bytes after a frame are rejected as a bad frame.
 - Fault-injection and long-running regressions: packet-id wrap-around at 65535, duplicate PUBACK/PUBREC/PUBREL/PUBCOMP idempotency, wrong-stage acknowledgments, disconnect at different handshake phases, and the `session_present` true/false difference.
-- The MQTT 5.0 boundary follows the "MQTT 5.0 boundary" paragraph above: per-property status and evidence are in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md), staging criteria in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md); this repo does not parse 5.0 packets.
+- The MQTT 5.0 boundary follows the "MQTT 5.0 boundary" paragraph above: per-property status and evidence are in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md), staging criteria in [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md); this repo does not interpret 5.0 property semantics — M5.2 only reads the length, skips the bytes and passes them through, and 5.0 frames are parsed only through the explicit `protocol/*_at_level` entry points.
 - TLS / mTLS follow the "TLS in three layers" paragraph above; details and evidence are in [`docs/TLS_SCOPE.md`](./docs/TLS_SCOPE.md). When a case count is quoted: of the four cases, three are real server-side interop (trusted certificate handshake, missing certificate rejected with `certificate_required`, untrusted CA rejected with `unknown_ca`) and one (mismatched private key) is rejected locally before any handshake — the latter is not counted as interop.
 
 ### MQTT over TLS
@@ -249,7 +249,7 @@ An integration shape also exists as a package that only uses the public API surf
 
 ## Known boundaries
 
-- MQTT 5.0: the core implementation is 3.1.1; 5.0 packets and property semantics are unimplemented (pending, M5.1 → M5.3; "full 5.0 reason-code set in one go" is Never), see the "MQTT 5.0 boundary" paragraph above;
+- MQTT 5.0: the core implementation is 3.1.1. M5.1 version negotiation and the M5.2 properties framework shipped in 0.7.0 (length read, skip, pass-through, no property interpreted); M5.3 reason codes, property semantics, AUTH and shared subscriptions remain pending, and the default entry points plus the high-level clients still send level 4 only; "full 5.0 reason-code set in one go" is Never. See the "MQTT 5.0 boundary" paragraph above;
 - The command line is plain TCP by default; add `--tls` / `--mtls` for encryption (M6, see the "TLS in three layers" paragraph above). `--snapshot` and TLS are mutually exclusive (a TLS session has no snapshot seam), and OCSP, revocation checks, session resumption and passphrase-protected keys are not done;
 - Browsers are limited by their security model to WebSocket and cannot open TCP directly;
 - The library provides versioned JSON codec and Native atomic file storage; SQLite, KV, browser storage, and device NVRAM are still adapted by the application per deployment environment;

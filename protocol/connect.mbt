@@ -83,6 +83,25 @@ pub fn ConnectPacket::with_will(
 /// §3.1.3.1：client_id 为空时 clean_session 必须为 1，否则 broker 必须回
 /// IdentifierRejected。这一条在编码侧先拒，别把一次注定失败的握手发出去。
 pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
+  return encode_connect_at_level(pkt, MQTT_311_LEVEL)
+}
+
+///|
+/// 按指定协议级别编码 CONNECT（M5.1）。level 只能是 4（3.1.1）或 5（5.0）。
+///
+/// level = 4 与 `encode_connect` 逐字节相同；level = 5 只差两处布局：
+/// - 级别字节写 5，并在 keep_alive 之后插入空的 Properties Length（0x00）；
+/// - 带遗嘱时在遗嘱主题前插入空的 Will Properties Length（0x00）。
+///
+/// 属性本身不解释也不写入（M5.2 只保留框架位），所以 5.0 CONNECT 里唯一
+/// 的「属性」就是一个长度为 0 的占位符。
+pub fn encode_connect_at_level(
+  pkt : ConnectPacket,
+  level : Int32,
+) -> Array[Int32] {
+  if !is_negotiable_level(level) {
+    abort("mqtt: unsupported protocol level: " + level.to_string())
+  }
   if pkt.client_id == "" && !pkt.clean_session {
     abort("mqtt: empty client id requires clean_session=true")
   }
@@ -113,7 +132,7 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
   // 可变头：协议名 + 级别 + 连接标志 + 保持连接
   let vh = ByteWriter::new()
   vh.push_string("MQTT")
-  vh.push_byte(MQTT_311_LEVEL) // protocol level 3.1.1
+  vh.push_byte(level) // protocol level: 4 = 3.1.1, 5 = 5.0（M5.1 可配）
   let mut flags = 0
   if pkt.clean_session {
     flags = flags | 0x02
@@ -138,12 +157,20 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
   }
   vh.push_byte(flags)
   vh.push_u16(pkt.keep_alive)
+  // 5.0 可变头：keep_alive 之后是 Properties（先用长度 0 占位，M5.2 不写任何属性）。
+  if level == MQTT_5_LEVEL {
+    vh.push_byte(0x00)
+  }
 
   // 载荷：clientId, will topic+message, username, password（按标志位顺序）
   let pl = ByteWriter::new()
   pl.push_string(pkt.client_id)
   match pkt.will_topic {
     Some(t) => {
+      // 5.0 载荷：遗嘱属性段在遗嘱主题之前，同样先用长度 0 占位。
+      if level == MQTT_5_LEVEL {
+        pl.push_byte(0x00)
+      }
       pl.push_string(t)
       match pkt.will_message {
         Some(m) => pl.push_binary(m)
@@ -251,6 +278,91 @@ pub fn decode_connack(data : Array[Int32]) -> Result[Connack, String] {
     }
     None => Err("unknown connack return code")
   }
+}
+
+///|
+/// 按协议级别解码 CONNACK（M5.1），返回 (Connack, properties 原始字节)。
+///
+/// level = 4：直接走 `decode_connack`，属性字节恒为空数组，3.1.1 路径一字节不变。
+/// level = 5：CONNACK 可变头是 ack flags + reason code + Properties。reason 只映射
+/// 两个值——0（Success）与 132（0x84 Unsupported Protocol Version，映射到同一个
+/// `UnacceptableProtocolVersion` 供判版用）；其它 5.0 原因码尚未建表（M5.3），
+/// 遇到直接报错并点明未映射，不猜语义。
+/// 属性段按 M5.2 只跳过：返回原始字节供调用方透传或丢弃，不解释任何属性。
+pub fn decode_connack_at_level(
+  data : Array[Int32],
+  level : Int32,
+) -> Result[(Connack, Array[Int32]), String] {
+  if level == MQTT_311_LEVEL {
+    match decode_connack(data) {
+      Ok(connack) => Ok((connack, []))
+      Err(e) => Err(e)
+    }
+  } else if level == MQTT_5_LEVEL {
+    decode_connack_v5(data)
+  } else {
+    Err("unsupported protocol level: " + level.to_string())
+  }
+}
+
+///|
+/// 5.0 CONNACK 解码：ack flags + reason code + Properties（长度 + 原始字节）。
+fn decode_connack_v5(
+  data : Array[Int32],
+) -> Result[(Connack, Array[Int32]), String] {
+  if data.length() < 2 {
+    return Err("connack too short")
+  }
+  if data[0] != 0x20 {
+    return Err("not a connack")
+  }
+  let (rlen, pos) = match decode_remaining_length(data, 1) {
+    Err(e) => return Err(e)
+    Ok(x) => x
+  }
+  let end = pos + rlen
+  if end > data.length() {
+    return Err("connack length exceeds data")
+  }
+  if end < data.length() {
+    return Err("connack has trailing bytes")
+  }
+  if pos + 2 > end {
+    return Err("connack too short")
+  }
+  let ack_flags = data[pos]
+  if (ack_flags & 0xFE) != 0 {
+    return Err("connack reserved flags must be zero")
+  }
+  let session_present = (ack_flags & 0x01) == 1
+  let reason = data[pos + 1]
+  let return_code = match reason {
+    0 => ConnectReturnCode::ConnectionAccepted
+    132 => ConnectReturnCode::UnacceptableProtocolVersion
+    _ =>
+      return Err(
+        "mqtt5 connack reason code " +
+        reason.to_string() +
+        " is not mapped yet (M5.3)",
+      )
+  }
+  let (properties, next) = match skip_properties(data, pos + 2) {
+    Err(e) => return Err(e)
+    Ok(x) => x
+  }
+  if next != end {
+    return Err("connack properties length does not match remaining length")
+  }
+  match return_code {
+    ConnectReturnCode::ConnectionAccepted => ()
+    _ =>
+      if session_present {
+        return Err(
+          "connack session present must be 0 when the connection is refused",
+        )
+      }
+  }
+  Ok(({ session_present, return_code, }, properties))
 }
 
 ///|

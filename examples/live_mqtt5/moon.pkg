@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5 — 对真实 broker 的 3.1.1 / 5.0 会话往返探针（M5.1/M5.2）
+///
+/// 只做一件事：用本仓 protocol 层的按级别编解码，对真实 broker 跑完
+/// CONNECT → CONNACK → SUBSCRIBE → SUBACK → PUBLISH(QoS1) → PUBACK → 收回声 →
+/// DISCONNECT，并在 5.0 下打印被跳过的 Properties 字节数（M5.2 只跳读透传，
+/// 不解释属性）。不是通用客户端，不替代 3.1.1 的 client/ 路径。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

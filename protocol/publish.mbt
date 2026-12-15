@@ -64,6 +64,19 @@ pub fn PublishPacket::with_dup(
 /// 必须拒——`PublishPacket` 是公开类型，库外自己构造一个 pid=0 的包进来，
 /// 以前会静默产出一条 broker 必须当协议错误处理的报文。
 pub fn encode_publish(pkt : PublishPacket) -> Array[Int32] {
+  return encode_publish_at_level(pkt, MQTT_311_LEVEL)
+}
+
+///|
+/// 按协议级别编码 PUBLISH（M5.1/M5.2）。level = 4 与 `encode_publish` 逐字节相同；
+/// level = 5 在 topic（与 QoS1/2 的 packet id）之后写入空的 Properties Length（0x00）。
+pub fn encode_publish_at_level(
+  pkt : PublishPacket,
+  level : Int32,
+) -> Array[Int32] {
+  if !is_negotiable_level(level) {
+    abort("mqtt: unsupported protocol level: " + level.to_string())
+  }
   if pkt.qos != QoS::AtMostOnce && pkt.packet_id == 0 {
     abort("mqtt: qos1/qos2 publish needs a nonzero packet id")
   }
@@ -78,6 +91,10 @@ pub fn encode_publish(pkt : PublishPacket) -> Array[Int32] {
   body.push_string(pkt.topic)
   if pkt.qos != QoS::AtMostOnce {
     body.push_u16(pkt.packet_id)
+  }
+  // 5.0：topic（与 packet id）之后是 Properties，M5.2 只写长度 0 的占位。
+  if level == MQTT_5_LEVEL {
+    body.push_byte(0x00)
   }
   for b in pkt.payload {
     body.push_byte(b)
@@ -100,8 +117,27 @@ pub fn encode_publish(pkt : PublishPacket) -> Array[Int32] {
 }
 
 ///|
-/// 解码 PUBLISH。data 为完整报文（含固定头）。
+/// 解码 PUBLISH（3.1.1 路径，level = 4）。data 为完整报文（含固定头）。
 pub fn decode_publish(data : Array[Int32]) -> Result[PublishPacket, String] {
+  match decode_publish_at_level(data, MQTT_311_LEVEL) {
+    Ok((packet, _)) => Ok(packet)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// 按协议级别解码 PUBLISH（M5.1/M5.2），返回 (报文, properties 原始字节)。
+///
+/// level = 4 与 `decode_publish` 完全同一条路径（属性恒为空数组）；
+/// level = 5 在 topic（与 QoS1/2 的 packet id）之后先读 Properties：只跳过并
+/// 把原始字节交出（透传），不解释任何属性。
+pub fn decode_publish_at_level(
+  data : Array[Int32],
+  level : Int32,
+) -> Result[(PublishPacket, Array[Int32]), String] {
+  if !is_negotiable_level(level) {
+    return Err("unsupported protocol level: " + level.to_string())
+  }
   if data.length() < 2 {
     return Err("publish too short")
   }
@@ -153,18 +189,36 @@ pub fn decode_publish(data : Array[Int32]) -> Result[PublishPacket, String] {
                   }
                 }
               }
+              let mut props : Array[Int32] = []
+              if level == MQTT_5_LEVEL {
+                match skip_properties(data, pos) {
+                  Err(e) => return Err(e)
+                  Ok((raw, next)) => {
+                    props = raw
+                    pos = next
+                  }
+                }
+                if pos > end {
+                  return Err("publish properties exceed remaining length")
+                }
+              }
               let payload : Array[Int32] = []
               for i in pos..<end {
                 payload.push(data[i])
               }
-              Ok({
-                topic,
-                payload,
-                qos: q,
-                retain: (flags & 0x01) != 0,
-                dup: (flags & 0x08) != 0,
-                packet_id: pid,
-              })
+              Ok(
+                (
+                  {
+                    topic,
+                    payload,
+                    qos: q,
+                    retain: (flags & 0x01) != 0,
+                    dup: (flags & 0x08) != 0,
+                    packet_id: pid,
+                  },
+                  props,
+                ),
+              )
             }
           }
         }
@@ -239,6 +293,72 @@ pub fn decode_packet_id(
       Ok(id)
     }
     Err(e) => Err(e)
+  }
+}
+
+///|
+/// 按协议级别解码 PUBACK（M5.1/M5.2），返回 (packet_id, reason_code, properties 原始字节)。
+///
+/// level = 4：仍是 4 字节的 `0x40 0x02 pid`，走 `decode_packet_id`。
+/// level = 5：PUBACK 可变头是 packet id + 可选 reason code + 可选 Properties。
+/// 规范允许 Reason Code 与 Property Length 在「成功且无属性」时整体省略（RL = 2），
+/// 也允许只带 reason（RL = 3），或 reason + 属性。这里三种都按长度切开：
+/// reason 原样交出（不建原因码表，语义留给调用方，原因码全表在 M5.3），
+/// 属性只跳过并把原始字节透传出去。packet id 为 0 仍按坏帧拒绝。
+pub fn decode_puback_at_level(
+  data : Array[Int32],
+  level : Int32,
+) -> Result[(Int32, Int32, Array[Int32]), String] {
+  if level == MQTT_311_LEVEL {
+    match decode_packet_id(data, 0x40) {
+      Ok(id) => Ok((id, 0, []))
+      Err(e) => Err(e)
+    }
+  } else if level == MQTT_5_LEVEL {
+    if data.length() < 4 {
+      return Err("puback too short")
+    }
+    if data[0] != 0x40 {
+      return Err("puback type mismatch")
+    }
+    let (rlen, pos) = match decode_remaining_length(data, 1) {
+      Err(e) => return Err(e)
+      Ok(x) => x
+    }
+    if rlen < 2 {
+      return Err("puback remaining length too small")
+    }
+    let end = pos + rlen
+    if end != data.length() {
+      return Err("puback length mismatch")
+    }
+    let reader = ByteReader::new(data)
+    match reader.read_u16(pos) {
+      Err(e) => Err(e)
+      Ok((id, after_pid)) => {
+        if id == 0 {
+          return Err("packet id must not be zero")
+        }
+        if after_pid == end {
+          return Ok((id, 0, []))
+        }
+        let reason = data[after_pid]
+        if after_pid + 1 == end {
+          return Ok((id, reason, []))
+        }
+        match skip_properties(data, after_pid + 1) {
+          Err(e) => Err(e)
+          Ok((props, next)) =>
+            if next != end {
+              Err("puback properties length does not match remaining length")
+            } else {
+              Ok((id, reason, props))
+            }
+        }
+      }
+    }
+  } else {
+    Err("unsupported protocol level: " + level.to_string())
   }
 }
 

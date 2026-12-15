@@ -6,7 +6,7 @@ An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a
 
 ## Release status
 
-The current version is **0.6.0**; the Mooncakes registry and git tag `v0.6.0` point at the same commit, and this document describes that version: it lands the command-line `--tls` / `--mtls` switches (M6 — `pub`, `sub` and `will` can all carry TLS, a failed handshake is an error and never falls back to plaintext) and adds a session save / restore / replay baseline (`examples/bench-session`, `docs/SESSION_BASELINE.md`). The `0.5.0` mutual-TLS library API (`transport/mtls`, `examples/mtls-interop`), `docs/MQTT5_COVERAGE.md` and the performance baseline remain. Per-version details are in `CHANGELOG.md`.
+The current version is **0.7.0**; the Mooncakes registry and git tag `v0.7.0` point at the same commit, and this document describes that version: it lands the MQTT 5.0 **M5.1 version negotiation** and **M5.2 Properties framework** — configurable CONNECT protocol level 4/5, level negotiation from CONNACK, variable-length Properties Length read / skip / passthrough (no property is interpreted) — with two real round trips against Mosquitto 2.1.4, one at 3.1.1 and one at 5.0 (`examples/live_mqtt5`, evidence in `docs/evidence/2026-12-15-mqtt5-properties/`). **M5.3 is pending**: 5.0 property semantics, the reason-code table and subscription/session semantics are still unsupported; the only protocol version advertised as supported is still 3.1.1, and the default entry points and high-level clients still send level 4. The `0.6.0` CLI TLS (M6) and session baseline and the `0.5.0` mutual-TLS library API remain. Per-version details are in `CHANGELOG.md`.
 
 | Scenario | Capabilities | Target | Status |
 |---|---|---|---|
@@ -17,7 +17,9 @@ The current version is **0.6.0**; the Mooncakes registry and git tag `v0.6.0` po
 | Browser apps | WebSocket, auto reconnect, event callbacks, online demo | JS | Supported |
 | Custom transports | MQTT codec, session state machine, QoS state transitions | Native / JS / Wasm / Wasm-GC | Supported |
 | Engineering integration | CLI, four-backend tests, browser E2E, Mosquitto interop | CI | Supported |
-| MQTT 5.0 property semantics | Per-item list in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md) | — | Pending (M5.1 → M5.3) |
+| MQTT 5.0 version negotiation (M5.1) | Configurable CONNECT level 4/5, level negotiation from CONNACK, `protocol_level_name(5)` = "MQTT 5.0" | Native / JS / Wasm / Wasm-GC | Supported (0.7.0) |
+| MQTT 5.0 properties framework (M5.2) | Variable-length Properties Length read / skip / passthrough, no property interpreted | Native / JS / Wasm / Wasm-GC | Supported (0.7.0) |
+| MQTT 5.0 property semantics and reason codes (M5.3) | Per-item list in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md) | — | Pending (M5.3) |
 | MQTT 5.0 full reason-code set | One-shot implementation of every 5.0 reason code | — | Never |
 
 Status is one of three words: **Supported** / **Pending** (an M-id is mandatory) / **Never**. "Pending" means implemented or documented but not yet done this cycle — the row note says which; M-id definitions are in [`ROADMAP.md`](./ROADMAP.md), section "里程碑编号".
@@ -29,12 +31,12 @@ Status is one of three words: **Supported** / **Pending** (an M-id is mandatory)
 
 ### MQTT 5.0 boundary (single source of truth)
 
-> The core implementation is MQTT 3.1.1 (CONNECT protocol level 4). MQTT 5.0 packet layout and property semantics are **entirely unimplemented** and appear in no release; per-item status and evidence are in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md). Full support is **staged** (M5.1 version negotiation / M5.2 properties framework / M5.3 reason codes, individual properties and subscription/session semantics) and is **not a never**; the only Never entry is "implementing the complete 5.0 reason-code set in one go".
+> The core implementation is still MQTT 3.1.1 (CONNECT protocol level 4), and **3.1.1 is still the only protocol version advertised as supported**. Since 0.7.0 **M5.1 version negotiation** (configurable CONNECT level 4/5, level negotiation from CONNACK, `protocol_level_name(5)` = "MQTT 5.0") and **M5.2 Properties framework** (variable-length Properties Length read / skip / passthrough, no property interpreted) have landed, with real-broker evidence on Mosquitto 2.1.4: one full CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→echo→DISCONNECT round trip at 3.1.1 and one at 5.0, where the 11 property bytes the broker sent in CONNACK are skipped and checked byte for byte (`docs/evidence/2026-12-15-mqtt5-properties/`). **M5.3 is pending**: 5.0 property semantics, the reason-code table, AUTH / DISCONNECT reason codes, shared subscriptions and Session Expiry are all unsupported; the default entry points and high-level clients (`client/` `core/` `browser/` `async/`) still send level 4. Per-item status is in [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md). The only Never entry is "implementing the complete 5.0 reason-code set in one go".
 
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.6.0
+moon add Duckweed/moon-mqtt@0.7.0
 ```
 
 ## Quick start
@@ -237,7 +239,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `315/315`; Wasm `241/241`; JS and Wasm-GC each `230/230` (the 0.4.0 release was 293/234/230/230; the difference is the `transport/mtls` white-box tests added in 0.5.0. The further 15 are the new CLI TLS argument white-box tests, which run on native only). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
+Current test scale: Native `328/328`; Wasm `254/254`; JS and Wasm-GC each `243/243` (the 0.4.0 release was 293/234/230/230; 0.5.0 added the `transport/mtls` white-box tests, 0.6.0 added 15 native-only CLI TLS argument tests, and 0.7.0 adds 13 M5.1/M5.2 white-box tests on every backend). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
 
 Run `moon update` once in a clean environment (or in CI) before building: since `0.4.0` this repo has registry dependencies (`moonbitstack/moontls` and friends), and a stale index makes `moon check` / `moon run` fail during dependency resolution.
 

@@ -35,6 +35,19 @@ pub fn SubscribePacket::new(
 /// 当协议错误断连，调用方还拿不到线索。全部不合法时返回空数组，由调用方
 /// 决定怎么上报（`browser/`、`async/` 都会打印警告）。
 pub fn encode_subscribe(pkt : SubscribePacket) -> Array[Int32] {
+  return encode_subscribe_at_level(pkt, MQTT_311_LEVEL)
+}
+
+///|
+/// 按协议级别编码 SUBSCRIBE（M5.1/M5.2）。level = 4 与 `encode_subscribe` 逐字节相同；
+/// level = 5 在 packet id 之后写入空的 Properties Length（0x00）。
+pub fn encode_subscribe_at_level(
+  pkt : SubscribePacket,
+  level : Int32,
+) -> Array[Int32] {
+  if !is_negotiable_level(level) {
+    abort("mqtt: unsupported protocol level: " + level.to_string())
+  }
   let valid : Array[Subscription] = []
   for sub in pkt.subscriptions {
     if is_valid_topic_filter(sub.topic) {
@@ -55,6 +68,10 @@ pub fn encode_subscribe(pkt : SubscribePacket) -> Array[Int32] {
   }
   let body = ByteWriter::new()
   body.push_u16(pkt.packet_id)
+  // 5.0：packet id 之后是 Properties，M5.2 只写长度 0 的占位。
+  if level == MQTT_5_LEVEL {
+    body.push_byte(0x00)
+  }
   for sub in valid {
     body.push_string(sub.topic)
     body.push_byte(qos_value(sub.qos))
@@ -134,8 +151,27 @@ pub fn Suback::rejected_count(self : Suback) -> Int32 {
 }
 
 ///|
-/// 解码 SUBACK。data 为完整报文。
+/// 解码 SUBACK（3.1.1 路径）。data 为完整报文。
 pub fn decode_suback(data : Array[Int32]) -> Result[Suback, String] {
+  match decode_suback_at_level(data, MQTT_311_LEVEL) {
+    Ok((suback, _)) => Ok(suback)
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// 按协议级别解码 SUBACK（M5.1/M5.2），返回 (Suback, properties 原始字节)。
+///
+/// level = 4 与 `decode_suback` 完全同一条路径；level = 5 在 packet id 之后先读
+/// Properties（只跳过并透传，不解释属性）。5.0 的 SUBACK 返回码里 ≥ 0x80 是一整段
+/// 失败原因码（M5.3 才建表），本层只区分「成功 0/1/2」与「被拒」，不解释具体原因。
+pub fn decode_suback_at_level(
+  data : Array[Int32],
+  level : Int32,
+) -> Result[(Suback, Array[Int32]), String] {
+  if !is_negotiable_level(level) {
+    return Err("unsupported protocol level: " + level.to_string())
+  }
   if data.length() < 5 {
     return Err("suback too short")
   }
@@ -155,6 +191,7 @@ pub fn decode_suback(data : Array[Int32]) -> Result[Suback, String] {
   if header_end + rlen != data.length() {
     return Err("suback length mismatch")
   }
+  let end = header_end + rlen
   let r = ByteReader::new(data)
   match r.read_u16(header_end) {
     Err(e) => Err(e)
@@ -164,15 +201,34 @@ pub fn decode_suback(data : Array[Int32]) -> Result[Suback, String] {
         return Err("suback packet id must be nonzero")
       }
       let mut pos = after_pid
+      let mut props : Array[Int32] = []
+      if level == MQTT_5_LEVEL {
+        match skip_properties(data, pos) {
+          Err(e) => return Err(e)
+          Ok((raw, next)) => {
+            props = raw
+            pos = next
+          }
+        }
+      }
+      if pos >= end {
+        return Err("suback has no return codes")
+      }
       let codes : Array[SubAckCode] = []
-      while pos < header_end + rlen {
-        match suback_code_from_int(data[pos]) {
-          Some(c) => codes.push(c)
-          None => return Err("suback bad code")
+      while pos < end {
+        let value = data[pos]
+        if level == MQTT_5_LEVEL && value >= 0x80 {
+          // 5.0 失败原因码（≥ 0x80）：语义等 M5.3，先统一记作 Failure。
+          codes.push(SubAckCode::Failure)
+        } else {
+          match suback_code_from_int(value) {
+            Some(c) => codes.push(c)
+            None => return Err("suback bad code")
+          }
         }
         pos = pos + 1
       }
-      Ok({ packet_id: pid, codes, })
+      Ok(({ packet_id: pid, codes, }, props))
     }
   }
 }

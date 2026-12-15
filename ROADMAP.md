@@ -1,8 +1,8 @@
 # moon-mqtt Roadmap
 
-> 更新：2026-12-14
-> 当前版本：0.6.0（Mooncakes latest，tag `v0.6.0` 与 `main` 同点）；本文其余条目描述 `main`
-> 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵、跨进程会话持久化、TLS 与双向 TLS 库 API（`transport/tls`、`transport/mtls`）已随版本发布（0.4.0 起）；命令行 `--tls` / `--mtls` 开关（M6）已随 0.6.0 发布，会话保存 / 恢复 / 重放基线随 0.6.0 入库；MQTT 5.0 属性语义仍未实现（M5.1 → M5.3）
+> 更新：2026-12-15
+> 当前版本：0.7.0（Mooncakes latest，tag `v0.7.0` 与 `main` 同点）；本文其余条目描述 `main`
+> 状态：MQTT 3.1.1 客户端、浏览器演示、互操作矩阵、跨进程会话持久化、TLS 与双向 TLS 库 API、命令行 TLS（M6）、会话基线均已发布；MQTT 5.0 已落地 M5.1（版本协商）与 M5.2（Properties 框架），随 0.7.0 发布，M5.3（原因码表、属性语义、订阅会话语义）待补；对外受支持的协议版本仍只报 3.1.1，高层客户端仍只发 3.1.1
 
 ## 总评
 
@@ -19,11 +19,11 @@
 本文与 README 里的 M 号只在这里定义，别处只引用，不再另起编号。
 
 - **M5.x：MQTT 5.0 分阶段**（不是永久不做；顺序与判据见 [`docs/MQTT5_SCOPE.md`](./docs/MQTT5_SCOPE.md)）
-  - **M5.1 版本协商**：CONNECT 级别可配置，按 CONNACK 原因码判版，`protocol_level_name` 补 5.0 名称映射。
-  - **M5.2 Properties 框架**：属性长度读取 / 跳过 / 透传，只搬字节不解释具体属性，3.1.1 帧路径不变。
-  - **M5.3 原因码、单属性与订阅会话语义**：5.0 原因码表、逐属性落地（Topic Alias / Message Expiry / User Property 等）、AUTH 与 DISCONNECT 原因码、共享订阅与 Subscription Identifier 收尾。
+  - **M5.1 版本协商**（2026-12-15 完成）：CONNECT 级别可配 4/5（`encode_connect_at_level`）、按 CONNACK 判版（`negotiate_protocol_level`）、`protocol_level_name(5)` 补「MQTT 5.0」；真链路 Mosquitto 2.1.4 上 5.0 会话退出码 0，证据 `docs/evidence/2026-12-15-mqtt5-properties/`。默认入口仍写 4，高层客户端仍只发 3.1.1。
+  - **M5.2 Properties 框架**（2026-12-15 完成）：`protocol/properties.mbt` 只做属性长度的变长读取 / 跳过 / 透传，不解释任何属性；3.1.1 帧路径与公开 API 签名不变（新增 `*_at_level` 入口）；边界白盒 0 / 127 / 128 / 四字节 / 超长 / 截断在 `protocol/mqtt5_test.mbt`。
+  - **M5.3 原因码、单属性与订阅会话语义**（待补）：5.0 原因码表、逐属性落地（Topic Alias / Message Expiry / User Property 等）、AUTH 与 DISCONNECT 原因码、共享订阅与 Subscription Identifier 收尾。
 - **M6 命令行 TLS**（2026-12-14 完成）：`cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关，三个子命令共用一套参数校验与 TLS 会话；真链路 `CLI_TLS executed=8 passed=8 failed=0`（`TLSv1.3 / TLS_AES_256_GCM_SHA384`），证据 `docs/evidence/2026-12-14-cli-tls/`。
-- **M7 发布双向 TLS**：`transport/mtls` 与 `examples/mtls-interop` 已存在于 `main`，待随下一个版本发布（注册表最新仍是 0.4.0）。
+- **M7 发布双向 TLS**（2026-12-14 随 0.5.0 发布完成）：`transport/mtls` 与 `examples/mtls-interop` 已在 0.5.0 发布。
 
 任何「待补」条目必须写出上述编号之一；没有编号的，要么已支持，要么在下面「不做」段里列明永久不做。
 
@@ -38,6 +38,7 @@
 | WS harness 进 CI | P1 | `check_websocket_interop.py` 本机 Windows（Mosquitto 2.1.4）与云主机 Ubuntu 22.04（mosquitto 2.0.11）实测 PASS；CI 单列 `websocket-interop` job，run `48021802811` 该 job success。 | 本地 ws 往返在 CI 持续通过；与主 19 场景计数契约保持分离，互不漂移。 | `.github/workflows/ci.yml` `websocket-interop`；run `48021802811`；README 本机 WS 小节。 | 已完成 |
 | 浏览器 E2E 切本地端点 | P1 | `check_browser_e2e.py` 默认在回环随机端口起独立 Mosquitto WS listener，无头浏览器页面连本地 `ws://127.0.0.1:<port>`；公共 EMQX 保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，`MOON_MQTT_WS_HOST`/`MOON_MQTT_WS_PORT` 可注入外部 broker。本机 Windows（Mosquitto 2.1.4）两轮实测 PASS，日志端点形如 `local 127.0.0.1:<port>`。CI `browser-e2e` job 已改为先装 mosquitto 再起本地 broker；runner 首跑待推送后由 CI 确认，本轮未在 runner 上执行。 | 无头浏览器页面链路走本地 Mosquitto WS 端点，移除对公共 EMQX 的网络依赖；本地往返在 CI 持续通过；公共端点仅作兜底。 | 本机两轮 E2E 日志 `browser E2E: PASS (local 127.0.0.1:52456 / :59482; connect, subscribe, publish, reconnect, resubscribe)`；`.github/workflows/ci.yml` `browser-e2e`；`scripts/check_browser_e2e.py`。 | 已完成：本机本地端点链路验证通过；CI runner 首跑待下一次推送。 |
 | TLS 最小实现 | P3 | 2026-12-09 已落地 `transport/tls`（async）：复用工具链 `moonbitlang/core/async/tls`（Windows Schannel / POSIX OpenSSL），真实握手 + 证书链 / 主机名 / SNI 校验。本机 `scripts/tls/run_tls_probe.py` 拉起四个本地 TLS broker，`examples/tls-probe` 7/7 通过，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。同步占位骨架已删除，配置语义覆盖移植为 4 条白盒。 | 补 CLI `--tls` / `--mtls` 开关（M6，2026-12-14 已补：`pub` / `sub` / `will` 三个子命令，握手失败不回落明文，证据 `docs/evidence/2026-12-14-cli-tls/`）；与 Mosquitto 的 `mqtts://` 互操作已在 `main` 跑通（4 个用例中 3 个是真实服务端互操作，私钥不匹配那支是本地即拒、不计入），证据 `docs/evidence/mosquitto-tls-interop.md`；双向 TLS 库 API 已随 0.5.0 发布。 | `docs/TLS_SCOPE.md`；`cmd/moon-mqtt/`；`transport/tls/`；`transport/mtls/`；`examples/tls-probe/`；`examples/mtls-interop/`；`scripts/tls/`。 | 已完成（cli 与库 API 均可用：M6 / M7） |
+| MQTT 5.0 M5.1/M5.2（版本协商 + Properties 框架） | P1 | 2026-12-15 落地：`encode_connect_at_level` / `decode_connack_at_level` / `negotiate_protocol_level` 与 `protocol/properties.mbt`（属性长度读 / 跳 / 透传，不解释属性）；`protocol_level_name(5)` = "MQTT 5.0"；默认入口与高层客户端仍只发 3.1.1。真链路：Mosquitto 2.1.4 上 3.1.1 与 5.0 各一次 CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→收回声→DISCONNECT，两级别退出码 0；5.0 的 CONNACK 实发 11 字节属性被跳过并由独立 Python 解析器核对一致，broker 日志认到 p4/p5 两种客户端。`MQTT5_INTEROP executed=23 passed=23 failed=0`（本机，未进 CI） | 按级别的 3.1.1 帧与旧入口逐字节相同（`protocol/mqtt5_test.mbt` 断言）；Properties 长度边界 0/127/128/四字节/超长/截断全部有白盒；真实 Mosquitto 两级别均退出码 0 | `protocol/version.mbt`、`protocol/properties.mbt`、`protocol/mqtt5_test.mbt`、`examples/live_mqtt5/`、`scripts/check_mqtt5_interop.py`、`docs/evidence/2026-12-15-mqtt5-properties/` | 已完成 |
 | 发布版本与源码分叉 | P2 | 2026-12-09 已发 `0.4.0`：`transport/tls` 真实握手落地，同步 TLS 占位骨架删除（破坏性，故次版本号递增）。`moon.mod` / CHANGELOG / README 中英 / DELIVERY 版本一致，annotated tag `v0.4.0` 指向发布提交。上一版 `0.3.20` 同日发出。 | 后续每轮发版前由 `check-release.ps1` 核对 `moon.mod` / CHANGELOG / README 中英版本一致；未发布改动并入下一版本号后再打 tag 与 publish。 | `moon.mod`；`CHANGELOG.md`；`scripts/check-release.ps1`。 | 已完成 |
 
 ## 已完成
@@ -144,14 +145,14 @@
 
 ## 下一阶段（12 月起）
 
-### MQTT 5.0：分阶段 M5.1 → M5.3（未实现，逐项状态见 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)）
+### MQTT 5.0：分阶段 M5.1 → M5.3（M5.1/M5.2 已落地，M5.3 待补，逐项状态见 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)）
 
-下列条目在仓库里**没有实现代码**，对外不声明支持，状态一律是**待补（M5.x）**——分阶段里程碑，不是永久不做；M 号定义见上「里程碑编号」。对接顺序与判据见
+下列 M5.3 条目在仓库里**没有实现代码**，对外不声明支持，状态一律是**待补（M5.3）**——分阶段里程碑，不是永久不做；M 号定义见上「里程碑编号」。5.0 的属性语义**仍未支持**，已落地的 M5.1/M5.2 只覆盖版本协商与属性长度的跳读/透传。对接顺序与判据见
 [`docs/MQTT5_SCOPE.md`](docs/MQTT5_SCOPE.md)，逐属性清单（含“为什么能说未支持”的证据位置）见
 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)。
 
-- 待补（M5.1）：版本协商（CONNECT 级别可配置、CONNACK 原因码判版、`protocol_level_name` 补 5.0）
-- 待补（M5.2）：Properties 框架（属性长度读取 / 跳过 / 透传，不解释具体属性）
+- [x] 待补（M5.1）：版本协商（CONNECT 级别可配置、CONNACK 原因码判版、`protocol_level_name` 补 5.0）——2026-12-15 完成
+- [x] 待补（M5.2）：Properties 框架（属性长度读取 / 跳过 / 透传，不解释具体属性）——2026-12-15 完成
 - 待补（M5.3）：5.0 原因码表（PUBACK / PUBREC / PUBREL / PUBCOMP / SUBACK / UNSUBACK / CONNACK）
 - 待补（M5.3）：Session Expiry Interval、Receive Maximum、Maximum Packet Size、Topic Alias（含 Topic Alias Maximum）、Will Delay Interval
 - 待补（M5.3）：User Property、Reason String、Subscription Identifier、Request Response Information、Request Problem Information

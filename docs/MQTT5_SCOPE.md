@@ -1,31 +1,57 @@
-# MQTT 5.0 扩展边界（设计稿：未实现，分阶段编号 M5.1 → M5.3）
+# MQTT 5.0 扩展边界（M5.1 / M5.2 已落地，M5.3 待补）
 
-当前 `moon-mqtt` 只实现 MQTT 3.1.1。本文划定 5.0 扩展的最小边界：哪些位置将来接、按什么顺序接、本周期明确不做什么。协议版本锚点集中在 `protocol/version.mbt`，3.1.1 级别常量为 `MQTT_311_LEVEL`，`protocol_level_name(5)` 返回 `None`——5.0 在落地前不会被当成受支持版本对外上报。
+`moon-mqtt` 默认的协议版本仍是 MQTT 3.1.1（CONNECT 协议级别 4，`protocol/version.mbt`
+的 `MQTT_311_LEVEL`），**对外报为受支持的协议版本也只有 3.1.1**。0.7.0 起按本文件的
+顺序落地了前两段：**M5.1 版本协商**与**M5.2 Properties 框架**；**M5.3 未做**（原因码表、
+具体属性语义、订阅与会话特性）。
 
-对外状态只有三态（已支持 / 待补（带 M 号）/ 永久不做）：5.0 除了「全量 reason code 一次性铺开」列为永久不做，其余全部是**待补**；M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节，本文只给接入顺序与验收判据，不另起一套阶段名。
+对外状态只有三态（已支持 / 待补（带 M 号）/ 永久不做）：M5.1 与 M5.2 已落地并有真实
+对端证据（Mosquitto 2.1.4，见 `docs/evidence/2026-12-15-mqtt5-properties/`），M5.3 是
+**待补**；唯一列为永久不做的是「5.0 全量 reason code 一次性铺开」。M5.1 / M5.2 / M5.3
+的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态
+## 当前状态（2026-12-15，0.7.0）
 
-- CONNECT 可变头协议级别固定为 4（MQTT 3.1.1），编码路径见 `protocol/connect.mbt`。
-- 入站解码只认 3.1.1 报文布局：CONNACK、PUBLISH、PUBACK/PUBREC/PUBREL/PUBCOMP、SUBACK、UNSUBACK、PINGRESP。
-- 5.0 专属报文与字段（Properties、原因码表、共享订阅、Topic Alias 等）在解码侧没有入口；若对端发来 5.0 帧，解码器按 3.1.1 布局读取，可能错位或拒绝，行为不做承诺。
+- **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
+  level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。
+  `decode_connack_at_level(data, level)` 返回 `(Connack, properties 原始字节)`；
+  `negotiate_protocol_level(sent_level, connack)` 按 CONNACK 判版——发 5 被接受 → 5，
+  收到 0x84（映射为 `UnacceptableProtocolVersion`）→ 退回 4。`protocol_level_name(5)`
+  现在返回 `Some("MQTT 5.0")`；`is_mqtt_311_level` 仍只认 4。
+- **Properties 框架（M5.2）**：`protocol/properties.mbt` 只做变长「属性长度」的读/写
+  （`read_properties_length` / `encode_properties_length`）与整段跳过/透传
+  （`skip_properties` / `encode_properties`）。**不解释任何属性标识符与值**，调用方拿到
+  的是一段不透明字节。5.0 报文的按级别编解码（PUBLISH/SUBSCRIBE/SUBACK/PUBACK）只在这些
+  位置插入长度为 0 的占位或跳过 broker 下发的属性段。
+- **5.0 帧覆盖面**：CONNECT、CONNACK、SUBSCRIBE、SUBACK、PUBLISH（QoS1）、PUBACK 有按级别
+  入口；DISCONNECT 仍是 `0xE0 0x00`（5.0 里合法的「正常断开、无原因码无属性」形式）。
+- **尚未做（M5.3）**：5.0 原因码只有 CONNACK 的 0 与 132 两个映射；SUBACK 里 ≥0x80 的原因
+  只统一当作「被拒」；PUBACK 的 reason 原样返回不解释；AUTH 报文、属性语义、共享订阅、
+  Session Expiry 等全部未做。
+- **高层路径未切换**：`client/`、`core/`、`browser/`、`async/` 仍只按 3.1.1（级别 4）发
+  CONNECT，也不会自动探测 5.0。5.0 目前可从按级别编解码入口与 `examples/live_mqtt5` 使用。
+- **真链路证据**：Mosquitto 2.1.4 上 3.1.1 与 5.0 各一次
+  CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→收回声→DISCONNECT，两级别退出码 0；
+  5.0 的 CONNACK 实发 11 字节属性被跳过并逐字节核对，broker 日志认到 `p4`/`p5` 两种客户端。
+  日志 `docs/evidence/2026-12-15-mqtt5-properties/01-mqtt5-interop.log`。
 
-## 5.0 相对 3.1.1 的结构差异（后续接入点）
+## 5.0 相对 3.1.1 的结构差异（接入点与已落地区域）
 
-### 1. Properties（属性长度 + 属性列表）
+### 1. Properties（属性长度 + 属性列表）—— 框架已落地（M5.2）
 
-5.0 在 CONNECT、PUBLISH、SUBSCRIBE、SUBACK、UNSUBSCRIBE、UNSUBACK、DISCONNECT、AUTH 等报文的可变头之后插入：
+5.0 在 CONNECT、PUBLISH、SUBSCRIBE、SUBACK、UNSUBSCRIBE、UNSUBACK、DISCONNECT、AUTH 等
+报文的可变头之后插入 2 字节（变长）Properties Length 与属性列表。
 
-- 2 字节（变长）Properties Length；
-- 按属性标识符编码的属性列表（用户属性、Topic Alias、Message Expiry、Content Type、Subscription Identifier、Session Expiry、Will Delay 等）。
+本轮只做「长度读取 / 跳过 / 透传」的通用框架，并把它接进了上面列出的几种报文的按级别
+编解码；逐个属性的解释仍需 M5.3。
 
-接入时需要先有一个「跳过/透传 Properties」的通用框架，再逐个属性落地；不能在 3.1.1 解码器里直接按固定偏移读字段。
+### 2. Reason Code 扩展 —— 只有 CONNACK 两个码（M5.1 判版用）
 
-### 2. Reason Code 扩展
+PUBACK、PUBREC、PUBREL、PUBCOMP、SUBACK、UNSUBACK、CONNACK 的返回码从 3.1.1 的单字节
+结果扩展为带原因码的结构，5.0 新增大量可恢复/不可恢复原因码。现有 `ConnectReturnCode` 与
+SUBACK 码表保留 3.1.1 子集；5.0 侧只映射了用于判版的 0x00 与 0x84，全表建表属 M5.3。
 
-PUBACK、PUBREC、PUBREL、PUBCOMP、SUBACK、UNSUBACK、CONNACK 的返回码从 3.1.1 的单字节结果扩展为带原因码的结构，5.0 新增大量可恢复/不可恢复原因码。现有 `ConnectReturnCode` 与 SUBACK 码表需要保留 3.1.1 子集，再叠加 5.0 码表。
-
-### 3. 报文与订阅语义变化
+### 3. 报文与订阅语义变化 —— 未做（M5.3）
 
 - 共享订阅：`$share/<group>/<topic>` 过滤器；
 - Subscription Identifier：订阅级标识，随 PUBLISH 回传；
@@ -35,23 +61,34 @@ PUBACK、PUBREC、PUBREL、PUBCOMP、SUBACK、UNSUBACK、CONNACK 的返回码从
 - 新增 AUTH 报文（5.0 把类型 15 从保留位启用）；
 - DISCONNECT 携带原因码与属性。
 
-## 向后兼容边界（本周期不做）
+## 向后兼容边界（仍然成立）
 
-- 不解析、不生成 5.0 Properties；不引入 5.0 专属公开类型。
-- 不修改现有 3.1.1 报文的帧布局与公开 API 签名；3.1.1 用户代码不需要随 5.0 改动迁移。
-- 不实现 5.0 握手协商：客户端不主动发级别 5，也不自动把 3.1.1 会话升级到 5.0。
-- 版本探测接口对未实现级别返回 `None`，上层不能据此宣称支持 5.0。
+- 不解释、不生成具体 5.0 属性；不引入属性级公开类型（新增的只有按级别编解码入口与
+  properties 框架函数）。
+- 不修改现有 3.1.1 报文的帧布局与公开 API 签名：`encode_connect`、`decode_connack`、
+  `encode_publish`、`decode_publish`、`encode_subscribe`、`decode_suback`、
+  `decode_packet_id` 等原有入口的签名与 3.1.1 输出一字节不变；5.0 走 `*_at_level` 新入口。
+- 默认协议级别仍是 4，连接路径不自动升级到 5.0、也不自动做版本探测；`negotiate_protocol_level`
+  只是给调用方显式用的纯函数。
+- 高层客户端（`client/`、`core/`、`browser/`、`async/`）仍只发 3.1.1；对端发来 5.0 帧时，
+  3.1.1 解码路径按 3.1.1 布局读，可能错位或报错，不承诺兼容。
+- 版本探测接口对未知级别（除 4/5 外）仍返回 `None`；5.0 有名字不等于 5.0 已支持。
 
-## 分期接入判据
+## 分期接入判据（进度）
 
-启动 5.0 工作前，先满足 ROADMAP 既有前提：3.1.1 会话恢复 E2E、可靠性与延迟/内存基线完成。之后按下列顺序推进，每一步都配四后端回归，不一次性铺开：
-
-1. **M5.1 版本协商探测**：CONNECT 级别可配置，按 CONNACK 原因码判断 broker 支持的版本；`protocol_level_name` 补全 5.0 名称映射。
-2. **M5.2 Properties 框架**：先实现 Properties Length 的读取、跳过与透传，不解释具体属性；确保 3.1.1 帧路径不受影响。
-3. **M5.3 原因码表**：扩展 PUBACK/PUBREC/PUBREL/PUBCOMP/SUBACK/UNSUBACK/CONNACK 的 5.0 原因码，保留 3.1.1 子集映射。
-4. **M5.3 单属性落地**：按实际场景逐个接入 Topic Alias、Message Expiry、用户属性等，每个属性独立提交、独立回归。
-5. **M5.3 订阅与会话特性**：共享订阅、Subscription Identifier、Session Expiry 等最后评估。
+1. **M5.1 版本协商探测**（2026-12-15 落地）：CONNECT 级别可配置，按 CONNACK 原因码判断
+   broker 支持的版本；`protocol_level_name` 补全 5.0 名称映射。
+2. **M5.2 Properties 框架**（2026-12-15 落地）：Properties Length 的读取、跳过与透传，
+   不解释具体属性；3.1.1 帧路径不受影响。
+3. **M5.3 原因码表**（待补）：扩展 PUBACK/PUBREC/PUBREL/PUBCOMP/SUBACK/UNSUBACK/CONNACK 的
+   5.0 原因码，保留 3.1.1 子集映射。
+4. **M5.3 单属性落地**（待补）：按实际场景逐个接入 Topic Alias、Message Expiry、用户属性等，
+   每个属性独立提交、独立回归。
+5. **M5.3 订阅与会话特性**（待补）：共享订阅、Subscription Identifier、Session Expiry 等
+   最后评估。
 
 ## 非目标
 
-本周期不实现完整 MQTT 5.0；不把 5.0 字段塞进 3.1.1 编解码；不承诺对端 5.0 帧的兼容性。5.0 相关结论以后续版本 CHANGELOG 与四后端实测为准。
+本周期仍不实现完整 MQTT 5.0：不把 5.0 属性语义塞进 3.1.1 编解码；不承诺 3.1.1 客户端
+对 5.0 对端帧的兼容；不做 5.0 全量 reason code 的一次性铺开（永久不做）。5.0 相关结论以
+后续版本 CHANGELOG 与四后端实测为准。

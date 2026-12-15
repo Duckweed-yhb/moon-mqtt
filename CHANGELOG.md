@@ -2,6 +2,50 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.0] - 2026-12-15
+
+### 新增
+
+- **MQTT 5.0 M5.1 版本协商**：`protocol/connect.mbt` 新增 `encode_connect_at_level(pkt, level)`
+  （level 4 = 3.1.1，字节与 `encode_connect` 相同；level 5 只多写级别字节 5 与 keep_alive 后的空
+  Properties Length）与 `decode_connack_at_level(data, level)`（5.0 CONNACK 解 ack flags + reason +
+  Properties，属性只跳过并透传）；`protocol/version.mbt` 新增 `MQTT_5_LEVEL`、
+  `is_mqtt_5_level`、`is_negotiable_level`、`negotiate_protocol_level(sent, connack)`（发 5 被接受 → 5，
+  收到 0x84 → 退回 4），`protocol_level_name(5)` 返回 `Some("MQTT 5.0")`。默认入口与高层客户端仍只发 3.1.1。
+- **MQTT 5.0 M5.2 Properties 框架**：`protocol/properties.mbt` 提供属性长度的变长读取
+  （`read_properties_length`，拒绝截断与超过 4 字节）、整段跳过并原样透传（`skip_properties`）与
+  编码回写（`encode_properties_length` / `encode_properties`），**不解释任何属性标识符与值**。
+  `protocol/publish.mbt`、`protocol/subscribe.mbt` 新增按级别入口
+  （`encode_publish_at_level` / `decode_publish_at_level` / `decode_puback_at_level` /
+  `encode_subscribe_at_level` / `decode_suback_at_level`）：level 4 委托回原 3.1.1 路径，level 5 在
+  对应位置插入空属性占位或跳过并透传属性段。既有公开 API 签名与 3.1.1 帧布局不变。
+- `examples/live_mqtt5` + `scripts/check_mqtt5_interop.py`：对真实 Mosquitto 2.1.4 跑 3.1.1 与 5.0
+  各一次 `CONNECT → CONNACK → SUBSCRIBE/SUBACK → PUBLISH(QoS1)/PUBACK → 收回声 → 回 PUBACK →
+  DISCONNECT`，两个进程退出码 0；5.0 侧把每帧跳过的属性字节数与原始帧十六进制打印出来，由 harness
+  里**独立的 Python 解析器**按 MQTT 5.0 规则重解并核对一致（CONNACK 实发 11 字节属性，SUBACK/PUBLISH/
+  PUBACK 各 0 字节），broker 日志认到 `(p4, …)` 与 `(p5, …)` 两种客户端。本机实测
+  `MQTT5_INTEROP executed=23 passed=23 failed=0`，日志
+  `docs/evidence/2026-12-15-mqtt5-properties/01-mqtt5-interop.log`。
+- 白盒 13 条（`protocol/mqtt5_test.mbt`）：Properties Length 边界 0 / 127 / 128 / 四字节 / 超长（5 字节）/
+  截断；跳过与透传字节原样；`encode_*_at_level(…, 4)` 与旧入口逐字节相同；5.0 CONNACK/SUBACK/PUBLISH/
+  PUBACK 的解码与未映射原因码拒绝；`negotiate_protocol_level` 四种输入。
+- `protocol/version_test.mbt`：`protocol_level_name(5)` 由 `None` 改为 `Some("MQTT 5.0")`，并断言
+  `is_mqtt_311_level(5)` 仍为 false（对外受支持版本只 3.1.1）。
+
+### 变更
+
+- 四后端 `moon test`：native 315→328、wasm 241→254、wasm-gc 230→243、js 230→243（各 +13，均为上述白盒）。
+- 文档三态口径：README / README_EN 能力表拆出 M5.1、M5.2 两行（已支持，0.7.0）与 M5.3 一行（待补）；
+  `docs/MQTT5_SCOPE.md` 改为「M5.1/M5.2 已落地、M5.3 待补」；`docs/MQTT5_COVERAGE.md` 更新逐项状态与
+  核对入口；ROADMAP 里程碑编号里 M5.1 / M5.2 标完成并记台账。
+
+### 未做
+
+- **M5.3 全部未做**：5.0 原因码表（只映射 CONNACK 0 与 132）、属性语义（Topic Alias / Session Expiry /
+  User Property 等）、AUTH 与 DISCONNECT 原因码、共享订阅与 Subscription Identifier。
+- 5.0 降级真链路未执行（`negotiate_protocol_level` 只有白盒；本机没有只支持 3.1.1 的 broker）。
+- `scripts/check_mqtt5_interop.py` 未串进 CI，runner 上未跑过。
+
 ## [0.6.0] - 2026-12-14
 
 ### 新增

@@ -1,0 +1,16 @@
+# command: moon run examples/live_mqtt5_session_expiry --target native -- 127.0.0.1 18833 60
+# collected_at: 2026-12-15T17:24:17.283646+08:00
+# base_commit: 028035e (0.7.2 + CI 修复提交；0.7.3 发布提交随后)
+# moon: moon 0.1.20261126 (ccd306a 2026-11-26)
+# exit_code: 0
+---- stdout ----
+CONNECT host=127.0.0.1:18833 level=5 session_expiry=60
+CONNACK level=5 accepted=true session_expiry=60 properties_bytes=5
+SUBACK packet_id=1 accepted=true
+PUBLISH packet_id=2 qos=1 payload_bytes=9
+PUBACK packet_id=2 reason=0
+ECHO topic=moon/mqtt5/session payload=expiry-ok payload_bytes=9
+DISCONNECT level=5 session_expiry=60
+DONE session_expiry=60
+---- stderr ----
+

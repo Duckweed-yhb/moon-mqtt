@@ -6,7 +6,7 @@
 
 ## 版本状态
 
-当前版本 **0.7.2**，Mooncakes 注册表与 git tag `v0.7.2` 指向同一提交，本文描述的就是这一版：在 0.7.0 落地的 MQTT 5.0 **M5.1 版本协商**与 **M5.2 Properties 框架**之上，0.7.2 只补证据与 CI 接线——`examples/live_mqtt5_fallback` 对只认级别 4 的桩 broker（`scripts/stub_broker_311.py`）先发 5 拿 0x84，判版退回 4，再以级别 4 重连走完 QoS1 往返（退出码 0，证据 `docs/evidence/2026-12-16-mqtt5-fallback/`）；`scripts/check_mqtt5_interop.py` 与 `scripts/check_mqtt5_fallback.py` 已接进 CI 的 `mqtt5-interop` job（apt 装 Mosquitto 固定端口 18830 真跑，装不上就显式 SKIP 并让 job 红）。**桩不是可互操作对端**，真实 broker 的证据仍是 Mosquitto 2.1.4 上 3.1.1 与 5.0 两次往返（`docs/evidence/2026-12-15-mqtt5-properties/`）。**M5.3 待补**：5.0 属性语义、原因码表、订阅会话语义仍未支持；对外受支持的协议版本仍只有 3.1.1，默认入口与高层客户端仍只发级别 4。`0.6.0` 的命令行 TLS（M6）与会话基线、`0.5.0` 的双向 TLS 库 API 仍在；0.7.1 只修了 README 口径与包描述。历史版本与每版内容见 `CHANGELOG.md`。
+当前版本 **0.7.3**，Mooncakes 注册表与 git tag `v0.7.3` 指向同一提交，本文描述的就是这一版：在 0.7.0 的 **M5.1 版本协商**/**M5.2 Properties 框架**与 0.7.2 的降级真链路之上，0.7.3 落地 MQTT 5.0 **M5.3 第一段 Session Expiry Interval（属性 0x11）**——`protocol/session_expiry.mbt` 只解释这一个 4 字节大端无符号秒数属性，接入 CONNECT/CONNACK/DISCONNECT（白盒 10 条，含非法值精确错误文本）；`scripts/stub_broker_311.py --v5-session-expiry` 桩场景 + `examples/live_mqtt5_session_expiry` + `scripts/check_mqtt5_session_expiry.py`（本机 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-16-mqtt5-session-expiry/`）。同时把 CI `mqtt5-interop` 从 run #170/#171/#172 三次红修到 #173 全绿（目录/配置 chmod 755/644 + broker 失败打印最后 10 行、Ubuntu AppArmor 策略目录回退、Mosquitto 2.0.x 把 3.1.1 记作 `p2` 的日志兼容；artifact 与修复记录 `docs/evidence/2026-12-16-mqtt5-interop-ci-fix/`）。**桩不是可互操作对端**，真实 broker 的证据仍是 Mosquitto 2.1.4 上 3.1.1 与 5.0 两次往返（`docs/evidence/2026-12-15-mqtt5-properties/`）。**M5.3 其余项待补**：0x11 之外的属性语义、原因码表、AUTH、共享订阅与 Will Delay 仍未支持；对外受支持的协议版本仍只有 3.1.1，默认入口与高层客户端仍只发级别 4。历史版本与每版内容见 `CHANGELOG.md`。
 
 ## 能力概览
 
@@ -23,7 +23,8 @@
 | 工程集成 | CLI、四后端测试、浏览器 E2E、Mosquitto 互操作 | CI | 已支持 |
 | MQTT 5.0 版本协商（M5.1） | CONNECT 级别可配 4/5，按 CONNACK 判版，`protocol_level_name(5)` = "MQTT 5.0" | Native / JS / Wasm / Wasm-GC | 已支持（0.7.0） |
 | MQTT 5.0 Properties 框架（M5.2） | 属性长度的变长读取 / 跳过 / 透传，不解释任何属性 | Native / JS / Wasm / Wasm-GC | 已支持（0.7.0） |
-| MQTT 5.0 属性语义与原因码（M5.3） | 逐项清单见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md) | — | 待补（M5.3） |
+| MQTT 5.0 Session Expiry Interval（M5.3 第一段） | CONNECT/CONNACK/DISCONNECT 的 0x11 属性编解码；拒绝截断、重复与未知 id | Native / JS / Wasm / Wasm-GC | 已支持（0.7.3） |
+| MQTT 5.0 其余属性语义与原因码（M5.3） | 0x11 之外逐项清单见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md) | — | 待补（M5.3） |
 | MQTT 5.0 全量 reason code | 一次性铺开全部 5.0 原因码 | — | 永久不做 |
 
 ### TLS 的三层说法（本仓唯一出处）
@@ -33,17 +34,17 @@
 
 ### MQTT 5.0 的边界（本仓唯一出处）
 
-> 核心实现仍是 MQTT 3.1.1（CONNECT 协议级别 4），**对外受支持的协议版本也只有 3.1.1**。0.7.0 起已落地 **M5.1 版本协商**（CONNECT 级别可配 4/5、按 CONNACK 判版、`protocol_level_name(5)` = "MQTT 5.0"）与 **M5.2 Properties 框架**（属性长度的变长读取 / 跳过 / 透传，不解释任何属性），并有 Mosquitto 2.1.4 真链路证据：3.1.1 与 5.0 各一次 CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→收回声→DISCONNECT，5.0 的 CONNACK 实发 11 字节属性被跳过并逐字节核对（`docs/evidence/2026-12-15-mqtt5-properties/`）。**M5.3 待补**：5.0 属性语义、原因码表、AUTH / DISCONNECT 原因码、共享订阅与 Session Expiry 全部未支持；默认入口与高层客户端（`client/` `core/` `browser/` `async/`）仍只发级别 4。逐项状态见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md)。唯一列为永久不做的是「5.0 全量 reason code 一次性铺开」。
+> 核心实现仍是 MQTT 3.1.1（CONNECT 协议级别 4），**对外受支持的协议版本也只有 3.1.1**。0.7.0 起已落地 **M5.1 版本协商**（CONNECT 级别可配 4/5、按 CONNACK 判版、`protocol_level_name(5)` = "MQTT 5.0"）与 **M5.2 Properties 框架**（属性长度的变长读取 / 跳过 / 透传，不解释任何属性），并有 Mosquitto 2.1.4 真链路证据：3.1.1 与 5.0 各一次 CONNECT→CONNACK→SUBSCRIBE/SUBACK→PUBLISH(QoS1)/PUBACK→收回声→DISCONNECT，5.0 的 CONNACK 实发 11 字节属性被跳过并逐字节核对（`docs/evidence/2026-12-15-mqtt5-properties/`）。0.7.3 起 **M5.3 第一段 Session Expiry Interval（属性 0x11）** 已支持：`protocol/session_expiry.mbt` 解释这一个 4 字节大端秒数属性并接入 CONNECT/CONNACK/DISCONNECT，白盒 10 条 + 桩真链路 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`（`docs/evidence/2026-12-16-mqtt5-session-expiry/`，桩不是可互操作对端）。**M5.3 其余项待补**：0x11 之外的属性语义、原因码表、AUTH / DISCONNECT 原因码、共享订阅与 Will Delay 未支持；默认入口与高层客户端（`client/` `core/` `browser/` `async/`）仍只发级别 4。逐项状态见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md)。唯一列为永久不做的是「5.0 全量 reason code 一次性铺开」。
 
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.2
+moon add Duckweed/moon-mqtt@0.7.3
 ```
 
 ## 快速开始
 
-`moon add Duckweed/moon-mqtt@0.7.2` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.7.3` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 
@@ -254,7 +255,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `330/330`，Wasm `256/256`，JS 与 Wasm-GC 各 `245/245`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模：Native `340/340`，Wasm `266/266`，JS 与 Wasm-GC 各 `255/255`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒，0.7.3 四后端各加 10 条 Session Expiry 白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、MQTT 5.0 互操作/降级/Session Expiry（ubuntu）、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
@@ -264,7 +265,7 @@ pwsh scripts/check-release.ps1
 
 ## 已知边界
 
-- MQTT 5.0：核心实现为 3.1.1。M5.1 版本协商与 M5.2 Properties 框架已随 0.7.0 落地（只读长度、跳过、透传，不解释属性）；M5.3 的原因码表、属性语义、AUTH 与共享订阅仍待补，默认入口与高层客户端仍只发级别 4；“5.0 全量 reason code 一次性铺开”为永久不做。见上面「MQTT 5.0 的边界」；
+- MQTT 5.0：核心实现为 3.1.1。M5.1 版本协商与 M5.2 Properties 框架已随 0.7.0 落地（只读长度、跳过、透传，不解释属性）；0.7.3 落地 M5.3 第一段 Session Expiry Interval（仅 0x11）；M5.3 其余属性语义、原因码表、AUTH 与共享订阅仍待补，默认入口与高层客户端仍只发级别 4；“5.0 全量 reason code 一次性铺开”为永久不做。见上面「MQTT 5.0 的边界」；
 - 命令行默认明文 TCP；需要加密时加 `--tls` / `--mtls`（M6 已支持，见上面「TLS 的三层说法」）。`--snapshot` 与 TLS 互斥（TLS 会话无快照接缝），OCSP、吊销检查、会话复用与带口令的加密私钥加载仍未做；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；

@@ -89,5 +89,6 @@ stub: recv DISCONNECT level=4
 - **没有「发 4 收到 0x84」的真链路**：那条走白盒（`protocol/mqtt5_test.mbt`）——真实
   3.1.1 对端不会对一个合法的 3.1.1 CONNECT 回 0x84。
 - **不是 5.0 客户端**：降级后就是一次普通 3.1.1 会话；M5.3（原因码表、属性语义）仍未做。
-- CI 的 `mqtt5-interop` job 是本轮新接的线，**runner 上的结果待推送后观察**；本目录的
-  证据来自本机 Windows。
+- CI 的 `mqtt5-interop` job 在 run #170/#171/#172 三次红后已修到 run #173（`028035e`）
+  全绿（修复链与 artifact 原文见 `docs/evidence/2026-12-16-mqtt5-interop-ci-fix/`）；
+  本目录的证据来自本机 Windows。

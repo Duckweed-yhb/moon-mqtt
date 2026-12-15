@@ -1,0 +1,5 @@
+broker: /usr/sbin/mosquitto
+FAIL broker-started :: port=18830 exit=3 first=1797323171: Error: Unable to open config file /tmp/moon-mqtt5-qc_llp_m/mosquitto.conf. | 
+---- mosquitto output (last 10 lines) ----
+broker: 1797323171: Error: Unable to open config file /tmp/moon-mqtt5-qc_llp_m/mosquitto.conf.
+MQTT5_INTEROP executed=1 passed=0 failed=1

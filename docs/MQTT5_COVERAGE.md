@@ -2,12 +2,14 @@
 
 本仓默认只实现 MQTT 3.1.1（CONNECT 协议级别 = 4，`protocol/version.mbt` 的
 `MQTT_311_LEVEL`）；0.7.0 起 M5.1（版本协商）与 M5.2（Properties 长度跳读/透传框架）
-已落地，5.0 可按级别编解码，但**属性语义与原因码表（M5.3）未支持**。本文把 5.0 的属性与语义
+已落地，5.0 可按级别编解码；0.7.3 起 M5.3 第一段 **Session Expiry Interval（0x11）** 已支持，
+但 **0x11 之外的属性语义与原因码表（M5.3 其余）未支持**。本文把 5.0 的属性与语义
 逐项列出来，写明**当前是否支持**、不支持时的证据在哪，代替「5.0 未实现」这种一句话。
 设计取舍与分期顺序见 [`MQTT5_SCOPE.md`](./MQTT5_SCOPE.md)；本文只做覆盖度盘点。
 
-判定口径：**已支持**＝有实现代码 + 自动测试或真实链路证据；**未支持**＝没有入口，
-并给出「为什么能这么说」的可核对位置。全部条目在本轮（2026-12-16）核对过。
+判定口径：**已支持**＝有实现代码 + 自动测试或真实链路证据；**部分支持**＝只有列出的子集
+有入口与证据，其余仍按「未支持」；**未支持**＝没有入口，并给出「为什么能这么说」的可核对
+位置。全部条目在本轮（2026-12-16）核对过。
 
 本表用词与对外的三态只做一种对应：本表的「未支持」= README 三态里的**待补**（带
 M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四种状态。
@@ -18,16 +20,16 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
 | --- | --- | --- |
 | CONNECT 协议级别 = 5（M5.1） | 已支持（0.7.0） | `protocol/connect.mbt` 的 `encode_connect_at_level(pkt, level)` 可写 4 或 5，`decode_connack_at_level(data, level)` 按级别解 CONNACK，`negotiate_protocol_level` 按 CONNACK 判版；`protocol_level_name(5)` 返回 `Some("MQTT 5.0")`，`protocol/version_test.mbt` 与 `protocol/mqtt5_test.mbt` 有断言；真实 Mosquitto 2.1.4 上一轮 5.0 会话退出码 0（`docs/evidence/2026-12-15-mqtt5-properties/`）；降级（发 5 收 0x84 → 退回 4 → 重连走通）有白盒与对 `scripts/stub_broker_311.py`（只认级别 4 的测试桩，**不是可互操作对端**）的真链路（`docs/evidence/2026-12-16-mqtt5-fallback/`）。默认入口 `encode_connect` 仍写 4，高层客户端仍只发 3.1.1 |
 | 5.0 的 Properties 长度框架（M5.2） | 已支持（0.7.0） | `protocol/properties.mbt`：`read_properties_length` / `skip_properties` / `encode_properties`，只读变长长度与整段跳过/透传；边界白盒 0 / 127 / 128 / 四字节 / 超长 / 截断在 `protocol/mqtt5_test.mbt`；5.0 报文的按级别编解码在 CONNECT/SUBSCRIBE/PUBLISH 插入 0 长度占位、在 CONNACK/SUBACK/PUBLISH/PUBACK 跳过并透传属性字节 |
-| 5.0 的属性语义（逐个属性解释） | 未支持 | 本仓不解释任何属性标识符与值——`protocol/properties.mbt` 只有跳读与透传，第二节逐项全部未支持 |
+| 5.0 的属性语义（逐个属性解释） | 部分支持（0.7.3 起仅 0x11） | 只解释 Session Expiry Interval（0x11）一个属性：`protocol/session_expiry.mbt`（白盒 10 条 + 桩真链路 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-16-mqtt5-session-expiry/`，桩不是互操作对端）；0x11 之外的属性 id 由 `decode_session_expiry_interval` 显式报错，第二节其余各行仍为未支持 |
 | 5.0 原因码（PUBACK/PUBREC/PUBREL/PUBCOMP/SUBACK/UNSUBACK/CONNACK 的原因码表） | 未支持 | 现只有 3.1.1 的 `ConnectReturnCode` / `SubAckCode` 子集 |
 | AUTH 报文（类型 15） | 未支持 | 解码侧只认 3.1.1 报文类型；15 不在表内 |
-| DISCONNECT 带原因码与属性 | 未支持 | `encode_disconnect()` 只产出 `0xE0 0x00` |
+| DISCONNECT 带原因码与属性 | 部分支持（0.7.3 起仅 0x11，reason=0x00） | `encode_disconnect_v5_with_session_expiry` / `decode_disconnect_v5_session_expiry` 只支持 Normal disconnection（0x00）+ Session Expiry Interval（0x11）；其它原因码与属性未支持；旧的 `encode_disconnect()` 仍只产出 `0xE0 0x00` |
 
 ## 二、属性逐项
 
 | 属性 | 归属报文 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| Session Expiry Interval | CONNECT / CONNACK / DISCONNECT | 未支持 | 3.1.1 用 Clean Session 单比特表达；无秒级过期语义 |
+| Session Expiry Interval（0x11） | CONNECT / CONNACK / DISCONNECT | 已支持（0.7.3，M5.3 第一段） | `protocol/session_expiry.mbt`：4 字节大端无符号秒数（0..4294967295）；`encode_session_expiry_interval` / `decode_session_expiry_interval`；CONNECT 用 `encode_connect_v5_with_session_expiry`，CONNACK 经 `decode_connack_at_level(…,5)` + 属性解码，DISCONNECT 用 `encode_disconnect_v5_with_session_expiry` / `decode_disconnect_v5_session_expiry`；白盒 `protocol/session_expiry_test.mbt`（10 条，含截断/重复/未知 id/非法范围精确错误文本）；桩真链路 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`（`docs/evidence/2026-12-16-mqtt5-session-expiry/`，桩不是可互操作对端）。未验证真实 broker 的过期语义与跨断链恢复 |
 | Receive Maximum | CONNECT / CONNACK | 未支持 | 无流控配额，发送侧不做在途上限 |
 | Maximum Packet Size | CONNECT / CONNACK | 未支持 | 只有帧长上限（`core` 的 frame limit），不是协议协商值 |
 | Topic Alias Maximum | CONNECT / CONNACK | 未支持 | — |
@@ -57,14 +59,20 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
   `is_mqtt_311_level(5)` 必须是 `false`（对外受支持版本仍只 3.1.1）；
 - `protocol/mqtt5_test.mbt`：Properties Length 边界（0 / 127 / 128 / 四字节 / 超长 / 截断）、
   跳读与透传字节不变、`decode_connack_at_level(…, 5)` 的返回码与属性透传、0x84 降级判版；
-- `python scripts/check_mqtt5_fallback.py`：对只认级别 4 的桩 broker 跑 5 → 0x84 → 4 重连往返
-  （`MQTT5_FALLBACK executed=19 … failed=0`）；`python scripts/check_mqtt5_interop.py`：对真实
-  Mosquitto 跑 3.1.1 与 5.0 两级别往返（`MQTT5_INTEROP executed=23 … failed=0`）；两者已接进
-  CI 的 `mqtt5-interop` job；
+- `protocol/session_expiry_test.mbt`（10 条）：0x11 编码边界（0/60/0x01020304/0xFFFFFFFF）、
+  负数与 >0xFFFFFFFF 精确错误文本、缺席返回 None 与往返、截断（got 3 / got 0）、重复、
+  未知属性 id 0x21、CONNECT/CONNACK/DISCONNECT 字节级断言与旧 3.1.1 不变；
+- `python scripts/check_mqtt5_session_expiry.py`：对 `scripts/stub_broker_311.py --v5-session-expiry`
+  跑 5.0 CONNECT(0x11=60) → CONNACK 回显 → QoS1 往返 → DISCONNECT(0x11=60)
+  （`MQTT5_SESSION_EXPIRY executed=17 … failed=0`）；`python scripts/check_mqtt5_fallback.py`：
+  对只认级别 4 的桩 broker 跑 5 → 0x84 → 4 重连往返（`MQTT5_FALLBACK executed=19 … failed=0`）；
+  `python scripts/check_mqtt5_interop.py`：对真实 Mosquitto 跑 3.1.1 与 5.0 两级别往返
+  （`MQTT5_INTEROP executed=23 … failed=0`）；三者已接进 CI 的 `mqtt5-interop` job；
 - `moon test --target native` 里 `protocol` 包的用例：默认 `encode_connect` 仍是级别 4；
-- 全仓检索 `topic_alias` / `reason_string` / `subscription_identifier` / `session_expiry`
-  在 `protocol/`、`session/`、`core/`、`client/`、`async/` 下**仍然没有实现命中**——
-  `properties.mbt` 只出现长度/跳过/透传函数，没有任何属性标识符常量。
+- 全仓检索 `topic_alias` / `reason_string` / `subscription_identifier` 在 `protocol/`、
+  `session/`、`core/`、`client/`、`async/` 下**仍然没有实现命中**；`session_expiry` 只在
+  `protocol/session_expiry.mbt` / `protocol/session_expiry_test.mbt` 与示例、桩脚本、
+  harness 中出现（唯一属性常量是 0x11），`properties.mbt` 仍只有长度/跳过/透传函数。
 
 ## 四、对端发来 5.0 帧会怎样
 
@@ -72,6 +80,8 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
 
 - 按级别入口（`decode_*_at_level(…, 5)`，M5.1/M5.2 新增）：能读 5.0 的 CONNACK / SUBACK /
   PUBLISH / PUBACK 四种帧，属性段跳过并透传；原因码只映射 CONNACK 的 0 与 132，其余未建表（M5.3）。
+  0.7.3 起 `decode_session_expiry_interval` 只从属性原始字节里解释 0x11，遇到其它 id 明确报错；
+  `decode_disconnect_v5_session_expiry` 读 5.0 DISCONNECT 的 reason + 0x11（其它未支持）。
 - 3.1.1 入口（`decode_connack`、`decode_packet`、`decode_publish` 等默认路径，级别 4）：
   仍按 3.1.1 布局读，对端发来 5.0 帧可能错位或报错，不承诺兼容。
 
@@ -85,8 +95,10 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
   `protocol_level_name` 补 5.0；第一节的「CONNECT 协议级别 = 5」属这一段。
 - **M5.2 Properties 框架**（**2026-12-15 已落地**）：属性长度读取 / 跳过 / 透传，只搬字节、
   不解释具体属性；第一节的「Properties 长度框架」属这一段。
-- **M5.3 原因码表、逐条属性落地、AUTH 与 DISCONNECT 原因码、订阅与会话语义**（待补）：
-  第二节逐项属性全部仍在这里，包括 Session Expiry、共享订阅、Subscription Identifier 等。
+- **M5.3 原因码表、逐条属性落地、AUTH 与 DISCONNECT 原因码、订阅与会话语义**（第一段
+  Session Expiry Interval 于 **2026-12-16 随 0.7.3 已落地**，其余待补）：第二节
+  Session Expiry Interval 行属已落地段；其余属性（Receive Maximum、Topic Alias、User Property、
+  Will Delay、Message Expiry 等）、原因码表、AUTH、共享订阅、Subscription Identifier 仍待补。
 
 里程碑编号的定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节，本文只引用；
 每一步的验收判据见 [`MQTT5_SCOPE.md`](./MQTT5_SCOPE.md)。唯一列为**永久不做**的是

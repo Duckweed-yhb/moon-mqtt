@@ -1,0 +1,45 @@
+PASS stub-started :: port=65353
+PASS stub-mode-v5-session-expiry :: stub broker ready: 127.0.0.1:65353 mode=v5-session-expiry (stub broker (mqtt311-only))
+---- client stdout ----
+CONNECT host=127.0.0.1:65353 level=5 session_expiry=60
+CONNACK level=5 accepted=true session_expiry=60 properties_bytes=5
+SUBACK packet_id=1 accepted=true
+PUBLISH packet_id=2 qos=1 payload_bytes=9
+PUBACK packet_id=2 reason=0
+ECHO topic=moon/mqtt5/session payload=expiry-ok payload_bytes=9
+DISCONNECT level=5 session_expiry=60
+DONE session_expiry=60
+
+PASS client-exit-0 :: exit=0
+PASS connect-session-expiry
+PASS connack-echo-session-expiry
+PASS suback
+PASS publish
+PASS puback
+PASS echo
+PASS disconnect-session-expiry
+PASS done
+---- stub log ----
+stub broker ready: 127.0.0.1:65353 mode=v5-session-expiry (stub broker (mqtt311-only))
+stub: accept from 127.0.0.1:65354
+stub: recv CONNECT protocol_level=5 client_id=moon-mqtt5-se-1797326657674 session_expiry_interval=60 bytes=47
+stub: sent CONNACK 0x00 Success session_expiry_interval=60 (5.0 layout: ack_flags=0 reason=0x00) bytes=10 hex=2008000005110000003c
+stub: recv frame type=8 level=5 bytes=26
+stub: subscribe filter=moon/mqtt5/session qos=1
+stub: sent SUBACK packet_id=1 qos=1 (5.0 layout) bytes=6 hex=900400010001
+stub: recv frame type=3 level=5 bytes=34
+stub: publish topic=moon/mqtt5/session qos=1 packet_id=2 payload_bytes=9 properties_bytes=0
+stub: sent PUBACK packet_id=2 bytes=4 hex=40020002
+stub: sent echo PUBLISH topic=moon/mqtt5/session packet_id=1 payload_bytes=9 (5.0 layout) bytes=34 hex=322000126d6f6f6e2f6d717474352f73657373696f6e0001006578706972792d6f6b
+stub: recv frame type=4 level=5 bytes=4
+stub: recv PUBACK packet_id=1
+stub: recv frame type=14 level=5 bytes=9
+stub: recv DISCONNECT level=5 reason=0 session_expiry_interval=60
+
+PASS stub-saw-connect-expiry
+PASS stub-sent-connack-expiry
+PASS stub-saw-subscribe-level5
+PASS stub-saw-publish-level5
+PASS stub-echoed-publish-level5
+PASS stub-saw-disconnect-expiry
+MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0

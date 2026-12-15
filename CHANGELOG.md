@@ -2,6 +2,66 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.3] - 2026-12-16
+
+### 修正
+
+- **CI `mqtt5-interop` 从红到绿（#170 → #173）**：run #170（`2027c3b`，job `MQTT 5.0
+  M5.1/M5.2 negotiation, properties and 3.1.1 fallback`，失败 step `Run MQTT 3.1.1 / 5.0
+  interop harness against Mosquitto`）首条错误为
+  `FAIL broker-started :: port=18830 log=…: Error: Unable to open config file
+  /tmp/moon-mqtt5-9o33d6hx/mosquitto.conf.`；`572a5a7` 给 harness 的临时目录/配置显式
+  `chmod 755/644` 并在 broker 起不来时打印 mosquitto 最后 10 行，但 run #171 仍因
+  Ubuntu AppArmor 策略不放行 `/tmp` 配置而报同一错误；`fc59f01` 移植仓内另两个
+  Mosquitto harness 的 AppArmor 探测与 `/etc/mosquitto` 配置回退并落 `::error::`
+  注解，run #172 的 broker 已起来（`broker config path: policy dirs`），只剩
+  `FAIL broker-log-level4`——artifact 显示 Mosquitto 2.0.x 把 MQTT 3.1.1 记作
+  `(p2, c1, k60)` 而 2.1.4 记作 `(p4, …)`；`028035e` 改为按客户端 id 行接受 p2/p4、
+  5.0 必须 p5，run #173 全绿（12 个 job 全部 success）。三次失败与修复的 artifact
+  原文见 `docs/evidence/2026-12-16-mqtt5-interop-ci-fix/`。
+- **`.gitignore` 的 `*.mbti` 与跟踪文件矛盾**：`transport/mtls/pkg.generated.mbti`
+  由 `moon check` 生成且自 0.4.0 起被 force-add，`.gitignore` 又列了 `*.mbti`。
+  本轮 `git rm --cached` 取消入仓；删掉本地副本后 `moon check --target all --deny-warn`
+  通过并重新生成该文件，四后端 `moon test` 全过，构建不依赖入库副本。
+
+### 新增
+
+- **MQTT 5.0 M5.3 第一段：Session Expiry Interval（属性 0x11）**：`protocol/session_expiry.mbt`
+  解释这一个属性——4 字节大端无符号秒数（0..4294967295）；`encode_session_expiry_interval`
+  / `decode_session_expiry_interval`（缺席返回 `None`；截断、重复、0x11 之外的属性 id
+  分别返回精确错误文本 `session expiry interval truncated: …` / `duplicate session expiry
+  interval property` / `unsupported property id 0xNN in session expiry parser`）；接入三个
+  报文：`encode_connect_v5_with_session_expiry`（CONNECT 5.0 可变头 Properties）、
+  `decode_connack_at_level(…, 5)` + 属性解码（CONNACK）、
+  `encode_disconnect_v5_with_session_expiry` / `decode_disconnect_v5_session_expiry`
+  （5.0 DISCONNECT，reason 0x00）。旧的 `encode_connect_at_level`、`encode_disconnect()` 与
+  3.1.1 帧布局一字节不变（`protocol/connect.mbt` 抽出内部 `encode_connect_impl`，空属性
+  输出仍是 `0x00`）。
+- **白盒 10 条**（`protocol/session_expiry_test.mbt`）：0 / 60 / 0x01020304 / 0xFFFFFFFF
+  编码边界；负数与 >0xFFFFFFFF 拒绝且断言精确错误文本；缺席返回 None 与往返；截断
+  （got 3 / got 0）；重复；未知 id 0x21；CONNECT 5.0 注入属性并核对 3.1.1 与空属性
+  入口不变；CONNACK 5.0 属性解码；DISCONNECT 5.0 编解码与旧 `0xE0 0x00` 不变。
+- **桩侧场景**：`scripts/stub_broker_311.py` 新增 `--v5-session-expiry`（默认行为不变，
+  仍只认级别 4 / 回 0x84）：解析 CONNECT 里的 0x11 并在 5.0 CONNACK 回显
+  `20 08 00 00 05 11 00 00 00 3c`，按 5.0 布局处理 SUBSCRIBE/PUBLISH/回声/DISCONNECT。
+  桩仍明确是测试夹具、**不是可互操作对端**。
+- `examples/live_mqtt5_session_expiry` + `scripts/check_mqtt5_session_expiry.py`：对桩跑
+  5.0 CONNECT(0x11=60) → CONNACK 回显 60 → SUBSCRIBE/PUBLISH(QoS1)/回 PUBACK → 带 0x11 的
+  DISCONNECT，客户端退出码 0；本机实测 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`，
+  证据 `docs/evidence/2026-12-16-mqtt5-session-expiry/`（桩日志、客户端 stdout+退出码、
+  harness 输出、README）。已接进 CI `mqtt5-interop` job（新 step，失败时与其他日志一起
+  上传 artifact）。
+
+### 变更
+
+- 四后端 `moon test`：native 330→340、wasm 256→266、wasm-gc 245→255、js 245→255（各 +10）。
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Session Expiry Interval 标为
+  已支持（0.7.3 第一段），其余属性与原因码继续列未支持（待补，M5.3）；`docs/evidence/2026-12-16-mqtt5-fallback/README.md`
+  与 ROADMAP 把 `mqtt5-interop` 的 runner 结果从「待观察」改为 run #173 success；
+  README / README_EN / DELIVERY 版本锚点与测试数同步到 0.7.3。
+- 边界不变：M5.3 其余项（原因码表、其它属性、AUTH、共享订阅、Will Delay 等）未做；高层
+  `client/` `core/` `browser/` `async/` 仍只发级别 4；对外受支持协议版本仍只报 3.1.1。
+
 ## [0.7.2] - 2026-12-16
 
 ### 新增

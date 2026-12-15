@@ -628,7 +628,7 @@ jobs:
           grep -Eq "WEBSOCKET_INTEROP executed=1 ws=1" /tmp/websocket-interop.log
 
   mqtt5-interop:
-    name: MQTT 5.0 M5.1/M5.2 negotiation, properties and 3.1.1 fallback
+    name: MQTT 5.0 M5.1/M5.2/M5.3 negotiation, properties, fallback and session expiry
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -698,6 +698,11 @@ jobs:
           set -o pipefail
           python3 scripts/check_mqtt5_fallback.py 2>&1 | tee /tmp/mqtt5-fallback.log
           grep -Eq "MQTT5_FALLBACK executed=[0-9]+ passed=[0-9]+ failed=0" /tmp/mqtt5-fallback.log
+      - name: Run MQTT 5.0 session expiry harness against stub broker
+        run: |
+          set -o pipefail
+          python3 scripts/check_mqtt5_session_expiry.py 2>&1 | tee /tmp/mqtt5-session-expiry.log
+          grep -Eq "MQTT5_SESSION_EXPIRY executed=[0-9]+ passed=[0-9]+ failed=0" /tmp/mqtt5-session-expiry.log
       - name: Upload MQTT 5.0 interop logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -706,4 +711,5 @@ jobs:
           path: |
             /tmp/mqtt5-interop.log
             /tmp/mqtt5-fallback.log
+            /tmp/mqtt5-session-expiry.log
           if-no-files-found: warn

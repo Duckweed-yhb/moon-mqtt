@@ -2,8 +2,11 @@
 
 标准库实现，不开外部依赖。它只做降级验收需要的那几件事：
 
-* 收到协议级别 5 的 CONNECT → 回 5.0 布局的 CONNACK ``0x84``（Unsupported Protocol
+* 收到协议级别 5 的 CONNECT → 默认回 5.0 布局的 CONNACK ``0x84``（Unsupported Protocol
   Version：ack flags 0、reason 0x84、空 Properties Length ``0x00``）；
+  带 ``--v5-session-expiry`` 时改为接受 5.0 连接：解析 CONNECT 可变头 Properties 里的
+  Session Expiry Interval（0x11），在 5.0 CONNACK 里回显同一个值，之后按 5.0 布局走
+  SUBSCRIBE/SUBACK、PUBLISH/PUBACK、回声 PUBLISH 与 DISCONNECT；
 * 收到协议级别 4 的 CONNECT → 回正常的 3.1.1 CONNACK ``0x00``，之后可以走一次
   QoS1 往返（SUBSCRIBE/SUBACK、PUBLISH/PUBACK、按订阅回声 PUBLISH、PINGREQ/PINGRESP、
   DISCONNECT）；
@@ -14,11 +17,15 @@
 它是**测试夹具，不是可互操作对端**：不实现完整 MQTT 3.1.1（没有 QoS2、保留消息、
 遗嘱、持久会话、认证），也不跟任何真实 broker 比肩。仓库的互操作证据只有真实
 Mosquitto（``scripts/check_mqtt5_interop.py``）；本桩只证明「客户端收到 0x84 后真的
-降级到 3.1.1 并把一次 QoS1 往返做完」，其它结论都不要拿它引用。
+降级到 3.1.1 并把一次 QoS1 往返做完」与「带 Session Expiry Interval 的 5.0 握手/
+断开里该属性被逐字节回显」，其它结论都不要拿它引用。``--v5-session-expiry`` 也只解释
+0x11 一个属性，其它属性显式报错，不是通用 5.0 broker。
 
 用法：
     python scripts/stub_broker_311.py --port 18831
-启动后先打印 ``stub broker ready: 127.0.0.1:<port> mode=mqtt311-only``，再逐帧打印日志。
+    python scripts/stub_broker_311.py --port 18832 --v5-session-expiry
+启动后先打印 ``stub broker ready: 127.0.0.1:<port> mode=mqtt311-only``（或
+``mode=v5-session-expiry``），再逐帧打印日志。
 """
 
 from __future__ import annotations
@@ -33,6 +40,7 @@ CONNECT_LEVEL_311 = 4
 CONNECT_LEVEL_5 = 5
 CONNACK_RC_UNSUPPORTED_VERSION_5 = 0x84
 CONNACK_RC_UNSUPPORTED_VERSION_311 = 0x01
+SESSION_EXPIRY_INTERVAL_ID = 0x11
 
 
 def encode_varint(value: int) -> bytes:
@@ -61,6 +69,15 @@ def connack_v5_unsupported_version() -> bytes:
     return packet(0x20, bytes([0x00, CONNACK_RC_UNSUPPORTED_VERSION_5, 0x00]))
 
 
+def connack_v5_session_expiry(value: int | None) -> bytes:
+    """5.0 CONNACK 0x00 Success，带（或省略）Session Expiry Interval 回显。"""
+    props = b""
+    if value is not None:
+        props = bytes([SESSION_EXPIRY_INTERVAL_ID]) + value.to_bytes(4, "big")
+    body = bytes([0x00, 0x00]) + encode_varint(len(props)) + props
+    return packet(0x20, body)
+
+
 def puback(packet_id: int) -> bytes:
     return packet(0x40, packet_id.to_bytes(2, "big"))
 
@@ -69,10 +86,20 @@ def suback(packet_id: int, granted_qos: int) -> bytes:
     return packet(0x90, packet_id.to_bytes(2, "big") + bytes([granted_qos]))
 
 
-def publish_packet(topic: str, payload: bytes, qos: int, packet_id: int) -> bytes:
+def suback_v5(packet_id: int, granted_qos: int) -> bytes:
+    # 5.0 SUBACK：pid + Properties Length(0) + reason code
+    body = packet_id.to_bytes(2, "big") + bytes([0x00, granted_qos])
+    return packet(0x90, body)
+
+
+def publish_packet(
+    topic: str, payload: bytes, qos: int, packet_id: int, level: int = 4
+) -> bytes:
     body = len(topic.encode("utf-8")).to_bytes(2, "big") + topic.encode("utf-8")
     if qos > 0:
         body += packet_id.to_bytes(2, "big")
+    if level == CONNECT_LEVEL_5:
+        body += bytes([0x00])  # Properties Length = 0
     body += payload
     return packet(0x30 | ((qos & 0x03) << 1), body)
 
@@ -130,8 +157,27 @@ def _read_varint(body: bytes, pos: int) -> tuple[int, int]:
     raise ValueError("varint exceeds 4 bytes")
 
 
+def parse_session_expiry_props(raw: bytes) -> int | None:
+    """只解释 Session Expiry Interval（0x11）；其它属性 id 显式报错，不猜长度。"""
+    pos = 0
+    value = None
+    while pos < len(raw):
+        prop_id = raw[pos]
+        if prop_id != SESSION_EXPIRY_INTERVAL_ID:
+            raise ValueError(
+                "unsupported property id 0x%02x in session expiry stub" % prop_id
+            )
+        if value is not None:
+            raise ValueError("duplicate session expiry interval property")
+        if pos + 5 > len(raw):
+            raise ValueError("session expiry interval truncated")
+        value = int.from_bytes(raw[pos + 1:pos + 5], "big")
+        pos += 5
+    return value
+
+
 def parse_connect(body: bytes) -> dict:
-    """CONNECT 可变头/载荷里我们关心的那点：协议级别与 client id。"""
+    """CONNECT 可变头/载荷里我们关心的那点：协议级别、client id 与 5.0 会话过期。"""
     protocol_name, pos = _read_string(body, 0)
     level = body[pos]
     pos += 1
@@ -139,9 +185,12 @@ def parse_connect(body: bytes) -> dict:
     pos += 1
     keep_alive = int.from_bytes(body[pos:pos + 2], "big")
     pos += 2
+    session_expiry = None
     if level == CONNECT_LEVEL_5:
         props_len, pos = _read_varint(body, pos)
+        raw_props = body[pos:pos + props_len]
         pos += props_len
+        session_expiry = parse_session_expiry_props(raw_props)
     client_id = ""
     if pos < len(body):
         client_id, pos = _read_string(body, pos)
@@ -151,6 +200,7 @@ def parse_connect(body: bytes) -> dict:
         "flags": flags,
         "keep_alive": keep_alive,
         "client_id": client_id,
+        "session_expiry": session_expiry,
     }
 
 
@@ -170,10 +220,13 @@ def topic_matches(filter_: str, topic: str) -> bool:
 class StubConnection:
     """一条连接：按连接记住协商到的协议级别与订阅，逐帧处理并打日志。"""
 
-    def __init__(self, sock: socket.socket, addr, log) -> None:
+    def __init__(
+        self, sock: socket.socket, addr, log, accept_v5_session_expiry: bool = False
+    ) -> None:
         self.sock = sock
         self.addr = addr
         self.log = log
+        self.accept_v5_session_expiry = accept_v5_session_expiry
         self.level: int | None = None
         self.subscriptions: list[tuple[str, int]] = []
         self.next_echo_id = 1
@@ -192,11 +245,25 @@ class StubConnection:
                     info = parse_connect(body)
                     level = info["level"]
                     self.level = level
+                    expiry = info.get("session_expiry")
+                    expiry_note = (
+                        ""
+                        if expiry is None
+                        else " session_expiry_interval=%d" % expiry
+                    )
                     self.log(
-                        "stub: recv CONNECT protocol_level=%d client_id=%s bytes=%d"
-                        % (level, info["client_id"] or "-", len(body) + 2)
+                        "stub: recv CONNECT protocol_level=%d client_id=%s%s bytes=%d"
+                        % (level, info["client_id"] or "-", expiry_note, len(body) + 2)
                     )
                     if level == CONNECT_LEVEL_5:
+                        if self.accept_v5_session_expiry:
+                            self.send(
+                                connack_v5_session_expiry(expiry),
+                                "CONNACK 0x00 Success session_expiry_interval=%s "
+                                "(5.0 layout: ack_flags=0 reason=0x00)"
+                                % ("absent" if expiry is None else str(expiry)),
+                            )
+                            continue
                         self.send(
                             connack_v5_unsupported_version(),
                             "CONNACK 0x84 Unsupported Protocol Version "
@@ -222,6 +289,9 @@ class StubConnection:
                 if kind == 8:  # SUBSCRIBE
                     pos = 2
                     pid = int.from_bytes(body[0:2], "big")
+                    if self.level == CONNECT_LEVEL_5:
+                        plen, pos = _read_varint(body, pos)
+                        pos += plen
                     while pos < len(body):
                         topic, pos = _read_string(body, pos)
                         qos = body[pos] & 0x03
@@ -229,7 +299,17 @@ class StubConnection:
                         self.subscriptions.append((topic, qos))
                         self.log("stub: subscribe filter=%s qos=%d" % (topic, qos))
                     granted = 1
-                    self.send(suback(pid, granted), "SUBACK packet_id=%d qos=%d" % (pid, granted))
+                    if self.level == CONNECT_LEVEL_5:
+                        self.send(
+                            suback_v5(pid, granted),
+                            "SUBACK packet_id=%d qos=%d (5.0 layout)"
+                            % (pid, granted),
+                        )
+                    else:
+                        self.send(
+                            suback(pid, granted),
+                            "SUBACK packet_id=%d qos=%d" % (pid, granted),
+                        )
                 elif kind == 3:  # PUBLISH
                     qos = (head >> 1) & 0x03
                     topic, pos = _read_string(body, 0)
@@ -237,10 +317,23 @@ class StubConnection:
                     if qos > 0:
                         pid = int.from_bytes(body[pos:pos + 2], "big")
                         pos += 2
+                    props_bytes = 0
+                    if self.level == CONNECT_LEVEL_5:
+                        plen, pos = _read_varint(body, pos)
+                        pos += plen
+                        props_bytes = plen
                     payload = body[pos:]
                     self.log(
-                        "stub: publish topic=%s qos=%d packet_id=%d payload_bytes=%d"
-                        % (topic, qos, pid, len(payload))
+                        "stub: publish topic=%s qos=%d packet_id=%d payload_bytes=%d%s"
+                        % (
+                            topic,
+                            qos,
+                            pid,
+                            len(payload),
+                            ""
+                            if self.level != CONNECT_LEVEL_5
+                            else " properties_bytes=%d" % props_bytes,
+                        )
                     )
                     if qos == 1:
                         self.send(puback(pid), "PUBACK packet_id=%d" % pid)
@@ -248,16 +341,39 @@ class StubConnection:
                         if topic_matches(filter_, topic):
                             echo_id = self.next_echo_id
                             self.next_echo_id += 1
-                            echo = publish_packet(topic, payload, 1, echo_id)
-                            self.send(
-                                echo,
-                                "echo PUBLISH topic=%s packet_id=%d payload_bytes=%d"
-                                % (topic, echo_id, len(payload)),
+                            echo = publish_packet(
+                                topic, payload, 1, echo_id, self.level or 4
                             )
+                            echo_note = (
+                                "echo PUBLISH topic=%s packet_id=%d payload_bytes=%d"
+                                % (topic, echo_id, len(payload))
+                            )
+                            if self.level == CONNECT_LEVEL_5:
+                                echo_note += " (5.0 layout)"
+                            self.send(echo, echo_note)
                 elif kind == 12:  # PINGREQ
                     self.send(packet(0xD0, b""), "PINGRESP")
                 elif kind == 14:  # DISCONNECT
-                    self.log("stub: recv DISCONNECT level=%s" % level_text)
+                    if self.level == CONNECT_LEVEL_5:
+                        reason = 0
+                        expiry = None
+                        if len(body) >= 1:
+                            reason = body[0]
+                        if len(body) >= 2:
+                            plen, pos = _read_varint(body, 1)
+                            raw_props = body[pos:pos + plen]
+                            expiry = parse_session_expiry_props(raw_props)
+                        self.log(
+                            "stub: recv DISCONNECT level=5 reason=%d%s"
+                            % (
+                                reason,
+                                ""
+                                if expiry is None
+                                else " session_expiry_interval=%d" % expiry,
+                            )
+                        )
+                    else:
+                        self.log("stub: recv DISCONNECT level=%s" % level_text)
                     return
                 elif kind == 4:  # PUBACK（客户端确认回声），只记日志
                     pid = int.from_bytes(body[0:2], "big")
@@ -277,9 +393,16 @@ class StubConnection:
 
 
 class StubBroker:
-    def __init__(self, host: str, port: int, log) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        log,
+        accept_v5_session_expiry: bool = False,
+    ) -> None:
         self.host = host
         self.log = log
+        self.accept_v5_session_expiry = accept_v5_session_expiry
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._listener.bind((host, port))
@@ -293,7 +416,9 @@ class StubBroker:
             except OSError:
                 return
             self.log("stub: accept from %s:%d" % (addr[0], addr[1]))
-            connection = StubConnection(sock, addr, self.log)
+            connection = StubConnection(
+                sock, addr, self.log, self.accept_v5_session_expiry
+            )
             threading.Thread(target=connection.serve, daemon=True).start()
 
     def close(self) -> None:
@@ -307,15 +432,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18831)
+    parser.add_argument(
+        "--v5-session-expiry",
+        action="store_true",
+        help="接受 5.0 CONNECT 并回显 Session Expiry Interval（0x11）场景（M5.3）",
+    )
     args = parser.parse_args()
 
     def log(line: str) -> None:
         print(line, flush=True)
 
-    broker = StubBroker(args.host, args.port, log)
+    broker = StubBroker(
+        args.host, args.port, log, accept_v5_session_expiry=args.v5_session_expiry
+    )
+    mode = "v5-session-expiry" if args.v5_session_expiry else "mqtt311-only"
     print(
-        "stub broker ready: %s:%d mode=mqtt311-only (%s)"
-        % (args.host, broker.port, STUB_NAME),
+        "stub broker ready: %s:%d mode=%s (%s)"
+        % (args.host, broker.port, mode, STUB_NAME),
         flush=True,
     )
     try:

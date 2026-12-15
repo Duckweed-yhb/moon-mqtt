@@ -1,0 +1,60 @@
+broker: /usr/sbin/mosquitto
+broker config path: policy dirs (sudo=yes, apparmor profiles=mosquitto)
+broker config: /etc/mosquitto/moon-mqtt5-4160.conf
+PASS broker-started :: port=18830
+---- level 4 stdout ----
+CONNECT host=127.0.0.1:18830 level=4 name=MQTT 3.1.1
+PROPERTIES connack skipped=0 (3.1.1: no properties field)
+CONNACK level=4 negotiated=4 session_present=false properties_bytes=0
+PROPERTIES suback skipped=0 (3.1.1: no properties field)
+SUBACK packet_id=1 accepted=true properties_bytes=0
+PUBLISH packet_id=2 qos=1 payload_bytes=11
+PROPERTIES publish skipped=0 (3.1.1: no properties field)
+ECHO topic=moon/mqtt5/echo payload_bytes=11 properties_bytes=0
+PROPERTIES puback skipped=0 (3.1.1: no properties field)
+PUBACK packet_id=2
+DISCONNECT level=4
+DONE level=4
+
+PASS level4-exit-0 :: exit=0
+PASS level4-connack
+PASS level4-suback
+PASS level4-puback
+PASS level4-echo
+PASS level4-disconnect
+PASS level4-done
+PASS level4-no-properties
+---- level 5 stdout ----
+CONNECT host=127.0.0.1:18830 level=5 name=MQTT 5.0
+PROPERTIES connack skipped=6 bytes=22000a210014 frame=200900000622000a210014
+CONNACK level=5 negotiated=5 session_present=false properties_bytes=6
+PROPERTIES suback skipped=0 bytes= frame=900400010001
+SUBACK packet_id=1 accepted=true properties_bytes=0
+PUBLISH packet_id=2 qos=1 payload_bytes=11
+PROPERTIES publish skipped=0 bytes= frame=321f000f6d6f6f6e2f6d717474352f6563686f00010068656c6c6f2d6d71747435
+ECHO topic=moon/mqtt5/echo payload_bytes=11 properties_bytes=0
+PROPERTIES puback skipped=0 bytes= frame=40020002
+PUBACK packet_id=2 reason=0 properties_bytes=0
+DISCONNECT level=5
+DONE level=5
+
+PASS level5-exit-0 :: exit=0
+PASS level5-connack
+PASS level5-suback
+PASS level5-puback
+PASS level5-echo
+PASS level5-disconnect
+PASS level5-done
+PASS level5-properties-match-connack :: skipped=6 independent_frame_length=6 bytes=6 frame=11B
+PASS level5-properties-match-suback :: skipped=0 independent_frame_length=0 bytes=0 frame=6B
+PASS level5-properties-match-publish :: skipped=0 independent_frame_length=0 bytes=0 frame=33B
+PASS level5-properties-match-puback :: skipped=0 independent_frame_length=0 bytes=0 frame=4B
+PASS level5-properties-lines :: verified 4 PROPERTIES lines
+FAIL broker-log-level4 :: mosquitto log has a p4 (MQTT 3.1.1, protocol level 4) client
+PASS broker-log-level5 :: mosquitto log has a p5 (MQTT 5.0, protocol level 5) client
+broker: 1797324331: New client connected from 127.0.0.1:38374 as moon-mqtt5-4-1797324331327 (p2, c1, k60).
+broker: 1797324331: Sending CONNACK to moon-mqtt5-4-1797324331327 (0, 0)
+broker: 1797324331: New client connected from 127.0.0.1:38384 as moon-mqtt5-5-1797324331358 (p5, c1, k60).
+broker: 1797324331: Sending CONNACK to moon-mqtt5-5-1797324331358 (0, 0)
+MQTT5_INTEROP executed=23 passed=22 failed=1
+::error::MQTT5_INTEROP failed: broker-log-level4 :: mosquitto log has a p4 (MQTT 3.1.1, protocol level 4) client

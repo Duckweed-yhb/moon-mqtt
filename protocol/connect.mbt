@@ -99,6 +99,18 @@ pub fn encode_connect_at_level(
   pkt : ConnectPacket,
   level : Int32,
 ) -> Array[Int32] {
+  encode_connect_impl(pkt, level, [])
+}
+
+///|
+/// 内部实现：`encode_connect_at_level` 与 M5.3 的单属性入口共用。
+/// `v5_props` 是 5.0 CONNECT 可变头 Properties 的原始属性字节（不含长度前缀）；
+/// 为空时输出与旧实现逐字节相同（Properties Length = 0x00）。
+fn encode_connect_impl(
+  pkt : ConnectPacket,
+  level : Int32,
+  v5_props : Array[Int32],
+) -> Array[Int32] {
   if !is_negotiable_level(level) {
     abort("mqtt: unsupported protocol level: " + level.to_string())
   }
@@ -157,9 +169,12 @@ pub fn encode_connect_at_level(
   }
   vh.push_byte(flags)
   vh.push_u16(pkt.keep_alive)
-  // 5.0 可变头：keep_alive 之后是 Properties（先用长度 0 占位，M5.2 不写任何属性）。
+  // 5.0 可变头：keep_alive 之后是 Properties。M5.2 的默认入口传空属性，
+  // 这里输出一个 0x00 占位；M5.3 的单属性入口通过 v5_props 传原始属性字节。
   if level == MQTT_5_LEVEL {
-    vh.push_byte(0x00)
+    for b in encode_properties(v5_props) {
+      vh.push_byte(b)
+    }
   }
 
   // 载荷：clientId, will topic+message, username, password（按标志位顺序）

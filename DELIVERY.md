@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.2
+moon add Duckweed/moon-mqtt@0.7.3
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 300/300，Wasm 241/241，JavaScript 与 Wasm-GC 各 230/230。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 340/340，Wasm 266/266，JavaScript 与 Wasm-GC 各 255/255。
 
 ## 验证本地 WebSocket 链路
 
@@ -35,6 +35,14 @@ python scripts/check_websocket_interop.py
 ```
 
 在独立临时目录、随机端口起 Mosquitto WebSocket listener，MQTT.js 双对端经 `ws://` 完成连接、订阅、发布与收包往返；摘要行 `WEBSOCKET_INTEROP executed=1 ws=1`。该脚本本机已验证，并在 CI 单列 `websocket-interop` job 运行。
+
+## 验证 MQTT 5.0 Session Expiry Interval（M5.3 第一段）
+
+```sh
+python scripts/check_mqtt5_session_expiry.py
+```
+
+起只解释 Session Expiry Interval（0x11）的测试桩（`scripts/stub_broker_311.py --v5-session-expiry`），客户端以 5.0 CONNECT 带 0x11=60、CONNACK 回显同一值，再走 5.0 QoS1 往返与带 0x11 的 DISCONNECT；本机实测摘要行 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`，证据见 `docs/evidence/2026-12-16-mqtt5-session-expiry/`。该桩是测试夹具，不是可互操作对端。
 
 ## TLS 与双向 TLS 状态
 

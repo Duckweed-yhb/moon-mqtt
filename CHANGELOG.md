@@ -2,6 +2,52 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.6] - 2026-12-18
+
+### 新增
+
+- **MQTT 5.0 M5.3 第四段：Will Properties 白名单（CONNECT Will Properties 0x18 / 0x01 / 0x03 / 0x08 / 0x09 / 0x26）**：
+  - `protocol/will_properties.mbt`：`WillProperties` 与 `encode_will_properties` /
+    `decode_will_properties`。六项白名单：`0x18 Will Delay Interval`（4 字节大端秒数
+    0..4294967295）、`0x01 Payload Format Indicator`（0/1）、`0x03 Content Type`（UTF-8
+    string）、`0x08 Response Topic`（UTF-8 string，校验合法 topic name、不得含通配符）、
+    `0x09 Correlation Data`（binary）、`0x26 User Property`（UTF-8 string pair，可重复保序）。
+    白名单外属性**原样不猜**：解码遇到未知 id 就停止解析，把它起始的剩余字节原样收进
+    `unknown_raw`，重编码逐字节写回；截断/非法 UTF-8/非法值/重复单值属性给精确错误文本。
+    **不是 5.0 全量属性表**。
+  - `ConnectPacket` 增加 `will_properties : WillProperties` 与 `with_will_properties`；
+    `encode_connect_at_level(…, 5)` 在 will topic 前写完整 Will Properties（默认空仍 `0x00`，
+    与 0.7.5 逐字节一致）；`encode_connect_v5_with_session_expiry` 同时写 0x11 与 Will
+    Properties；新增 `decode_connect_will_properties(frame)` 从完整 5.0 CONNECT 取回并解码；
+    3.1.1（level 4）带非空 Will Properties 编码时 abort。
+  - 真实 Mosquitto 2.1.4 两段实测（`examples/live_mqtt5_will_delay` +
+    `scripts/check_mqtt5_will_delay.py`，**不使用桩 broker，桩不实现遗嘱**）：① Will Delay=3s、
+    Session Expiry=60、非干净断开后订阅方收到遗嘱，实测 `elapsed_ms=3025`（直接跑）/
+    `3030`（harness），日志保留精确 `closed_at_ms` / `received_at_ms`；② 断开后约 1s 同
+    clientId 以 Clean Start=0 重连，`session_present=true`，随后 5000ms 超时窗口内收到 0 帧
+    （`waited_ms=5007/5002 frames=0`）。Mosquitto 2.1.4 的 Will Delay 计时按整秒量化：
+    不对齐秒边界时本机实测 2169/2615ms（提前 <1s）；示例只把关闭动作对齐到秒边界后测得
+    3025/3030ms，harness 下界 2950ms（规范 3000ms 减 50ms 调度/测量容差，不是放宽到接受
+    立即投递），实测现象与数据见 `docs/evidence/2026-12-18-mqtt5-will-delay/`。
+  - 白盒 16 条（`protocol/will_properties_test.mbt`）：六项属性字节编码、往返解码、User
+    Property 多条保序、未知属性原样保留不猜、非法输入精确错误文本、CONNECT 5.0 字节与
+    `decode_connect_will_properties`、默认遗嘱属性仍 0x00；四后端各 +16
+    （native 365→381、wasm 291→307、wasm-gc 280→296、js 280→296）。
+  - CI `mqtt5-interop` job 增加 `Run MQTT 5.0 will delay harness against Mosquitto` step，
+    日志 `/tmp/mqtt5-will-delay.log` 进同一 artifact，无 `|| true`。
+
+### 变更
+
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Will Properties 六项白名单与
+  Will Delay 从「未做」改为已做（0.7.6 第四段），`5.0 全量属性一次性铺开` 与「5.0 全量
+  reason code 一次性铺开」仍为永久不做；ROADMAP 台账补一行、待补清单更新；
+  README / README_EN / DELIVERY 版本锚点与测试数同步到 0.7.6。
+- 边界不变：未改 `protocol/*_at_level` 既有 3.1.1 行为；未铺 5.0 全量属性。
+- **没做清单（本轮未覆盖）**：AUTH 报文、共享订阅、Message Expiry Interval、
+  Request/Response 其余属性（Request Response Information / Request Problem Information 与
+  PUBLISH 侧 Response Topic / Correlation Data）、5.0 路径的 QoS2（3.1.1 既有 QoS2 不变）、
+  认证类属性（Authentication Method / Data）。
+
 ## [0.7.5] - 2026-12-18
 
 ### 新增

@@ -1,0 +1,72 @@
+command: python scripts/check_mqtt5_will_delay.py
+collected_at: 2026-12-16T16:59:03+08:00
+platform: Windows-11-10.0.22631-SP0
+---- stdout ----
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-will-_yb03mr5\moon-mqtt5-will-82764.conf
+PASS broker-started :: port=58754 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-will-sub-1797411534132 host=127.0.0.1:58754 level=5
+SUBSCRIBE filter=moon/mqtt5/will/# packet_id=1 accepted=true
+WILL_PROPERTIES_ENCODED will_delay=3 payload_format=1 content_type=text/plain response_topic=moon/mqtt5/will/response correlation_data=cafe user_properties=source:moon-mqtt unknown_bytes=0
+WILLSETTER_A_CONNECT client_id=moon-mqtt5-will-a-1797411534132 session_expiry=60 will_delay=3 will_topic=moon/mqtt5/will/delay clean_start=1
+WILLSETTER_A_CLOSED_ABRUPTLY closed_at_ms=1797411535001
+WILL_RECEIVED topic=moon/mqtt5/will/delay payload=will-delay-fired closed_at_ms=1797411535001 received_at_ms=1797411538031 elapsed_ms=3030
+WILLSETTER_B_CONNECT client_id=moon-mqtt5-will-b-1797411534132 session_expiry=60 will_delay=3 will_topic=moon/mqtt5/will/cancel clean_start=1
+WILLSETTER_B_CLOSED_ABRUPTLY closed_at_ms=1797411538031
+NO_EARLY_DELIVERY elapsed_ms=1007 frames=0
+RECONNECT client_id=moon-mqtt5-will-b-1797411534132 after_ms=1007 session_present=true within_window=true
+WILL_CANCELLED topic=moon/mqtt5/will/cancel waited_ms=5002 window_ms=5000 frames=0
+DISCONNECT level=5 reason=0x00
+DONE will_delay=3
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connected
+PASS will-properties-encoded-and-decoded :: WILL_PROPERTIES_ENCODED will_delay=3 payload_format=1 content_type=text/plain response_topic=moon/mqtt5/will/response correlation_data=cafe user_properties=source:moon-mqtt unknown_bytes=0
+PASS willsetter-a-connect :: WILLSETTER_A_CONNECT client_id=moon-mqtt5-will-a-1797411534132 session_expiry=60 will_delay=3 will_topic=moon/mqtt5/will/delay clean_start=1
+PASS willsetter-a-abrupt-close
+PASS will-delayed-delivery-single :: WILL_RECEIVED lines=1
+PASS will-delivery-topic-payload :: topic=moon/mqtt5/will/delay payload=will-delay-fired
+PASS will-delivery-timestamps-consistent :: closed_at_ms=1797411535001 received_at_ms=1797411538031 elapsed_ms=3030
+PASS will-delivered-near-3s :: elapsed_ms=3030 expected_range=2950..5000
+MEASURED will_delay_elapsed_ms=3030 closed_at_ms=1797411535001 received_at_ms=1797411538031
+PASS willsetter-b-connect :: WILLSETTER_B_CONNECT client_id=moon-mqtt5-will-b-1797411534132 session_expiry=60 will_delay=3 will_topic=moon/mqtt5/will/cancel clean_start=1
+PASS no-early-delivery-in-window :: NO_EARLY_DELIVERY elapsed_ms=1007 frames=0
+PASS same-client-id-reconnect-within-3s :: RECONNECT client_id=moon-mqtt5-will-b-1797411534132 after_ms=1007 session_present=true within_window=true
+PASS will-cancelled-after-timeout-window :: waited_ms=5002 window_ms=5000 frames=0
+PASS done-line
+---- broker log (last 25 lines) ----
+broker: 1797411534: 	moon/mqtt5/will/# (QoS 1)
+broker: 1797411534: moon-mqtt5-will-sub-1797411534132 1 moon/mqtt5/will/#
+broker: 1797411534: Sending SUBACK to moon-mqtt5-will-sub-1797411534132
+broker: 1797411534: New connection from 127.0.0.1:58759 on port 58754.
+broker: 1797411534: New client connected from 127.0.0.1:58759 as moon-mqtt5-will-a-1797411534132 (p5, c1, k60).
+broker: 1797411534: Will message specified (16 bytes) (r0, q0).
+broker: 1797411534: 	moon/mqtt5/will/delay
+broker: 1797411534: Sending CONNACK to moon-mqtt5-will-a-1797411534132 (0, 0)
+broker: 1797411535: Client moon-mqtt5-will-a-1797411534132 [127.0.0.1:58759] disconnected: connection closed by client.
+broker: 1797411538: Sending PUBLISH to moon-mqtt5-will-sub-1797411534132 (d0, q0, r0, m0, 'moon/mqtt5/will/delay', ... (16 bytes))
+broker: 1797411538: New connection from 127.0.0.1:60751 on port 58754.
+broker: 1797411538: New client connected from 127.0.0.1:60751 as moon-mqtt5-will-b-1797411534132 (p5, c1, k60).
+broker: 1797411538: Will message specified (25 bytes) (r0, q0).
+broker: 1797411538: 	moon/mqtt5/will/cancel
+broker: 1797411538: Sending CONNACK to moon-mqtt5-will-b-1797411534132 (0, 0)
+broker: 1797411538: Client moon-mqtt5-will-b-1797411534132 [127.0.0.1:60751] disconnected: connection closed by client.
+broker: 1797411539: New connection from 127.0.0.1:60758 on port 58754.
+broker: 1797411539: Client moon-mqtt5-will-b-1797411534132 [127.0.0.1:60751] disconnected: session taken over.
+broker: 1797411539: New client connected from 127.0.0.1:60758 as moon-mqtt5-will-b-1797411534132 (p5, c0, k60).
+broker: 1797411539: No will message specified.
+broker: 1797411539: Sending CONNACK to moon-mqtt5-will-b-1797411534132 (1, 0)
+broker: 1797411543: Received DISCONNECT from moon-mqtt5-will-b-1797411534132
+broker: 1797411543: Client moon-mqtt5-will-b-1797411534132 [127.0.0.1:60758] disconnected.
+broker: 1797411543: Received DISCONNECT from moon-mqtt5-will-sub-1797411534132
+broker: 1797411543: Client moon-mqtt5-will-sub-1797411534132 [127.0.0.1:58758] disconnected.
+PASS broker-saw-will-publish :: broker log mentions will topic moon/mqtt5/will/delay
+PASS broker-sent-no-cancelled-will :: Sending PUBLISH lines for cancel topic=0
+MQTT5_WILL_DELAY executed=18 passed=18 failed=0
+---- stderr ----
+
+exit_code: 0

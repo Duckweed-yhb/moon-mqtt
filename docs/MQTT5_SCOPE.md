@@ -1,22 +1,26 @@
-# MQTT 5.0 扩展边界（M5.1 / M5.2 已落地，M5.3 第一、二、三段已落地、其余待补）
+# MQTT 5.0 扩展边界（M5.1 / M5.2 已落地，M5.3 第一、二、三、四段已落地、其余待补）
 
 `moon-mqtt` 默认的协议版本仍是 MQTT 3.1.1（CONNECT 协议级别 4，`protocol/version.mbt`
 的 `MQTT_311_LEVEL`），**对外报为受支持的协议版本也只有 3.1.1**。0.7.0 起按本文件的
 顺序落地了前两段：**M5.1 版本协商**与**M5.2 Properties 框架**；0.7.3 起落地 **M5.3
 第一段 Session Expiry Interval（0x11）**；0.7.4 起落地 **M5.3 第二段 SUBSCRIBE 订阅选项**
 （No Local / Retain As Published / Retain Handling）；0.7.5 起落地 **M5.3 第三段
-Subscription Identifier（0x0B）与 reason code 增量白名单（14 条）**；**M5.3 其余未做**
-（白名单之外的原因码、其余属性语义、AUTH、共享订阅等）。
+Subscription Identifier（0x0B）与 reason code 增量白名单（14 条）**；0.7.6 起落地 **M5.3
+第四段 Will Properties 白名单（0x18 / 0x01 / 0x03 / 0x08 / 0x09 / 0x26）与 Will Delay
+真实 Mosquitto 2.1.4 验证**；**M5.3 其余未做**（白名单之外的原因码/属性、Message Expiry、
+Request/Response 其余属性、AUTH、共享订阅、5.0 路径 QoS2、认证类属性等）。
 
 对外状态只有三态（已支持 / 待补（带 M 号）/ 永久不做）：M5.1 与 M5.2 已落地并有真实
 对端证据（Mosquitto 2.1.4，见 `docs/evidence/2026-12-15-mqtt5-properties/`），M5.3 的
 Session Expiry Interval、SUBSCRIBE 订阅选项、Subscription Identifier 与 reason code
 增量白名单已有白盒 + 桩真链路证据（桩是测试夹具，不是可互操作对端；订阅选项与
-Subscription Identifier 另有 Mosquitto 2.1.4 最小往返），M5.3 其余项是**待补**；
-唯一列为永久不做的是「5.0 全量 reason code 一次性铺开」。
+Subscription Identifier 另有 Mosquitto 2.1.4 最小往返），Will Properties 与 Will Delay
+有白盒 + 真实 Mosquitto 2.1.4 两段实测（`docs/evidence/2026-12-18-mqtt5-will-delay/`），
+M5.3 其余项是**待补**；永久不做项是「5.0 全量 reason code 一次性铺开」与「5.0 全量属性
+一次性铺开」。
 M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态（2026-12-18，0.7.5）
+## 当前状态（2026-12-18，0.7.6）
 
 - **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
   level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。
@@ -34,7 +38,8 @@ M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程
   0.7.3 另加带 Session Expiry Interval 的 5.0 DISCONNECT 入口；0.7.4 起 5.0 SUBSCRIBE
   载荷的选项字节支持 No Local / Retain As Published / Retain Handling；0.7.5 起 SUBSCRIBE
   可带 Subscription Identifier（0x0B）、PUBLISH 可解出回传的 0x0B，14 条 reason code 有
-  按语境分类的白名单映射。
+  按语境分类的白名单映射；0.7.6 起 5.0 CONNECT 的 Will Properties 可编解码白名单六项，
+  `decode_connect_will_properties` 可从整帧取回，Will Delay 在真实 Mosquitto 2.1.4 上验证。
 - **Session Expiry Interval（M5.3 第一段，0.7.3）**：`protocol/session_expiry.mbt` 只解释属性
   0x11（4 字节大端无符号秒数，0..4294967295）。`encode_session_expiry_interval` /
   `decode_session_expiry_interval` 拒绝截断、重复与其它属性 id，错误文本分别精确到
@@ -85,10 +90,32 @@ M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程
   DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9D），按 `ReasonCodeContext` 分类；未知码保留
   `raw` 原始数值、`known() = None`、`is_unknown() = true`、`name() = None`，不猜名字。
   **这是按实际链路增长的白名单，不是 5.0 全量表**；全量铺开仍是永久不做项。
+- **Will Properties 白名单（M5.3 第四段，0.7.6）**：`protocol/will_properties.mbt` 解释
+  CONNECT 遗嘱属性的六项白名单：0x18 Will Delay Interval（4 字节大端秒数
+  0..4294967295）、0x01 Payload Format Indicator（0/1）、0x03 Content Type（UTF-8
+  string）、0x08 Response Topic（UTF-8 string，校验合法 topic name）、0x09 Correlation
+  Data（binary）、0x26 User Property（UTF-8 string pair，可重复保序）。白名单外属性
+  **原样不猜**：解码遇到未知 id 就停止解析，把从该 id 起的剩余字节收进 `unknown_raw`，
+  重编码逐字节写回；截断/非法 UTF-8/非法值/重复单值属性给精确错误文本。`ConnectPacket`
+  增加 `will_properties` 与 `with_will_properties`；`encode_connect_at_level(…, 5)` 在
+  will topic 前写完整 Will Properties（默认空仍输出 0x00，与 0.7.5 逐字节一致）；
+  `encode_connect_v5_with_session_expiry` 同时写 0x11 与 Will Properties；
+  `decode_connect_will_properties(frame)` 从完整 5.0 CONNECT 取回；3.1.1（level 4）带
+  非空 Will Properties 会 abort。白盒 16 条（`protocol/will_properties_test.mbt`）。
+  真实 Mosquitto 2.1.4 两段实测（`examples/live_mqtt5_will_delay` +
+  `scripts/check_mqtt5_will_delay.py`，**不使用桩 broker**）：Will Delay=3s、Session
+  Expiry=60、非干净断开后收到遗嘱 `elapsed_ms=3025`（直接跑）/`3030`（harness）；
+  断开后约 1s 同 clientId 以 Clean Start=0 重连，`session_present=true`，5000ms
+  超时窗口内 `frames=0`（`waited_ms=5007/5002`）；证据
+  `docs/evidence/2026-12-18-mqtt5-will-delay/`。Mosquitto 2.1.4 的 Will Delay 计时
+  按整秒量化：不对齐秒边界时实测 2169/2615ms（提前 <1s），对齐后 3025/3030ms；
+  harness 下界 2950ms（规范 3000ms 减 50ms 调度/测量容差，不是放宽到接受立即投递），
+  精确 elapsed_ms 原样打印。
 - **其余尚未做（M5.3）**：5.0 原因码在 CONNACK 0/132 判版之外只有上面 14 条白名单，其余码
   未知即 Unknown；SUBACK 里 ≥0x80 的原因仍只统一当作「被拒」；PUBACK 的 reason 未命中
-  白名单时原样返回不猜名字；AUTH 报文、0x11 / 0x0B / 订阅选项之外的属性语义、共享订阅、
-  Will Delay 等全部未做。
+  白名单时原样返回不猜名字；AUTH 报文、0x11 / 0x0B / 订阅选项 / Will Properties 之外的
+  属性语义、Message Expiry、Request/Response 其余属性、共享订阅、5.0 路径 QoS2 与认证类
+  属性等全部未做。
 - **高层路径未切换**：`client/`、`core/`、`browser/`、`async/` 仍只按 3.1.1（级别 4）发
   CONNECT，也不会自动探测 5.0。5.0 目前可从按级别编解码入口与 `examples/live_mqtt5` 使用。
 - **真链路证据**：Mosquitto 2.1.4 上 3.1.1 与 5.0 各一次
@@ -106,16 +133,18 @@ M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程
 
 ## 5.0 相对 3.1.1 的结构差异（接入点与已落地区域）
 
-### 1. Properties（属性长度 + 属性列表）—— 框架已落地（M5.2），0x11 / 0x0B 语义已落地（M5.3 第一、三段）
+### 1. Properties（属性长度 + 属性列表）—— 框架已落地（M5.2），0x11 / 0x0B / Will Properties 语义已落地（M5.3 第一、三、四段）
 
 5.0 在 CONNECT、PUBLISH、SUBSCRIBE、SUBACK、UNSUBSCRIBE、UNSUBACK、DISCONNECT、AUTH 等
 报文的可变头之后插入 2 字节（变长）Properties Length 与属性列表。
 
 M5.2 只做「长度读取 / 跳过 / 透传」的通用框架，并把它接进了上面列出的几种报文的按级别
 编解码；0.7.3 起 M5.3 第一段解释 Session Expiry Interval（0x11），0.7.5 起 M5.3 第三段
-解释 Subscription Identifier（0x0B，见 `protocol/subscription_identifier.mbt`），其余逐个
+解释 Subscription Identifier（0x0B，见 `protocol/subscription_identifier.mbt`），0.7.6 起
+M5.3 第四段解释 Will Properties 六项白名单（见 `protocol/will_properties.mbt`），其余逐个
 属性的解释仍待 M5.3。`decode_session_expiry_interval` 与 `decode_subscription_identifier`
-都只接受自己的 id，遇到其它 id 明确报错，不猜长度。
+都只接受自己的 id，遇到其它 id 明确报错，不猜长度；Will Properties 解析器则按白名单解析
+六项，白名单外**原样不猜**地放进 `unknown_raw`，重编码逐字节写回。
 
 ### 2. Reason Code 扩展 —— CONNACK 判版两个码 + 14 条增量白名单（M5.3 第三段）
 
@@ -127,7 +156,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
 未知码保留原始数值并分类 Unknown、不猜名字。**这是增量白名单，不是 5.0 全量表**；
 全量铺开仍是永久不做项。
 
-### 3. 报文与订阅语义变化 —— 除 Session Expiry、订阅选项与 Subscription Identifier 外未做（M5.3）
+### 3. 报文与订阅语义变化 —— 除 Session Expiry、订阅选项、Subscription Identifier 与 Will Properties 外未做（M5.3）
 
 - Session Expiry Interval（0x11）：**已做（0.7.3 第一段）**，见上面当前状态；
 - SUBSCRIBE 订阅选项（No Local / Retain As Published / Retain Handling）：**已做（0.7.4
@@ -135,22 +164,28 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
 - Subscription Identifier（0x0B）：**已做（0.7.5 第三段）**，SUBSCRIBE 携带、PUBLISH 回传
   解码并按线上顺序保留；同 id 合并只支持到「协议层按字节保留、示例接受服务端 1 份或
   2 份」这一层；
+- Will Properties（M5.3 第四段，0.7.6）：**已做**——六项白名单（Will Delay Interval 0x18、
+  Payload Format Indicator 0x01、Content Type 0x03、Response Topic 0x08、Correlation Data
+  0x09、User Property 0x26）编码/解码与真实 Mosquitto 2.1.4 的 Will Delay 投递/取消验证；
+  白名单外属性原样不猜；
 - 共享订阅：`$share/<group>/<topic>` 过滤器；
 - Topic Alias：用短别名替代长主题名；
 - Flow Control：Receive Maximum、发送/接收配额；
-- Will Delay、Message Expiry、Reason String、Server Keep Alive；
+- Message Expiry、Reason String、Server Keep Alive；
 - 新增 AUTH 报文（5.0 把类型 15 从保留位启用）；
 - DISCONNECT 携带原因码与属性（0.7.3 支持 0x00 + 0x11；0.7.5 起 0x00/0x8B/0x8D/0x93/0x9C/0x9D 命中白名单分类，其余原因码与属性未做）。
 
 ## 向后兼容边界（仍然成立）
 
-- 除 Session Expiry Interval（0x11，M5.3 第一段）、SUBSCRIBE 订阅选项（M5.3 第二段）
-  与 Subscription Identifier（0x0B，M5.3 第三段）外不解释、不生成具体 5.0 属性/选项；
-  0x11 只按 4 字节大端无符号秒数处理，订阅选项只按标准 1 字节选项字段与其属性式 id 处理，
-  0x0B 只按最小 Variable Byte Integer 处理；reason code 只映射 14 条白名单，其它保留原始
-  数值分类 Unknown。
-- 不修改现有 3.1.1 报文的帧布局与公开 API 签名（新增字段 `SubscribePacket.subscription_identifier`
-  与 `PublishPacket.subscription_identifiers` 只是增量，构造器默认值保持旧行为）：`encode_connect`、`decode_connack`、
+- 除 Session Expiry Interval（0x11，M5.3 第一段）、SUBSCRIBE 订阅选项（M5.3 第二段）、
+  Subscription Identifier（0x0B，M5.3 第三段）与 Will Properties 六项白名单（M5.3 第四段）
+  外不解释、不生成具体 5.0 属性/选项；0x11 只按 4 字节大端无符号秒数处理，订阅选项只按
+  标准 1 字节选项字段与其属性式 id 处理，0x0B 只按最小 Variable Byte Integer 处理，
+  Will Properties 只按白名单六项处理、白名单外原样保留在 `unknown_raw` 不猜；reason code
+  只映射 14 条白名单，其它保留原始数值分类 Unknown。
+- 不修改现有 3.1.1 报文的帧布局与公开 API 签名（新增字段 `SubscribePacket.subscription_identifier`、
+  `PublishPacket.subscription_identifiers` 与 `ConnectPacket.will_properties` 只是增量，构造器
+  默认值保持旧行为，默认空 Will Properties 的 5.0 输出仍为 0x00）：`encode_connect`、`decode_connack`、
   `encode_publish`、`decode_publish`、`encode_subscribe`、`decode_suback`、
   `decode_packet_id` 等原有入口的签名与 3.1.1 输出一字节不变；5.0 走 `*_at_level` 新入口。
 - 默认协议级别仍是 4，连接路径不自动升级到 5.0、也不自动做版本探测；`negotiate_protocol_level`
@@ -169,20 +204,25 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
    随 0.7.5 落地 14 条增量白名单（按实际链路增长，不是 5.0 全量表，未知码保留原始数值
    分类 Unknown），白盒断言在 `protocol/subscription_identifier_test.mbt`；其余原因码待补，
    5.0 全量一次性铺开仍是永久不做项。
-4. **M5.3 单属性落地**（第一、三段完成）：2026-12-16 随 0.7.3 落地 Session Expiry Interval
-   （0x11，CONNECT/CONNACK/DISCONNECT，白盒 10 条 + 桩真链路）；2026-12-18 随 0.7.5 落地
-   Subscription Identifier（0x0B，SUBSCRIBE/PUBLISH，白盒 12 条 + 桩真链路 + Mosquitto 2.1.4
-   最小往返）；其它属性（Topic Alias、Message Expiry、User Property、Will Delay 等）仍待补，
-   按实际场景逐个接入、独立回归。
-5. **M5.3 订阅与会话特性**（第二、三段完成）：2026-12-17 随 0.7.4 落地 SUBSCRIBE 订阅选项
+4. **M5.3 单属性落地**（第一、三、四段完成）：2026-12-16 随 0.7.3 落地 Session Expiry
+   Interval（0x11，CONNECT/CONNACK/DISCONNECT，白盒 10 条 + 桩真链路）；2026-12-18 随
+   0.7.5 落地 Subscription Identifier（0x0B，SUBSCRIBE/PUBLISH，白盒 12 条 + 桩真链路 +
+   Mosquitto 2.1.4 最小往返）；2026-12-18 随 0.7.6 落地 Will Properties 六项白名单与 Will
+   Delay（白盒 16 条 + 真实 Mosquitto 2.1.4 两段实测）；其它属性（Topic Alias、Message
+   Expiry、PUBLISH 侧 User Property/Response Topic/Correlation Data 等）仍待补，按实际场景
+   逐个接入、独立回归；**5.0 全量属性一次性铺开永久不做**。
+5. **M5.3 订阅与会话特性**（第二、三、四段完成）：2026-12-17 随 0.7.4 落地 SUBSCRIBE 订阅选项
    （No Local / RAP / Retain Handling，白盒 13 条 + 桩真链路 + Mosquitto 2.1.4 最小往返；
    No Local 仅编码，语义由对端处理）；2026-12-18 随 0.7.5 落地 Subscription Identifier 与
    14 条 reason code 白名单（同 id 合并支持到协议层按线上顺序保留、示例接受服务端 1 份或
-   2 份）；共享订阅等仍待补（Session Expiry Interval 的 0x11 编解码已随第 4 段落，跨断链
-   会话恢复语义仍不在本仓范围）。
+   2 份）；2026-12-18 随 0.7.6 落地 Will Delay Interval 真实投递/取消验证（Mosquitto 2.1.4）；
+   共享订阅、Message Expiry、Request/Response 其余属性、AUTH 报文、5.0 路径 QoS2 与认证类
+   属性等仍待补（Session Expiry Interval 的 0x11 编解码已随第 4 段落，跨断链会话恢复语义
+   仍不在本仓范围）。
 
 ## 非目标
 
 本周期仍不实现完整 MQTT 5.0：不把 5.0 属性语义塞进 3.1.1 编解码；不承诺 3.1.1 客户端
-对 5.0 对端帧的兼容；不做 5.0 全量 reason code 的一次性铺开（永久不做）。5.0 相关结论以
-后续版本 CHANGELOG 与四后端实测为准。
+对 5.0 对端帧的兼容；不做 5.0 全量 reason code 的一次性铺开（永久不做）；不做 5.0 全量
+属性的一次性铺开（永久不做，只按白名单逐项落地）。5.0 相关结论以后续版本 CHANGELOG 与
+四后端实测为准。

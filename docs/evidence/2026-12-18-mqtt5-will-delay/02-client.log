@@ -1,0 +1,21 @@
+command: moon run examples/live_mqtt5_will_delay --target native -- 127.0.0.1 55517 3
+collected_at: 2026-12-16T16:58:44+08:00
+broker: C:\Program Files\mosquitto\mosquitto.exe
+mosquitto_version: 2.1.4
+---- stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-will-sub-1797411524469 host=127.0.0.1:55517 level=5
+SUBSCRIBE filter=moon/mqtt5/will/# packet_id=1 accepted=true
+WILL_PROPERTIES_ENCODED will_delay=3 payload_format=1 content_type=text/plain response_topic=moon/mqtt5/will/response correlation_data=cafe user_properties=source:moon-mqtt unknown_bytes=0
+WILLSETTER_A_CONNECT client_id=moon-mqtt5-will-a-1797411524469 session_expiry=60 will_delay=3 will_topic=moon/mqtt5/will/delay clean_start=1
+WILLSETTER_A_CLOSED_ABRUPTLY closed_at_ms=1797411525001
+WILL_RECEIVED topic=moon/mqtt5/will/delay payload=will-delay-fired closed_at_ms=1797411525001 received_at_ms=1797411528026 elapsed_ms=3025
+WILLSETTER_B_CONNECT client_id=moon-mqtt5-will-b-1797411524469 session_expiry=60 will_delay=3 will_topic=moon/mqtt5/will/cancel clean_start=1
+WILLSETTER_B_CLOSED_ABRUPTLY closed_at_ms=1797411528026
+NO_EARLY_DELIVERY elapsed_ms=1011 frames=0
+RECONNECT client_id=moon-mqtt5-will-b-1797411524469 after_ms=1011 session_present=true within_window=true
+WILL_CANCELLED topic=moon/mqtt5/will/cancel waited_ms=5007 window_ms=5000 frames=0
+DISCONNECT level=5 reason=0x00
+DONE will_delay=3
+---- stderr ----
+
+exit_code: 0

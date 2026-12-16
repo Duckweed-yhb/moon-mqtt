@@ -12,6 +12,7 @@ pub struct ConnectPacket {
   will_message : Array[Int32]?
   will_qos : QoS
   will_retain : Bool
+  will_properties : WillProperties
 }
 
 ///|
@@ -27,6 +28,7 @@ pub fn ConnectPacket::new(client_id : String) -> ConnectPacket {
     will_message: None,
     will_qos: QoS::AtMostOnce,
     will_retain: false,
+    will_properties: WillProperties::new(),
   }
 }
 
@@ -78,6 +80,16 @@ pub fn ConnectPacket::with_will(
 }
 
 ///|
+/// 设置 5.0 Will Properties（白名单编码/解码见 `will_properties.mbt`）。
+/// 3.1.1（level 4）带非空 Will Properties 会在编码时 abort；默认空属性不变。
+pub fn ConnectPacket::with_will_properties(
+  self : ConnectPacket,
+  props : WillProperties,
+) -> ConnectPacket {
+  { ..self, will_properties: props, }
+}
+
+///|
 /// 把 CONNECT 编码为完整报文（含固定头）。
 ///
 /// §3.1.3.1：client_id 为空时 clean_session 必须为 1，否则 broker 必须回
@@ -90,26 +102,37 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
 /// 按指定协议级别编码 CONNECT（M5.1）。level 只能是 4（3.1.1）或 5（5.0）。
 ///
 /// level = 4 与 `encode_connect` 逐字节相同；level = 5 只差两处布局：
-/// - 级别字节写 5，并在 keep_alive 之后插入空的 Properties Length（0x00）；
-/// - 带遗嘱时在遗嘱主题前插入空的 Will Properties Length（0x00）。
+/// - 级别字节写 5，并在 keep_alive 之后插入 Properties Length；默认空属性
+///   仍是 0x00；
+/// - 带遗嘱时在遗嘱主题前插入 Will Properties Length；默认空属性仍是 0x00，
+///   设置 `will_properties` 时写白名单属性（0.7.6 M5.3 第四段）。
 ///
-/// 属性本身不解释也不写入（M5.2 只保留框架位），所以 5.0 CONNECT 里唯一
-/// 的「属性」就是一个长度为 0 的占位符。
+/// 白名单外的属性不猜不铺开；`encode_will_properties` 只编六个白名单属性与
+/// 原样保留的 `unknown_raw`。
 pub fn encode_connect_at_level(
   pkt : ConnectPacket,
   level : Int32,
 ) -> Array[Int32] {
-  encode_connect_impl(pkt, level, [])
+  let will_raw = match encode_will_properties(pkt.will_properties) {
+    Ok(raw) => raw
+    Err(e) => abort("mqtt: " + e)
+  }
+  if level == MQTT_311_LEVEL && will_raw.length() > 0 {
+    abort("mqtt: will properties require MQTT 5.0 level 5")
+  }
+  encode_connect_impl(pkt, level, [], will_raw)
 }
 
 ///|
 /// 内部实现：`encode_connect_at_level` 与 M5.3 的单属性入口共用。
 /// `v5_props` 是 5.0 CONNECT 可变头 Properties 的原始属性字节（不含长度前缀）；
-/// 为空时输出与旧实现逐字节相同（Properties Length = 0x00）。
+/// `will_props_raw` 是 5.0 Will Properties 的原始属性字节（不含长度前缀）。
+/// 为空时输出与旧实现逐字节相同（对应 Properties Length = 0x00）。
 fn encode_connect_impl(
   pkt : ConnectPacket,
   level : Int32,
   v5_props : Array[Int32],
+  will_props_raw : Array[Int32],
 ) -> Array[Int32] {
   if !is_negotiable_level(level) {
     abort("mqtt: unsupported protocol level: " + level.to_string())
@@ -139,7 +162,13 @@ fn encode_connect_impl(
         Ok(_) => ()
         Err(e) => abort("mqtt: invalid will topic: " + e)
       }
-    None => ()
+    None =>
+      if will_props_raw.length() > 0 {
+        abort("mqtt: will properties require will topic (§3.1.2.9)")
+      }
+  }
+  if level == MQTT_311_LEVEL && will_props_raw.length() > 0 {
+    abort("mqtt: will properties require MQTT 5.0 level 5")
   }
   // 可变头：协议名 + 级别 + 连接标志 + 保持连接
   let vh = ByteWriter::new()
@@ -182,9 +211,11 @@ fn encode_connect_impl(
   pl.push_string(pkt.client_id)
   match pkt.will_topic {
     Some(t) => {
-      // 5.0 载荷：遗嘱属性段在遗嘱主题之前，同样先用长度 0 占位。
+      // 5.0 载荷：遗嘱属性段在遗嘱主题之前；空属性输出 0x00，白名单属性写完整段。
       if level == MQTT_5_LEVEL {
-        pl.push_byte(0x00)
+        for b in encode_properties(will_props_raw) {
+          pl.push_byte(b)
+        }
       }
       pl.push_string(t)
       match pkt.will_message {
@@ -402,6 +433,7 @@ test "encode_connect with auth and will" {
     will_message: Some([0xAA]),
     will_qos: QoS::AtLeastOnce,
     will_retain: true,
+    will_properties: WillProperties::new(),
   }
   let bytes = encode_connect(pkt)
   // 固定头 0x10 + 剩余长度 + 可变头 + 载荷
@@ -424,6 +456,7 @@ test "encode_connect will topic message qos and retain flags" {
     will_message: Some([0x41, 0x42]),
     will_qos: QoS::ExactlyOnce,
     will_retain: true,
+    will_properties: WillProperties::new(),
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -484,6 +517,7 @@ test "encode_connect empty will message encodes zero-length payload" {
     will_message: Some([]),
     will_qos: QoS::AtMostOnce,
     will_retain: false,
+    will_properties: WillProperties::new(),
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -570,6 +604,7 @@ test "encode_connect username without password" {
     will_message: None,
     will_qos: QoS::AtMostOnce,
     will_retain: false,
+    will_properties: WillProperties::new(),
   }
   let bytes = encode_connect(pkt)
   assert_eq(bytes[9], 0x80 | 0x02)

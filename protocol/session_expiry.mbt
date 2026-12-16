@@ -91,7 +91,8 @@ pub fn decode_session_expiry_interval(
 /// 以 MQTT 5.0 编码带 Session Expiry Interval 的 CONNECT，返回完整报文。
 ///
 /// 固定协议级别 5（3.1.1 没有属性字段）；属性放进 CONNECT 可变头 Properties，
-/// 遗嘱属性段仍保持长度 0（Will Delay Interval 属 M5.3 后续项，未做）。
+/// 遗嘱属性段按 `pkt.will_properties` 写入（默认空仍输出 0x00，0.7.6 起支持
+/// 白名单 Will Properties）。
 /// 无效秒数返回 Err，不产生报文。旧的 `encode_connect_at_level(pkt, 5)` 仍输出
 /// Properties Length = 0，行为不变。
 pub fn encode_connect_v5_with_session_expiry(
@@ -100,7 +101,12 @@ pub fn encode_connect_v5_with_session_expiry(
 ) -> Result[Array[Int32], String] {
   match encode_session_expiry_interval(seconds) {
     Err(e) => Err(e)
-    Ok(raw) => Ok(encode_connect_impl(pkt, MQTT_5_LEVEL, raw))
+    Ok(raw) =>
+      match encode_will_properties(pkt.will_properties) {
+        Err(e) => Err(e)
+        Ok(will_raw) =>
+          Ok(encode_connect_impl(pkt, MQTT_5_LEVEL, raw, will_raw))
+      }
   }
 }
 

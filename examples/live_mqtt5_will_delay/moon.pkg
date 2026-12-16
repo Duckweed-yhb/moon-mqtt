@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5_will_delay — MQTT 5.0 Will Properties / Will Delay 探针。
+///
+/// 对真实 Mosquitto 2.x 验证：Will Delay Interval=3s 的遗嘱在非干净断开后
+/// 约 3s 投递；断开后 3s 内同 clientId 重连会取消遗嘱、不再投递。
+/// 同时用 `decode_connect_will_properties` 核对 5.0 Will Properties 白名单。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/async",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

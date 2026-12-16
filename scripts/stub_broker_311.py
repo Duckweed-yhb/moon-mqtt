@@ -9,8 +9,11 @@
   SUBSCRIBE/SUBACK、PUBLISH/PUBACK、回声 PUBLISH 与 DISCONNECT；
   带 ``--v5-subscribe-options`` 时接受 5.0 连接并按 MQTT 5.0 Subscription Options
   （QoS / No Local 0x04 / Retain As Published 0x08 / Retain Handling 0/1/2）回 SUBACK，
-  对保留消息按 Retain Handling 0/1/2 决定投递，对已订阅后的转发按 RAP 决定 RETAIN 标志
-  （默认模式的行为完全不变）；
+  对保留消息按 Retain Handling 0/1/2 决定投递，对已订阅后的转发按 RAP 决定 RETAIN 标志；
+  带 ``--v5-subscription-identifier`` 时接受 5.0 连接并解析 SUBSCRIBE Properties 里的
+  Subscription Identifier（0x0B），在回送的 PUBLISH 里带上同一 id，按 id 分组投递
+  （同一发布命中多个共享同一 id 的订阅时合并为一份 PUBLISH；未带 id 的订阅转发不带
+  该属性；默认模式的行为完全不变）；
 * 收到协议级别 4 的 CONNECT → 回正常的 3.1.1 CONNACK ``0x00``，之后可以走一次
   QoS1 往返（SUBSCRIBE/SUBACK、PUBLISH/PUBACK、按订阅回声 PUBLISH、PINGREQ/PINGRESP、
   DISCONNECT）；
@@ -29,8 +32,10 @@ Mosquitto（``scripts/check_mqtt5_interop.py``）；本桩只证明「客户端�
     python scripts/stub_broker_311.py --port 18831
     python scripts/stub_broker_311.py --port 18832 --v5-session-expiry
     python scripts/stub_broker_311.py --port 18833 --v5-subscribe-options
+    python scripts/stub_broker_311.py --port 18834 --v5-subscription-identifier
 启动后先打印 ``stub broker ready: 127.0.0.1:<port> mode=mqtt311-only``（或
-``mode=v5-session-expiry`` / ``mode=v5-subscribe-options``），再逐帧打印日志。
+``mode=v5-session-expiry`` / ``mode=v5-subscribe-options`` /
+``mode=v5-subscription-identifier``），再逐帧打印日志。
 """
 
 from __future__ import annotations
@@ -46,6 +51,7 @@ CONNECT_LEVEL_5 = 5
 CONNACK_RC_UNSUPPORTED_VERSION_5 = 0x84
 CONNACK_RC_UNSUPPORTED_VERSION_311 = 0x01
 SESSION_EXPIRY_INTERVAL_ID = 0x11
+SUBSCRIPTION_IDENTIFIER_ID = 0x0B
 
 
 def encode_varint(value: int) -> bytes:
@@ -108,12 +114,13 @@ def publish_packet(
     packet_id: int,
     level: int = 4,
     retain: bool = False,
+    props: bytes = b"",
 ) -> bytes:
     body = len(topic.encode("utf-8")).to_bytes(2, "big") + topic.encode("utf-8")
     if qos > 0:
         body += packet_id.to_bytes(2, "big")
     if level == CONNECT_LEVEL_5:
-        body += bytes([0x00])  # Properties Length = 0
+        body += encode_varint(len(props)) + props
     body += payload
     header = 0x30 | ((qos & 0x03) << 1) | (0x01 if retain else 0)
     return packet(header, body)
@@ -191,6 +198,51 @@ def parse_session_expiry_props(raw: bytes) -> int | None:
     return value
 
 
+def parse_subscription_identifier_props(raw: bytes) -> int | None:
+    """只解释 Subscription Identifier（0x0B），拒绝 0/超界/非最小 varint/重复。"""
+    pos = 0
+    value = None
+    while pos < len(raw):
+        prop_id = raw[pos]
+        if prop_id != SUBSCRIPTION_IDENTIFIER_ID:
+            raise ValueError(
+                "unsupported property id 0x%02x in subscription identifier stub"
+                % prop_id
+            )
+        if value is not None:
+            raise ValueError("duplicate subscription identifier property")
+        pos += 1
+        val = 0
+        mult = 1
+        count = 0
+        last = 0
+        while True:
+            if pos >= len(raw):
+                raise ValueError("subscription identifier varint truncated")
+            if count >= 4:
+                raise ValueError("subscription identifier varint exceeds 4 bytes")
+            b = raw[pos]
+            last = b
+            pos += 1
+            count += 1
+            val += (b & 0x7F) * mult
+            if not (b & 0x80):
+                break
+            mult *= 128
+        if count > 1 and (last & 0x7F) == 0:
+            raise ValueError(
+                "subscription identifier varint not minimal: value %d encoded in %d bytes"
+                % (val, count)
+            )
+        if val < 1 or val > 268435455:
+            raise ValueError(
+                "subscription identifier out of range: %d (expected 1..268435455)"
+                % val
+            )
+        value = val
+    return value
+
+
 def parse_connect(body: bytes) -> dict:
     """CONNECT 可变头/载荷里我们关心的那点：协议级别、client id 与 5.0 会话过期。"""
     protocol_name, pos = _read_string(body, 0)
@@ -243,17 +295,21 @@ class StubConnection:
         accept_v5_session_expiry: bool = False,
         accept_v5_subscribe_options: bool = False,
         retained: dict[str, bytes] | None = None,
+        accept_v5_subscription_identifier: bool = False,
     ) -> None:
         self.sock = sock
         self.addr = addr
         self.log = log
         self.accept_v5_session_expiry = accept_v5_session_expiry
         self.accept_v5_subscribe_options = accept_v5_subscribe_options
+        self.accept_v5_subscription_identifier = accept_v5_subscription_identifier
         self.retained = retained if retained is not None else {}
         self.level: int | None = None
         self.subscriptions: list[tuple[str, int]] = []
         # --v5-subscribe-options：每条订阅 (filter, qos, no_local, rap, rh)
         self.subscriptions_v5: list[tuple[str, int, bool, bool, int]] = []
+        # --v5-subscription-identifier：每条订阅 (filter, qos, subscription_identifier?)
+        self.subscriptions_id: list[tuple[str, int, int | None]] = []
         self.next_echo_id = 1
 
     def send(self, raw: bytes, note: str) -> None:
@@ -296,6 +352,13 @@ class StubConnection:
                                 "(5.0 layout: ack_flags=0 reason=0x00)",
                             )
                             continue
+                        if self.accept_v5_subscription_identifier:
+                            self.send(
+                                connack_v5_session_expiry(None),
+                                "CONNACK 0x00 Success session_expiry_interval=absent "
+                                "(5.0 layout: ack_flags=0 reason=0x00)",
+                            )
+                            continue
                         self.send(
                             connack_v5_unsupported_version(),
                             "CONNACK 0x84 Unsupported Protocol Version "
@@ -321,10 +384,46 @@ class StubConnection:
                 if kind == 8:  # SUBSCRIBE
                     pos = 2
                     pid = int.from_bytes(body[0:2], "big")
+                    subscription_identifier = None
                     if self.level == CONNECT_LEVEL_5:
                         plen, pos = _read_varint(body, pos)
+                        raw_props = body[pos:pos + plen]
                         pos += plen
-                    if self.accept_v5_subscribe_options:
+                        if self.accept_v5_subscription_identifier:
+                            subscription_identifier = parse_subscription_identifier_props(
+                                raw_props
+                            )
+                    if self.accept_v5_subscription_identifier:
+                        codes: list[int] = []
+                        while pos < len(body):
+                            topic, pos = _read_string(body, pos)
+                            opts = body[pos]
+                            pos += 1
+                            qos = opts & 0x03
+                            if qos == 3:
+                                raise ValueError("subscribe options bad qos")
+                            kept = [
+                                s for s in self.subscriptions_id if s[0] != topic
+                            ]
+                            kept.append((topic, qos, subscription_identifier))
+                            self.subscriptions_id = kept
+                            self.log(
+                                "stub: subscribe filter=%s qos=%d subscription_identifier=%s"
+                                % (
+                                    topic,
+                                    qos,
+                                    "absent"
+                                    if subscription_identifier is None
+                                    else str(subscription_identifier),
+                                )
+                            )
+                            codes.append(1)
+                        self.send(
+                            suback_v5_codes(pid, codes),
+                            "SUBACK packet_id=%d codes=%s reason=0x00 (5.0 layout)"
+                            % (pid, ",".join(str(c) for c in codes)),
+                        )
+                    elif self.accept_v5_subscribe_options:
                         codes: list[int] = []
                         retained_to_send: list[tuple[str, bytes, int, bool]] = []
                         while pos < len(body):
@@ -454,7 +553,44 @@ class StubConnection:
                             else ""
                         )
                     )
-                    if self.accept_v5_subscribe_options:
+                    if self.accept_v5_subscription_identifier:
+                        if qos == 1:
+                            self.send(puback(pid), "PUBACK packet_id=%d" % pid)
+                        groups: dict[int | None, int] = {}
+                        for filter_, _sub_qos, sid in self.subscriptions_id:
+                            if topic_matches(filter_, topic):
+                                groups[sid] = groups.get(sid, 0) + 1
+                        for sid, matched in groups.items():
+                            props = (
+                                b""
+                                if sid is None
+                                else bytes([SUBSCRIPTION_IDENTIFIER_ID])
+                                + encode_varint(sid)
+                            )
+                            self.log(
+                                "stub: group subscription_identifier=%s matched=%d"
+                                % (
+                                    "absent" if sid is None else str(sid),
+                                    matched,
+                                )
+                            )
+                            self.send(
+                                publish_packet(
+                                    topic,
+                                    payload,
+                                    0,
+                                    0,
+                                    level=CONNECT_LEVEL_5,
+                                    props=props,
+                                ),
+                                "forward PUBLISH topic=%s subscription_identifier=%s "
+                                "(5.0 layout)"
+                                % (
+                                    topic,
+                                    "absent" if sid is None else str(sid),
+                                ),
+                            )
+                    elif self.accept_v5_subscribe_options:
                         if in_retain:
                             self.retained[topic] = payload
                             self.log(
@@ -552,11 +688,13 @@ class StubBroker:
         log,
         accept_v5_session_expiry: bool = False,
         accept_v5_subscribe_options: bool = False,
+        accept_v5_subscription_identifier: bool = False,
     ) -> None:
         self.host = host
         self.log = log
         self.accept_v5_session_expiry = accept_v5_session_expiry
         self.accept_v5_subscribe_options = accept_v5_subscribe_options
+        self.accept_v5_subscription_identifier = accept_v5_subscription_identifier
         self.retained: dict[str, bytes] = {}
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -578,6 +716,7 @@ class StubBroker:
                 self.accept_v5_session_expiry,
                 self.accept_v5_subscribe_options,
                 self.retained,
+                self.accept_v5_subscription_identifier,
             )
             threading.Thread(target=connection.serve, daemon=True).start()
 
@@ -602,6 +741,11 @@ def main() -> int:
         action="store_true",
         help="接受 5.0 SUBSCRIBE 订阅选项并按 RH 0/1/2 / RAP 投递保留消息（M5.3 第二段）",
     )
+    parser.add_argument(
+        "--v5-subscription-identifier",
+        action="store_true",
+        help="接受 5.0 SUBSCRIBE 的 0x0B 并在回送 PUBLISH 里回传（M5.3 第三段）",
+    )
     args = parser.parse_args()
 
     def log(line: str) -> None:
@@ -613,8 +757,11 @@ def main() -> int:
         log,
         accept_v5_session_expiry=args.v5_session_expiry,
         accept_v5_subscribe_options=args.v5_subscribe_options,
+        accept_v5_subscription_identifier=args.v5_subscription_identifier,
     )
-    if args.v5_subscribe_options:
+    if args.v5_subscription_identifier:
+        mode = "v5-subscription-identifier"
+    elif args.v5_subscribe_options:
         mode = "v5-subscribe-options"
     elif args.v5_session_expiry:
         mode = "v5-session-expiry"

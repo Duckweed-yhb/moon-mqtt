@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.4
+moon add Duckweed/moon-mqtt@0.7.5
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 353/353，Wasm 279/279，JavaScript 与 Wasm-GC 各 268/268。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 365/365，Wasm 291/291，JavaScript 与 Wasm-GC 各 280/280。
 
 ## 验证本地 WebSocket 链路
 
@@ -51,6 +51,14 @@ python scripts/check_mqtt5_subscribe_options.py
 ```
 
 起带 `--v5-subscribe-options` 的测试桩（默认行为不变），客户端发带 No Local / Retain As Published / Retain Handling 的 5.0 SUBSCRIBE，验证 RH 0/1/2 保留消息投递与 RAP 0/1 转发 RETAIN 标志；本机实测摘要行 `MQTT5_SUBSCRIBE_OPTIONS executed=30 passed=30 failed=0`，证据见 `docs/evidence/2026-12-17-mqtt5-subscribe-options/`（含 Mosquitto 2.1.4 最小往返退出码 0）。该桩是测试夹具，不是可互操作对端。
+
+## 验证 MQTT 5.0 Subscription Identifier 与 reason code 增量白名单（M5.3 第三段）
+
+```sh
+python scripts/check_mqtt5_subscription_identifier.py
+```
+
+起带 `--v5-subscription-identifier` 的测试桩（默认行为不变），客户端发带 Subscription Identifier（0x0B）的 5.0 SUBSCRIBE（单订阅 id=7、多订阅不同 id=11/12、重叠过滤器同 id=21、不传 id），验证服务端 PUBLISH 回传同一 id、无 id 时不带属性、DISCONNECT 0x00 命中白名单；本机实测摘要行 `MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0`，证据见 `docs/evidence/2026-12-18-mqtt5-subscription-identifier/`（含 Mosquitto 2.1.4 最小往返退出码 0）。同 id 合并语义支持到「协议层按线上顺序保留所有 0x0B、示例接受服务端 1 份或 2 份」；reason code 为按实际链路增长的 **14 条白名单**（SUBACK 0x00/0x01/0x02、PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97、DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9D），未知码保留原始数值、分类 Unknown、不猜名字，不是 5.0 全量表。该桩是测试夹具，不是可互操作对端。
 
 ## TLS 与双向 TLS 状态
 

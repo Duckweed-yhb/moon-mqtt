@@ -1,0 +1,52 @@
+stub broker ready: 127.0.0.1:18836 mode=v5-subscription-identifier (stub broker (mqtt311-only))
+stub: accept from 127.0.0.1:60446
+stub: recv CONNECT protocol_level=5 client_id=moon-mqtt5-subid-1797404027891 bytes=45
+stub: sent CONNACK 0x00 Success session_expiry_interval=absent (5.0 layout: ack_flags=0 reason=0x00) bytes=5 hex=2003000000
+stub: recv frame type=8 level=5 bytes=33
+stub: subscribe filter=moon/mqtt5/subid/single qos=1 subscription_identifier=7
+stub: sent SUBACK packet_id=1 codes=1 reason=0x00 (5.0 layout) bytes=6 hex=900400010001
+stub: recv frame type=3 level=5 bytes=37
+stub: publish topic=moon/mqtt5/subid/single qos=0 packet_id=0 payload_bytes=9 properties_bytes=0
+stub: group subscription_identifier=7 matched=1
+stub: sent forward PUBLISH topic=moon/mqtt5/subid/single subscription_identifier=7 (5.0 layout) bytes=39 hex=302500176d6f6f6e2f6d717474352f73756269642f73696e676c65020b0773696e676c652d6f6b
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=8 level=5 bytes=34
+stub: subscribe filter=moon/mqtt5/subid/multi/a qos=1 subscription_identifier=11
+stub: sent SUBACK packet_id=2 codes=1 reason=0x00 (5.0 layout) bytes=6 hex=900400020001
+stub: recv frame type=8 level=5 bytes=34
+stub: subscribe filter=moon/mqtt5/subid/multi/b qos=1 subscription_identifier=12
+stub: sent SUBACK packet_id=3 codes=1 reason=0x00 (5.0 layout) bytes=6 hex=900400030001
+stub: recv frame type=3 level=5 bytes=39
+stub: publish topic=moon/mqtt5/subid/multi/a qos=0 packet_id=0 payload_bytes=10 properties_bytes=0
+stub: group subscription_identifier=11 matched=1
+stub: sent forward PUBLISH topic=moon/mqtt5/subid/multi/a subscription_identifier=11 (5.0 layout) bytes=41 hex=302700186d6f6f6e2f6d717474352f73756269642f6d756c74692f61020b0b6d756c74692d612d6f6b
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=3 level=5 bytes=39
+stub: publish topic=moon/mqtt5/subid/multi/b qos=0 packet_id=0 payload_bytes=10 properties_bytes=0
+stub: group subscription_identifier=12 matched=1
+stub: sent forward PUBLISH topic=moon/mqtt5/subid/multi/b subscription_identifier=12 (5.0 layout) bytes=41 hex=302700186d6f6f6e2f6d717474352f73756269642f6d756c74692f62020b0c6d756c74692d622d6f6b
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=8 level=5 bytes=57
+stub: subscribe filter=moon/mqtt5/subid/same/# qos=1 subscription_identifier=21
+stub: subscribe filter=moon/mqtt5/subid/same qos=1 subscription_identifier=21
+stub: sent SUBACK packet_id=4 codes=1,1 reason=0x00 (5.0 layout) bytes=7 hex=90050004000101
+stub: recv frame type=3 level=5 bytes=33
+stub: publish topic=moon/mqtt5/subid/same qos=0 packet_id=0 payload_bytes=7 properties_bytes=0
+stub: group subscription_identifier=21 matched=2
+stub: sent forward PUBLISH topic=moon/mqtt5/subid/same subscription_identifier=21 (5.0 layout) bytes=35 hex=302100156d6f6f6e2f6d717474352f73756269642f73616d65020b1573616d652d6f6b
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=8 level=5 bytes=29
+stub: subscribe filter=moon/mqtt5/subid/none qos=1 subscription_identifier=absent
+stub: sent SUBACK packet_id=5 codes=1 reason=0x00 (5.0 layout) bytes=6 hex=900400050001
+stub: recv frame type=3 level=5 bytes=33
+stub: publish topic=moon/mqtt5/subid/none qos=0 packet_id=0 payload_bytes=7 properties_bytes=0
+stub: group subscription_identifier=absent matched=1
+stub: sent forward PUBLISH topic=moon/mqtt5/subid/none subscription_identifier=absent (5.0 layout) bytes=33 hex=301f00156d6f6f6e2f6d717474352f73756269642f6e6f6e65006e6f6e652d6f6b
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=14 level=5 bytes=2
+stub: recv DISCONNECT level=5 reason=0

@@ -2,6 +2,60 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.5] - 2026-12-18
+
+### 新增
+
+- **MQTT 5.0 M5.3 第三段 A：Subscription Identifier（Property 0x0B）**：
+  - `protocol/subscription_identifier.mbt`：`encode_subscription_identifier` /
+    `decode_subscription_identifier`（SUBSCRIBE 最多一次）/`decode_subscription_identifiers`
+    （PUBLISH 多条按线上顺序保留）。值是最小 Variable Byte Integer，合法范围
+    1..268435455；拒绝 0（`subscription identifier out of range: 0 (expected 1..268435455)`）、
+    超界（`… 268435456 (expected 1..268435455)`）、非最小 varint（`subscription identifier
+    varint not minimal: value 1 encoded in 2 bytes`）、截断（`subscription identifier varint
+    truncated`）、超过 4 字节（`subscription identifier varint exceeds 4 bytes`）、
+    SUBSCRIBE 重复 0x0B（`duplicate subscription identifier property`）与未知属性 id。
+  - `SubscribePacket` 增加 `subscription_identifier : Int32?` 与
+    `with_subscription_identifier(id)`；`encode_subscribe_at_level(…,5)` 写入 `0x0B + varint`
+    属性块，不传时仍是空的 Properties Length `0x00`（与 0.7.4 逐字节一致）；3.1.1 路径不变。
+  - `PublishPacket` 增加 `subscription_identifiers : Array[Int32]`（默认 `[]`，带 `with_*`
+    副本保留）；`decode_publish_at_level(…,5)` 在属性段以 0x0B 开头时严格解析并填入，
+    其它不透明属性段保持 M5.2 原样透传（ids 为空，旧行为不变）。上层通过
+    `SubscribePacket.subscription_identifier` 与 `PublishPacket.subscription_identifiers`
+    读取 id；示例同时断言 No Local / RAP / Retain Handling 三个选项与 0x0B 同帧字节布局。
+  - 同 id 合并语义声明支持到哪一层：一个 SUBSCRIBE 最多一个 0x0B、作用于本帧全部 filter；
+    不同 id 需拆多个 SUBSCRIBE。规范允许服务端对命中多个同 id 订阅的发布「合并为 1 份」
+    或「按订阅各发 1 份且每份都带该 id」；本仓协议层按线上顺序保留所有 0x0B 不去重，
+    桩选择合并（同 id 只发 1 份），Mosquitto 2.1.4 选择发 2 份（每份带 id=21），
+    示例对两种都接受并写进 SCOPE/COVERAGE/证据 README。
+  - 桩 `scripts/stub_broker_311.py --v5-subscription-identifier`（默认行为不变）：解析
+    SUBSCRIBE 的 0x0B、回 SUBACK，按 id 分组投递并在 PUBLISH 回传同一 id，未带 id 的订阅
+    转发不带该属性。桩仍是测试夹具、**不是可互操作对端**。
+  - `examples/live_mqtt5_subscription_identifier` + `scripts/check_mqtt5_subscription_identifier.py`：
+    单订阅带 id=7、多订阅不同 id（11/12）、多订阅同 id（21，重叠过滤器）、不传 id、
+    DISCONNECT 0x00 分类；本机 `MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0`，
+    证据 `docs/evidence/2026-12-18-mqtt5-subscription-identifier/`（含 Mosquitto 2.1.4
+    最小往返退出码 0，同 id 重叠在真实 broker 上为 2 份各带 id=21）。已接进 CI
+    `mqtt5-interop` job（新 step，失败日志进同一 artifact）。
+- **M5.3 第三段 B：reason code 增量白名单**：`protocol/reason_codes.mbt` 按实际链路
+  增长，共 **14 条**（不是 5.0 全量表）：SUBACK 0x00/0x01/0x02；PUBACK/PUBREC
+  0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9D。`classify_reason_code`
+  按语境映射，未知码保留 `raw` 原始数值、`known() = None`、`is_unknown() = true`、
+  `name() = None`，不猜名字、不塞进已知枚举；真实 Mosquitto 最小往返命中 DISCONNECT 0x00
+  （Normal disconnection）。全量 reason code 一次性铺开仍是永久不做项，SCOPE 原文不动。
+- 白盒 12 条（`protocol/subscription_identifier_test.mbt`）：0x0B varint 边界与五类非法输入、
+  PUBLISH 多 id 顺序、SUBSCRIBE 带 id 字节与默认不变、选项+标识同帧字节、PUBLISH 解码
+  暴露 id、reason code 14 条白名单与未知码保留。
+- 四后端 `moon test`：native 353→365、wasm 279→291、wasm-gc 268→280、js 268→280（各 +12）。
+
+### 变更
+
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Subscription Identifier（0x0B）
+  与 14 条 reason code 白名单标为已支持（0.7.5 第三段），其余 M5.3 继续列未支持并写分期
+  判据；ROADMAP 台账补一行；README / README_EN / DELIVERY 版本锚点与测试数同步到 0.7.5。
+- 边界不变：不铺全量 reason code（永久不做）；未碰 QoS2/遗嘱/持久会话/共享订阅；未改
+  `protocol/*_at_level` 既有语义；高层 `client/` `core/` `browser/` `async/` 默认行为不变。
+
 ## [0.7.4] - 2026-12-17
 
 ### 新增

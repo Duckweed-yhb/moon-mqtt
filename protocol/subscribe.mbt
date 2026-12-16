@@ -67,15 +67,30 @@ pub fn Subscription::with_retain_handling(
 pub struct SubscribePacket {
   packet_id : Int32
   subscriptions : Array[Subscription]
+  /// MQTT 5.0 Subscription Identifier（Property 0x0B）；None = 不携带该属性。
+  subscription_identifier : Int32?
 }
 
 ///|
-/// 构造 SUBSCRIBE 参数（供消费者在库外创建）。
+/// 构造 SUBSCRIBE 参数（供消费者在库外创建）。默认不带 Subscription Identifier。
 pub fn SubscribePacket::new(
   packet_id : Int32,
   subscriptions : Array[Subscription],
 ) -> SubscribePacket {
-  return { packet_id, subscriptions, }
+  return { packet_id, subscriptions, subscription_identifier: None, }
+}
+
+///|
+/// 返回携带 MQTT 5.0 Subscription Identifier（0x0B）的副本。
+///
+/// 一个 SUBSCRIBE 报文最多一个 Subscription Identifier（规范 §3.8.2.1.2），
+/// 它作用于本帧里的所有 topic filter；要给不同订阅不同 id，请拆成多个
+/// SUBSCRIBE 报文。值域 1..268435455 在编码时校验。
+pub fn SubscribePacket::with_subscription_identifier(
+  self : SubscribePacket,
+  id : Int32,
+) -> SubscribePacket {
+  return { ..self, subscription_identifier: Some(id), }
 }
 
 ///|
@@ -118,9 +133,26 @@ pub fn encode_subscribe_at_level(
   }
   let body = ByteWriter::new()
   body.push_u16(pkt.packet_id)
-  // 5.0：packet id 之后是 Properties，M5.2 只写长度 0 的占位。
+  // 5.0：packet id 之后是 Properties。默认不写属性（长度 0）；
+  // 带 Subscription Identifier（0x0B）时写入 `0x0B + 最小 varint`。
   if level == MQTT_5_LEVEL {
-    body.push_byte(0x00)
+    match pkt.subscription_identifier {
+      None => body.push_byte(0x00)
+      Some(id) =>
+        match encode_subscription_identifier(id) {
+          Err(e) => abort("mqtt: " + e)
+          Ok(raw) =>
+            for b in encode_properties(raw) {
+              body.push_byte(b)
+            }
+        }
+    }
+  } else {
+    match pkt.subscription_identifier {
+      Some(_) =>
+        abort("mqtt: subscription identifier requires MQTT 5.0 (level 5)")
+      None => ()
+    }
   }
   for sub in valid {
     body.push_string(sub.topic)
@@ -376,10 +408,7 @@ pub fn decode_unsuback(data : Array[Int32]) -> Result[Int32, String] {
 
 ///|
 test "encode_subscribe" {
-  let pkt = {
-    packet_id: 1,
-    subscriptions: [Subscription::new("a/#", QoS::AtLeastOnce)],
-  }
+  let pkt = SubscribePacket::new(1, [Subscription::new("a/#", QoS::AtLeastOnce)])
   let bytes = encode_subscribe(pkt)
   // 0x82, rlen=2(pid) + 2(len)+3(topic a/#) + 1(qos) = 8
   assert_eq(bytes[0], 0x82)
@@ -397,10 +426,9 @@ test "encode_subscribe" {
 ///|
 /// 上界 packet id（65535）属于合法范围，编码不应被守卫拦下。
 test "encode_subscribe accepts upper packet id" {
-  let pkt = {
-    packet_id: 0xFFFF,
-    subscriptions: [Subscription::new("a/#", QoS::AtMostOnce)],
-  }
+  let pkt = SubscribePacket::new(0xFFFF, [
+    Subscription::new("a/#", QoS::AtMostOnce),
+  ])
   let bytes = encode_subscribe(pkt)
   assert_eq(bytes[0], 0x82)
   assert_eq(bytes[2], 0xFF)

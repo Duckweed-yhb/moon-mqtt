@@ -1,0 +1,16 @@
+///|
+/// examples/live_mqtt5_subscription_identifier — MQTT 5.0 Subscription Identifier 探针。
+///
+/// 对 scripts/stub_broker_311.py --v5-subscription-identifier 发带 0x0B 的
+/// 5.0 SUBSCRIBE，验证单订阅、多个不同 id、同 id 合并投递与不带 id 时无属性；
+/// 并用 reason code 白名单分类 DISCONNECT 0x00。桩是测试夹具，不是可互操作对端。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

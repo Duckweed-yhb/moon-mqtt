@@ -1,0 +1,69 @@
+# command: moon run examples/live_mqtt5_subscription_identifier --target native -- 127.0.0.1 18837
+# collected_at: 2026-12-16T14:53:50.001580+08:00
+# broker: C:\Program Files\mosquitto\mosquitto.exe (Mosquitto 2.1.4)
+# base_commit: ee18572
+# moon: moon 0.1.20261126 (ccd306a 2026-11-26)
+# exit_code: 0
+---- stdout ----
+CONNECT host=127.0.0.1:18837 level=5
+CONNACK level=5 accepted=true
+SUBSCRIBE packet_id=1 topics=1 id=7
+SUBACK packet_id=1 accepted=true
+PUBLISH_SENT topic=moon/mqtt5/subid/single payload=single-ok
+MESSAGE topic=moon/mqtt5/subid/single ids=7 payload=single-ok
+SINGLE id=7
+SUBSCRIBE packet_id=2 topics=1 id=11
+SUBACK packet_id=2 accepted=true
+SUBSCRIBE packet_id=3 topics=1 id=12
+SUBACK packet_id=3 accepted=true
+PUBLISH_SENT topic=moon/mqtt5/subid/multi/a payload=multi-a-ok
+MESSAGE topic=moon/mqtt5/subid/multi/a ids=11 payload=multi-a-ok
+PUBLISH_SENT topic=moon/mqtt5/subid/multi/b payload=multi-b-ok
+MESSAGE topic=moon/mqtt5/subid/multi/b ids=12 payload=multi-b-ok
+MULTI_DIFFERENT ids=11,12
+SUBSCRIBE packet_id=4 topics=2 id=21
+SUBACK packet_id=4 accepted=true
+PUBLISH_SENT topic=moon/mqtt5/subid/same payload=same-ok
+MESSAGE topic=moon/mqtt5/subid/same ids=21 payload=same-ok
+MESSAGE topic=moon/mqtt5/subid/same ids=21 payload=same-ok
+GROUPED count=2 ids=21
+SUBSCRIBE packet_id=5 topics=1 id=absent
+SUBACK packet_id=5 accepted=true
+PUBLISH_SENT topic=moon/mqtt5/subid/none payload=none-ok
+MESSAGE topic=moon/mqtt5/subid/none ids=none payload=none-ok
+NO_ID_PROPERTY ids=0
+DISCONNECT level=5 reason=0x00 name=Normal disconnection
+DONE subscription_identifier
+---- stderr ----
+
+---- broker log (tail) ----
+1797404029: Sending SUBACK to moon-mqtt5-subid-1797404029686
+1797404029: Received PUBLISH from moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/multi/a', ... (10 bytes))
+1797404029: Sending PUBLISH to moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/multi/a', ... (10 bytes))
+1797404029: Received PINGREQ from moon-mqtt5-subid-1797404029686
+1797404029: Sending PINGRESP to moon-mqtt5-subid-1797404029686
+1797404029: Received PUBLISH from moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/multi/b', ... (10 bytes))
+1797404029: Sending PUBLISH to moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/multi/b', ... (10 bytes))
+1797404029: Received PINGREQ from moon-mqtt5-subid-1797404029686
+1797404029: Sending PINGRESP to moon-mqtt5-subid-1797404029686
+1797404029: Received SUBSCRIBE from moon-mqtt5-subid-1797404029686
+1797404029: 	moon/mqtt5/subid/same/# (QoS 1)
+1797404029: moon-mqtt5-subid-1797404029686 1 moon/mqtt5/subid/same/#
+1797404029: 	moon/mqtt5/subid/same (QoS 1)
+1797404029: moon-mqtt5-subid-1797404029686 1 moon/mqtt5/subid/same
+1797404029: Sending SUBACK to moon-mqtt5-subid-1797404029686
+1797404029: Received PUBLISH from moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/same', ... (7 bytes))
+1797404029: Sending PUBLISH to moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/same', ... (7 bytes))
+1797404029: Sending PUBLISH to moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/same', ... (7 bytes))
+1797404029: Received PINGREQ from moon-mqtt5-subid-1797404029686
+1797404029: Sending PINGRESP to moon-mqtt5-subid-1797404029686
+1797404029: Received SUBSCRIBE from moon-mqtt5-subid-1797404029686
+1797404029: 	moon/mqtt5/subid/none (QoS 1)
+1797404029: moon-mqtt5-subid-1797404029686 1 moon/mqtt5/subid/none
+1797404029: Sending SUBACK to moon-mqtt5-subid-1797404029686
+1797404029: Received PUBLISH from moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/none', ... (7 bytes))
+1797404029: Sending PUBLISH to moon-mqtt5-subid-1797404029686 (d0, q0, r0, m0, 'moon/mqtt5/subid/none', ... (7 bytes))
+1797404029: Received PINGREQ from moon-mqtt5-subid-1797404029686
+1797404029: Sending PINGRESP to moon-mqtt5-subid-1797404029686
+1797404029: Received DISCONNECT from moon-mqtt5-subid-1797404029686
+1797404029: Client moon-mqtt5-subid-1797404029686 [127.0.0.1:60449] disconnected.

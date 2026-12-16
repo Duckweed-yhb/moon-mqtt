@@ -10,6 +10,9 @@ pub struct PublishPacket {
   retain : Bool
   dup : Bool
   packet_id : Int32
+  /// MQTT 5.0 PUBLISH 属性里的 Subscription Identifier（0x0B）列表；
+  /// 按线上出现顺序保留，未带该属性时为空数组。
+  subscription_identifiers : Array[Int32]
 }
 
 ///|
@@ -22,7 +25,15 @@ pub fn PublishPacket::new(
   dup : Bool,
   packet_id : Int32,
 ) -> PublishPacket {
-  return { topic, payload, qos, retain, dup, packet_id, }
+  return {
+    topic,
+    payload,
+    qos,
+    retain,
+    dup,
+    packet_id,
+    subscription_identifiers: [],
+  }
 }
 
 ///|
@@ -38,6 +49,7 @@ pub fn PublishPacket::with_packet_id(
     retain: pkt.retain,
     dup: pkt.dup,
     packet_id,
+    subscription_identifiers: pkt.subscription_identifiers,
   }
 }
 
@@ -54,6 +66,7 @@ pub fn PublishPacket::with_dup(
     retain: pkt.retain,
     dup,
     packet_id: pkt.packet_id,
+    subscription_identifiers: pkt.subscription_identifiers,
   }
 }
 
@@ -206,6 +219,18 @@ pub fn decode_publish_at_level(
               for i in pos..<end {
                 payload.push(data[i])
               }
+              // M5.3 第三段：PUBLISH Properties 里回传的 Subscription
+              // Identifier（0x0B）暴露给上层；以 0x0B 开头的属性段严格解析，
+              // 其它不透明属性段保持 M5.2 原样透传（ids 为空），不破坏旧行为。
+              let mut ids : Array[Int32] = []
+              if level == MQTT_5_LEVEL &&
+                props.length() > 0 &&
+                props[0] == SUBSCRIPTION_IDENTIFIER_ID {
+                match decode_subscription_identifiers(props) {
+                  Err(e) => return Err(e)
+                  Ok(v) => ids = v
+                }
+              }
               Ok(
                 (
                   {
@@ -215,6 +240,7 @@ pub fn decode_publish_at_level(
                     retain: (flags & 0x01) != 0,
                     dup: (flags & 0x08) != 0,
                     packet_id: pid,
+                    subscription_identifiers: ids,
                   },
                   props,
                 ),
@@ -401,6 +427,7 @@ test "encode_publish qos0" {
     retain: false,
     dup: false,
     packet_id: 0,
+    subscription_identifiers: [],
   }
   let bytes = encode_publish(pkt)
   // body: topic "a/b"(00 02 61 2F 62)=5 + payload 01 02 03=3 → rlen=8
@@ -425,6 +452,7 @@ test "encode_publish qos1 with packet id" {
     retain: false,
     dup: false,
     packet_id: 7,
+    subscription_identifiers: [],
   }
   let bytes = encode_publish(pkt)
   // 0x32 (qos1 flag=0x02)
@@ -448,6 +476,7 @@ test "publish roundtrip" {
     retain: true,
     dup: false,
     packet_id: 42,
+    subscription_identifiers: [],
   }
   let bytes = encode_publish(pkt)
   match decode_publish(bytes) {

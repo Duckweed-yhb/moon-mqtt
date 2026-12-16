@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.3
+moon add Duckweed/moon-mqtt@0.7.4
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 340/340，Wasm 266/266，JavaScript 与 Wasm-GC 各 255/255。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 353/353，Wasm 279/279，JavaScript 与 Wasm-GC 各 268/268。
 
 ## 验证本地 WebSocket 链路
 
@@ -43,6 +43,14 @@ python scripts/check_mqtt5_session_expiry.py
 ```
 
 起只解释 Session Expiry Interval（0x11）的测试桩（`scripts/stub_broker_311.py --v5-session-expiry`），客户端以 5.0 CONNECT 带 0x11=60、CONNACK 回显同一值，再走 5.0 QoS1 往返与带 0x11 的 DISCONNECT；本机实测摘要行 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`，证据见 `docs/evidence/2026-12-16-mqtt5-session-expiry/`。该桩是测试夹具，不是可互操作对端。
+
+## 验证 MQTT 5.0 SUBSCRIBE 订阅选项（M5.3 第二段）
+
+```sh
+python scripts/check_mqtt5_subscribe_options.py
+```
+
+起带 `--v5-subscribe-options` 的测试桩（默认行为不变），客户端发带 No Local / Retain As Published / Retain Handling 的 5.0 SUBSCRIBE，验证 RH 0/1/2 保留消息投递与 RAP 0/1 转发 RETAIN 标志；本机实测摘要行 `MQTT5_SUBSCRIBE_OPTIONS executed=30 passed=30 failed=0`，证据见 `docs/evidence/2026-12-17-mqtt5-subscribe-options/`（含 Mosquitto 2.1.4 最小往返退出码 0）。该桩是测试夹具，不是可互操作对端。
 
 ## TLS 与双向 TLS 状态
 

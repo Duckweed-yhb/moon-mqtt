@@ -2,6 +2,54 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.4] - 2026-12-17
+
+### 新增
+
+- **MQTT 5.0 M5.3 第二段：SUBSCRIBE 订阅选项（No Local / Retain As Published /
+  Retain Handling）**：`protocol/subscribe_options.mbt`
+  - 按 MQTT 5.0 §3.8.3.1，三种选项在 SUBSCRIBE 载荷的 1 字节 Subscription Options
+    里（No Local 位 `0x04`、Retain As Published 位 `0x08`、Retain Handling 位 4-5
+    取值 0/1/2）；`decode_subscription_options` 校验保留位、QoS=3 与 Retain
+    Handling=3，并分别给出精确错误文本 `subscribe options reserved bits must be zero`
+    / `subscribe options bad qos` / `retain handling out of range: 3 (expected 0..2)`。
+  - 同时提供任务口径的三个选项 id 属性式编解码：
+    `encode_subscribe_option_property` / `decode_subscribe_option_properties`
+    （id `0x04` / `0x08` / `0x09`），拒绝长度不是 1（`subscribe option 0xNN value
+    must be 1 byte, got N`）、重复 id（`duplicate subscribe option 0xNN`）、未知 id
+    （`unsupported property id 0xNN in subscribe options parser`）与 0..2 之外的值。
+  - `Subscription` 增加 `no_local` / `retain_as_published` / `retain_handling`
+    字段与 `new_with_options` / `with_*` 构造器；`encode_subscribe_at_level(…, 5)`
+    写入选项字节，**默认选项的输出与 0.7.3 逐字节相同**（白盒断言）；3.1.1 帧布局
+    与 `encode_subscribe` 默认入口不变，非默认选项走 level 4 会显式 abort。
+  - 客户端侧行为辅助：`retain_handling_allows_retained`（RH 0 总是接收、1 仅新订阅
+    接收、2 不接收）与 `retain_flag_on_forward`（RAP=1 保留 RETAIN、0 清掉）；
+    `examples/live_mqtt5_subscribe_options` 用这两个函数处理保留/转发消息。
+    **No Local 只在编码/解码侧支持，语义由对端处理**（SCOPE 写明）。
+  - 白盒 13 条（`protocol/subscribe_options_test.mbt`）：选项字节往返、三条非法
+    输入精确错误、属性式长度/重复/未知/越界、带选项的 5.0 帧字节、不传选项与
+    0.7.3 逐字节一致、RH 0/1/2 与 RAP 判定矩阵。
+- **桩侧开关**：`scripts/stub_broker_311.py --v5-subscribe-options`（默认行为
+  不变，仍只认级别 4 / 回 0x84）：解析 5.0 SUBSCRIBE 选项并回 SUBACK，按 RH 0/1/2
+  投递保留消息（RH1 仅新订阅发），对订阅后的转发 PUBLISH 按 RAP 决定 RETAIN 标志。
+  桩仍明确是测试夹具、**不是可互操作对端**。
+- `examples/live_mqtt5_subscribe_options` + `scripts/check_mqtt5_subscribe_options.py`：
+  对桩跑 RH 0/1/2 + 重订 RH1 + RAP 0/1 转发，客户端退出码 0；本机
+  `MQTT5_SUBSCRIBE_OPTIONS executed=30 passed=30 failed=0`，证据
+  `docs/evidence/2026-12-17-mqtt5-subscribe-options/`。已接进 CI `mqtt5-interop`
+  job（新 step，失败日志进同一 artifact）。本机 Mosquitto 2.1.4 上同一示例最小
+  往返退出码 0（`04-mosquitto-minimal.log`，单独记一份）。
+- 四后端 `moon test`：native 340→353、wasm 266→279、wasm-gc 255→268、js 255→268（各 +13）。
+
+### 变更
+
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Subscription Options
+  （No Local / RAP / Retain Handling）标为已支持（0.7.4 第二段）并更新核对入口；
+  ROADMAP 台账补一行；README / README_EN / DELIVERY 版本锚点与测试数同步到 0.7.4。
+- 边界不变：未铺全量 reason code（永久不做）；未碰 QoS2/遗嘱/持久会话；未改
+  `protocol/*_at_level` 既有语义；高层 `client/` `core/` `browser/` `async/` 默认
+  行为不变（不传选项时帧字节逐字节一致）。
+
 ## [0.7.3] - 2026-12-16
 
 ### 修正

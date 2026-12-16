@@ -7,6 +7,10 @@
   带 ``--v5-session-expiry`` 时改为接受 5.0 连接：解析 CONNECT 可变头 Properties 里的
   Session Expiry Interval（0x11），在 5.0 CONNACK 里回显同一个值，之后按 5.0 布局走
   SUBSCRIBE/SUBACK、PUBLISH/PUBACK、回声 PUBLISH 与 DISCONNECT；
+  带 ``--v5-subscribe-options`` 时接受 5.0 连接并按 MQTT 5.0 Subscription Options
+  （QoS / No Local 0x04 / Retain As Published 0x08 / Retain Handling 0/1/2）回 SUBACK，
+  对保留消息按 Retain Handling 0/1/2 决定投递，对已订阅后的转发按 RAP 决定 RETAIN 标志
+  （默认模式的行为完全不变）；
 * 收到协议级别 4 的 CONNECT → 回正常的 3.1.1 CONNACK ``0x00``，之后可以走一次
   QoS1 往返（SUBSCRIBE/SUBACK、PUBLISH/PUBACK、按订阅回声 PUBLISH、PINGREQ/PINGRESP、
   DISCONNECT）；
@@ -24,8 +28,9 @@ Mosquitto（``scripts/check_mqtt5_interop.py``）；本桩只证明「客户端�
 用法：
     python scripts/stub_broker_311.py --port 18831
     python scripts/stub_broker_311.py --port 18832 --v5-session-expiry
+    python scripts/stub_broker_311.py --port 18833 --v5-subscribe-options
 启动后先打印 ``stub broker ready: 127.0.0.1:<port> mode=mqtt311-only``（或
-``mode=v5-session-expiry``），再逐帧打印日志。
+``mode=v5-session-expiry`` / ``mode=v5-subscribe-options``），再逐帧打印日志。
 """
 
 from __future__ import annotations
@@ -88,12 +93,21 @@ def suback(packet_id: int, granted_qos: int) -> bytes:
 
 def suback_v5(packet_id: int, granted_qos: int) -> bytes:
     # 5.0 SUBACK：pid + Properties Length(0) + reason code
-    body = packet_id.to_bytes(2, "big") + bytes([0x00, granted_qos])
+    return suback_v5_codes(packet_id, [granted_qos])
+
+
+def suback_v5_codes(packet_id: int, codes: list[int]) -> bytes:
+    body = packet_id.to_bytes(2, "big") + bytes([0x00]) + bytes(codes)
     return packet(0x90, body)
 
 
 def publish_packet(
-    topic: str, payload: bytes, qos: int, packet_id: int, level: int = 4
+    topic: str,
+    payload: bytes,
+    qos: int,
+    packet_id: int,
+    level: int = 4,
+    retain: bool = False,
 ) -> bytes:
     body = len(topic.encode("utf-8")).to_bytes(2, "big") + topic.encode("utf-8")
     if qos > 0:
@@ -101,7 +115,8 @@ def publish_packet(
     if level == CONNECT_LEVEL_5:
         body += bytes([0x00])  # Properties Length = 0
     body += payload
-    return packet(0x30 | ((qos & 0x03) << 1), body)
+    header = 0x30 | ((qos & 0x03) << 1) | (0x01 if retain else 0)
+    return packet(header, body)
 
 
 class FrameReader:
@@ -221,14 +236,24 @@ class StubConnection:
     """一条连接：按连接记住协商到的协议级别与订阅，逐帧处理并打日志。"""
 
     def __init__(
-        self, sock: socket.socket, addr, log, accept_v5_session_expiry: bool = False
+        self,
+        sock: socket.socket,
+        addr,
+        log,
+        accept_v5_session_expiry: bool = False,
+        accept_v5_subscribe_options: bool = False,
+        retained: dict[str, bytes] | None = None,
     ) -> None:
         self.sock = sock
         self.addr = addr
         self.log = log
         self.accept_v5_session_expiry = accept_v5_session_expiry
+        self.accept_v5_subscribe_options = accept_v5_subscribe_options
+        self.retained = retained if retained is not None else {}
         self.level: int | None = None
         self.subscriptions: list[tuple[str, int]] = []
+        # --v5-subscribe-options：每条订阅 (filter, qos, no_local, rap, rh)
+        self.subscriptions_v5: list[tuple[str, int, bool, bool, int]] = []
         self.next_echo_id = 1
 
     def send(self, raw: bytes, note: str) -> None:
@@ -264,6 +289,13 @@ class StubConnection:
                                 % ("absent" if expiry is None else str(expiry)),
                             )
                             continue
+                        if self.accept_v5_subscribe_options:
+                            self.send(
+                                connack_v5_session_expiry(None),
+                                "CONNACK 0x00 Success session_expiry_interval=absent "
+                                "(5.0 layout: ack_flags=0 reason=0x00)",
+                            )
+                            continue
                         self.send(
                             connack_v5_unsupported_version(),
                             "CONNACK 0x84 Unsupported Protocol Version "
@@ -292,26 +324,108 @@ class StubConnection:
                     if self.level == CONNECT_LEVEL_5:
                         plen, pos = _read_varint(body, pos)
                         pos += plen
-                    while pos < len(body):
-                        topic, pos = _read_string(body, pos)
-                        qos = body[pos] & 0x03
-                        pos += 1
-                        self.subscriptions.append((topic, qos))
-                        self.log("stub: subscribe filter=%s qos=%d" % (topic, qos))
-                    granted = 1
-                    if self.level == CONNECT_LEVEL_5:
+                    if self.accept_v5_subscribe_options:
+                        codes: list[int] = []
+                        retained_to_send: list[tuple[str, bytes, int, bool]] = []
+                        while pos < len(body):
+                            topic, pos = _read_string(body, pos)
+                            opts = body[pos]
+                            pos += 1
+                            if (opts & 0xC0) != 0:
+                                raise ValueError(
+                                    "subscribe options reserved bits must be zero"
+                                )
+                            qos = opts & 0x03
+                            if qos == 3:
+                                raise ValueError("subscribe options bad qos")
+                            no_local = (opts & 0x04) != 0
+                            rap = (opts & 0x08) != 0
+                            rh = (opts >> 4) & 0x03
+                            if rh > 2:
+                                raise ValueError(
+                                    "retain handling out of range: %d (expected 0..2)"
+                                    % rh
+                                )
+                            existed = any(
+                                s[0] == topic for s in self.subscriptions_v5
+                            )
+                            kept = [
+                                s for s in self.subscriptions_v5 if s[0] != topic
+                            ]
+                            kept.append((topic, qos, no_local, rap, rh))
+                            self.subscriptions_v5 = kept
+                            self.log(
+                                "stub: subscribe filter=%s qos=%d no_local=%d rap=%d rh=%d existed=%d"
+                                % (
+                                    topic,
+                                    qos,
+                                    1 if no_local else 0,
+                                    1 if rap else 0,
+                                    rh,
+                                    1 if existed else 0,
+                                )
+                            )
+                            deliver = rh == 0 or (rh == 1 and not existed)
+                            if deliver:
+                                for rtopic, rpayload in self.retained.items():
+                                    if topic_matches(topic, rtopic):
+                                        retained_to_send.append(
+                                            (rtopic, rpayload, rh, existed)
+                                        )
+                            else:
+                                self.log(
+                                    "stub: no-retained filter=%s rh=%d existed=%d"
+                                    % (topic, rh, 1 if existed else 0)
+                                )
+                            codes.append(1)
                         self.send(
-                            suback_v5(pid, granted),
-                            "SUBACK packet_id=%d qos=%d (5.0 layout)"
-                            % (pid, granted),
+                            suback_v5_codes(pid, codes),
+                            "SUBACK packet_id=%d codes=%s (5.0 layout)"
+                            % (pid, ",".join(str(c) for c in codes)),
                         )
+                        for rtopic, rpayload, rh, existed in retained_to_send:
+                            self.send(
+                                publish_packet(
+                                    rtopic,
+                                    rpayload,
+                                    0,
+                                    0,
+                                    level=CONNECT_LEVEL_5,
+                                    retain=True,
+                                ),
+                                "retained PUBLISH topic=%s payload=%s retain=true "
+                                "rh=%d existed=%d (5.0 layout)"
+                                % (
+                                    rtopic,
+                                    rpayload.decode("utf-8", "replace"),
+                                    rh,
+                                    1 if existed else 0,
+                                ),
+                            )
                     else:
-                        self.send(
-                            suback(pid, granted),
-                            "SUBACK packet_id=%d qos=%d" % (pid, granted),
-                        )
+                        while pos < len(body):
+                            topic, pos = _read_string(body, pos)
+                            qos = body[pos] & 0x03
+                            pos += 1
+                            self.subscriptions.append((topic, qos))
+                            self.log(
+                                "stub: subscribe filter=%s qos=%d" % (topic, qos)
+                            )
+                        granted = 1
+                        if self.level == CONNECT_LEVEL_5:
+                            self.send(
+                                suback_v5(pid, granted),
+                                "SUBACK packet_id=%d qos=%d (5.0 layout)"
+                                % (pid, granted),
+                            )
+                        else:
+                            self.send(
+                                suback(pid, granted),
+                                "SUBACK packet_id=%d qos=%d" % (pid, granted),
+                            )
                 elif kind == 3:  # PUBLISH
                     qos = (head >> 1) & 0x03
+                    in_retain = (head & 0x01) != 0
                     topic, pos = _read_string(body, 0)
                     pid = 0
                     if qos > 0:
@@ -334,23 +448,61 @@ class StubConnection:
                             if self.level != CONNECT_LEVEL_5
                             else " properties_bytes=%d" % props_bytes,
                         )
+                        + (
+                            " retain=%s" % ("true" if in_retain else "false")
+                            if self.accept_v5_subscribe_options
+                            else ""
+                        )
                     )
-                    if qos == 1:
-                        self.send(puback(pid), "PUBACK packet_id=%d" % pid)
-                    for filter_, _qos in self.subscriptions:
-                        if topic_matches(filter_, topic):
-                            echo_id = self.next_echo_id
-                            self.next_echo_id += 1
-                            echo = publish_packet(
-                                topic, payload, 1, echo_id, self.level or 4
+                    if self.accept_v5_subscribe_options:
+                        if in_retain:
+                            self.retained[topic] = payload
+                            self.log(
+                                "stub: stored retained topic=%s payload_bytes=%d"
+                                % (topic, len(payload))
                             )
-                            echo_note = (
-                                "echo PUBLISH topic=%s packet_id=%d payload_bytes=%d"
-                                % (topic, echo_id, len(payload))
-                            )
-                            if self.level == CONNECT_LEVEL_5:
-                                echo_note += " (5.0 layout)"
-                            self.send(echo, echo_note)
+                        if qos == 1:
+                            self.send(puback(pid), "PUBACK packet_id=%d" % pid)
+                        for filter_, sub_qos, no_local, rap, _rh in self.subscriptions_v5:
+                            if no_local:
+                                continue
+                            if topic_matches(filter_, topic):
+                                eff_retain = bool(rap) and in_retain
+                                self.send(
+                                    publish_packet(
+                                        topic,
+                                        payload,
+                                        0,
+                                        0,
+                                        level=CONNECT_LEVEL_5,
+                                        retain=eff_retain,
+                                    ),
+                                    "forward PUBLISH topic=%s retain=%s rap=%d "
+                                    "sub_qos=%d (5.0 layout)"
+                                    % (
+                                        topic,
+                                        "true" if eff_retain else "false",
+                                        1 if rap else 0,
+                                        sub_qos,
+                                    ),
+                                )
+                    else:
+                        if qos == 1:
+                            self.send(puback(pid), "PUBACK packet_id=%d" % pid)
+                        for filter_, _qos in self.subscriptions:
+                            if topic_matches(filter_, topic):
+                                echo_id = self.next_echo_id
+                                self.next_echo_id += 1
+                                echo = publish_packet(
+                                    topic, payload, 1, echo_id, self.level or 4
+                                )
+                                echo_note = (
+                                    "echo PUBLISH topic=%s packet_id=%d payload_bytes=%d"
+                                    % (topic, echo_id, len(payload))
+                                )
+                                if self.level == CONNECT_LEVEL_5:
+                                    echo_note += " (5.0 layout)"
+                                self.send(echo, echo_note)
                 elif kind == 12:  # PINGREQ
                     self.send(packet(0xD0, b""), "PINGRESP")
                 elif kind == 14:  # DISCONNECT
@@ -399,10 +551,13 @@ class StubBroker:
         port: int,
         log,
         accept_v5_session_expiry: bool = False,
+        accept_v5_subscribe_options: bool = False,
     ) -> None:
         self.host = host
         self.log = log
         self.accept_v5_session_expiry = accept_v5_session_expiry
+        self.accept_v5_subscribe_options = accept_v5_subscribe_options
+        self.retained: dict[str, bytes] = {}
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._listener.bind((host, port))
@@ -417,7 +572,12 @@ class StubBroker:
                 return
             self.log("stub: accept from %s:%d" % (addr[0], addr[1]))
             connection = StubConnection(
-                sock, addr, self.log, self.accept_v5_session_expiry
+                sock,
+                addr,
+                self.log,
+                self.accept_v5_session_expiry,
+                self.accept_v5_subscribe_options,
+                self.retained,
             )
             threading.Thread(target=connection.serve, daemon=True).start()
 
@@ -437,15 +597,29 @@ def main() -> int:
         action="store_true",
         help="接受 5.0 CONNECT 并回显 Session Expiry Interval（0x11）场景（M5.3）",
     )
+    parser.add_argument(
+        "--v5-subscribe-options",
+        action="store_true",
+        help="接受 5.0 SUBSCRIBE 订阅选项并按 RH 0/1/2 / RAP 投递保留消息（M5.3 第二段）",
+    )
     args = parser.parse_args()
 
     def log(line: str) -> None:
         print(line, flush=True)
 
     broker = StubBroker(
-        args.host, args.port, log, accept_v5_session_expiry=args.v5_session_expiry
+        args.host,
+        args.port,
+        log,
+        accept_v5_session_expiry=args.v5_session_expiry,
+        accept_v5_subscribe_options=args.v5_subscribe_options,
     )
-    mode = "v5-session-expiry" if args.v5_session_expiry else "mqtt311-only"
+    if args.v5_subscribe_options:
+        mode = "v5-subscribe-options"
+    elif args.v5_session_expiry:
+        mode = "v5-session-expiry"
+    else:
+        mode = "mqtt311-only"
     print(
         "stub broker ready: %s:%d mode=%s (%s)"
         % (args.host, broker.port, mode, STUB_NAME),

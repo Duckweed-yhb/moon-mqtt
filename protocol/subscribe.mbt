@@ -1,16 +1,66 @@
 /// SUBSCRIBE（3.1.1 §3.8）/ SUBACK（§3.9）/ UNSUBSCRIBE（§3.10）/ UNSUBACK（§3.11）。
 
 ///|
-/// 一条订阅：主题过滤器 + 请求的 QoS。
+/// 一条订阅：主题过滤器 + 请求的 QoS + MQTT 5.0 订阅选项（M5.3 第二段）。
 pub struct Subscription {
   topic : String
   qos : QoS
+  no_local : Bool
+  retain_as_published : Bool
+  retain_handling : RetainHandling
 }
 
 ///|
-/// 构造一条订阅（供消费者在库外创建）。
+/// 构造一条订阅（供消费者在库外创建）。默认选项：
+/// no_local=false、retain_as_published=false、retain_handling=0；编码出的
+/// 帧与 0.7.3 完全一致。
 pub fn Subscription::new(topic : String, qos : QoS) -> Subscription {
-  return { topic, qos, }
+  return {
+    topic,
+    qos,
+    no_local: false,
+    retain_as_published: false,
+    retain_handling: RetainHandling::SendAtSubscribe,
+  }
+}
+
+///|
+/// 构造一条带完整 MQTT 5.0 订阅选项的订阅（M5.3 第二段）。
+pub fn Subscription::new_with_options(
+  topic : String,
+  qos : QoS,
+  no_local : Bool,
+  retain_as_published : Bool,
+  retain_handling : RetainHandling,
+) -> Subscription {
+  return { topic, qos, no_local, retain_as_published, retain_handling, }
+}
+
+///|
+/// 返回仅改写 No Local 选项的副本。
+pub fn Subscription::with_no_local(
+  self : Subscription,
+  no_local : Bool,
+) -> Subscription {
+  return { ..self, no_local, }
+}
+
+///|
+/// 返回仅改写 Retain As Published 选项的副本。
+pub fn Subscription::with_retain_as_published(
+  self : Subscription,
+  retain_as_published : Bool,
+) -> Subscription {
+  return { ..self, retain_as_published, }
+}
+
+///|
+/// 返回仅改写 Retain Handling 选项的副本。
+pub fn Subscription::with_retain_handling(
+  self : Subscription,
+  retain_handling : RetainHandling,
+) -> Subscription {
+  return { ..self, retain_handling, }
 }
 
 ///|
@@ -74,7 +124,19 @@ pub fn encode_subscribe_at_level(
   }
   for sub in valid {
     body.push_string(sub.topic)
-    body.push_byte(qos_value(sub.qos))
+    if level == MQTT_5_LEVEL {
+      // MQTT 5.0：选项字节 = QoS | No Local 0x04 | RAP 0x08 | RH<<4。
+      // 默认选项只产出 QoS 位，与 0.7.3 的 5.0 帧字节完全相同。
+      body.push_byte(subscription_options_byte(sub))
+    } else {
+      // 3.1.1 没有这三个选项；传了非默认选项就不该静默丢掉。
+      if sub.no_local ||
+        sub.retain_as_published ||
+        sub.retain_handling != RetainHandling::SendAtSubscribe {
+        abort("mqtt: subscribe options require MQTT 5.0 (level 5)")
+      }
+      body.push_byte(qos_value(sub.qos))
+    }
   }
   let out = ByteWriter::new()
   out.push_byte(0x82)
@@ -316,7 +378,7 @@ pub fn decode_unsuback(data : Array[Int32]) -> Result[Int32, String] {
 test "encode_subscribe" {
   let pkt = {
     packet_id: 1,
-    subscriptions: [{ topic: "a/#", qos: QoS::AtLeastOnce, }],
+    subscriptions: [Subscription::new("a/#", QoS::AtLeastOnce)],
   }
   let bytes = encode_subscribe(pkt)
   // 0x82, rlen=2(pid) + 2(len)+3(topic a/#) + 1(qos) = 8
@@ -337,7 +399,7 @@ test "encode_subscribe" {
 test "encode_subscribe accepts upper packet id" {
   let pkt = {
     packet_id: 0xFFFF,
-    subscriptions: [{ topic: "a/#", qos: QoS::AtMostOnce, }],
+    subscriptions: [Subscription::new("a/#", QoS::AtMostOnce)],
   }
   let bytes = encode_subscribe(pkt)
   assert_eq(bytes[0], 0x82)

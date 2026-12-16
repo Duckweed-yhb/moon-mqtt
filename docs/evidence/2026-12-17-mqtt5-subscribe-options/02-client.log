@@ -1,0 +1,27 @@
+# command: moon run examples/live_mqtt5_subscribe_options --target native -- 127.0.0.1 18834
+# collected_at: 2026-12-16T12:09:05.548542+08:00
+# base_commit: 506f3e0 (0.7.3 + 本轮改动；0.7.4 发布提交随后)
+# moon: moon 0.1.20261126 (ccd306a 2026-11-26)
+# exit_code: 0
+---- stdout ----
+CONNECT host=127.0.0.1:18834 level=5
+CONNACK level=5 accepted=true
+RETAINED_PUBLISH topic=moon/mqtt5/retained/rh0 retain=true payload=retained-rh0
+RETAINED_PUBLISH topic=moon/mqtt5/retained/rh1 retain=true payload=retained-rh1
+RETAINED_PUBLISH topic=moon/mqtt5/retained/rh2 retain=true payload=retained-rh2
+SUBACK packet_id=4 accepted=true topics=3
+RETAINED topic=moon/mqtt5/retained/rh0 retain=true payload=retained-rh0 rh=0
+RETAINED topic=moon/mqtt5/retained/rh1 retain=true payload=retained-rh1 rh=1
+RETAINED_COUNT rh0=1 rh1=1 rh2=0
+SUBACK packet_id=5 accepted=true topics=2
+RETAINED topic=moon/mqtt5/retained/rh0 retain=true payload=retained-rh0 rh=0
+RESUBSCRIBE_COUNT rh0=1 rh1=0
+SUBACK packet_id=6 accepted=true topics=2
+RAP_PUBLISH topic=moon/mqtt5/options/rap0 retain=true payload=rap0-ok
+RAP_PUBLISH topic=moon/mqtt5/options/rap1 retain=true payload=rap1-ok
+FORWARD topic=moon/mqtt5/options/rap0 retain=false payload=rap0-ok
+FORWARD topic=moon/mqtt5/options/rap1 retain=true payload=rap1-ok
+DISCONNECT level=5
+DONE subscribe_options
+---- stderr ----
+

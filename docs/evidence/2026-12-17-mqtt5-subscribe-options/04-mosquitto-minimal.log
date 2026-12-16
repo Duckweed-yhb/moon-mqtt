@@ -1,0 +1,49 @@
+# command: moon run examples/live_mqtt5_subscribe_options --target native -- 127.0.0.1 18835
+# collected_at: 2026-12-16T12:09:07.536910+08:00
+# broker: C:\Program Files\mosquitto\mosquitto.exe (Mosquitto 2.1.4)
+# base_commit: 506f3e0
+# moon: moon 0.1.20261126 (ccd306a 2026-11-26)
+# exit_code: 0
+---- stdout ----
+CONNECT host=127.0.0.1:18835 level=5
+CONNACK level=5 accepted=true
+RETAINED_PUBLISH topic=moon/mqtt5/retained/rh0 retain=true payload=retained-rh0
+RETAINED_PUBLISH topic=moon/mqtt5/retained/rh1 retain=true payload=retained-rh1
+RETAINED_PUBLISH topic=moon/mqtt5/retained/rh2 retain=true payload=retained-rh2
+SUBACK packet_id=4 accepted=true topics=3
+RETAINED topic=moon/mqtt5/retained/rh0 retain=true payload=retained-rh0 rh=0
+RETAINED topic=moon/mqtt5/retained/rh1 retain=true payload=retained-rh1 rh=1
+RETAINED_COUNT rh0=1 rh1=1 rh2=0
+SUBACK packet_id=5 accepted=true topics=2
+RETAINED topic=moon/mqtt5/retained/rh0 retain=true payload=retained-rh0 rh=0
+RESUBSCRIBE_COUNT rh0=1 rh1=0
+SUBACK packet_id=6 accepted=true topics=2
+RAP_PUBLISH topic=moon/mqtt5/options/rap0 retain=true payload=rap0-ok
+RAP_PUBLISH topic=moon/mqtt5/options/rap1 retain=true payload=rap1-ok
+FORWARD topic=moon/mqtt5/options/rap0 retain=false payload=rap0-ok
+FORWARD topic=moon/mqtt5/options/rap1 retain=true payload=rap1-ok
+DISCONNECT level=5
+DONE subscribe_options
+---- stderr ----
+
+---- broker log (tail) ----
+1797394147: 	moon/mqtt5/retained/rh1 (QoS 1)
+1797394147: moon-mqtt5-subopt-1797394147204 1 moon/mqtt5/retained/rh1
+1797394147: Sending SUBACK to moon-mqtt5-subopt-1797394147204
+1797394147: Sending PUBLISH to moon-mqtt5-subopt-1797394147204 (d0, q1, r1, m3, 'moon/mqtt5/retained/rh0', ... (12 bytes))
+1797394147: Received PINGREQ from moon-mqtt5-subopt-1797394147204
+1797394147: Sending PINGRESP to moon-mqtt5-subopt-1797394147204
+1797394147: Received SUBSCRIBE from moon-mqtt5-subopt-1797394147204
+1797394147: 	moon/mqtt5/options/rap0 (QoS 1)
+1797394147: moon-mqtt5-subopt-1797394147204 1 moon/mqtt5/options/rap0
+1797394147: 	moon/mqtt5/options/rap1 (QoS 1)
+1797394147: moon-mqtt5-subopt-1797394147204 1 moon/mqtt5/options/rap1
+1797394147: Sending SUBACK to moon-mqtt5-subopt-1797394147204
+1797394147: Received PINGREQ from moon-mqtt5-subopt-1797394147204
+1797394147: Sending PINGRESP to moon-mqtt5-subopt-1797394147204
+1797394147: Received PUBLISH from moon-mqtt5-subopt-1797394147204 (d0, q0, r1, m0, 'moon/mqtt5/options/rap0', ... (7 bytes))
+1797394147: Sending PUBLISH to moon-mqtt5-subopt-1797394147204 (d0, q0, r0, m0, 'moon/mqtt5/options/rap0', ... (7 bytes))
+1797394147: Received PUBLISH from moon-mqtt5-subopt-1797394147204 (d0, q0, r1, m0, 'moon/mqtt5/options/rap1', ... (7 bytes))
+1797394147: Sending PUBLISH to moon-mqtt5-subopt-1797394147204 (d0, q0, r1, m0, 'moon/mqtt5/options/rap1', ... (7 bytes))
+1797394147: Received DISCONNECT from moon-mqtt5-subopt-1797394147204
+1797394147: Client moon-mqtt5-subopt-1797394147204 [127.0.0.1:63379] disconnected.

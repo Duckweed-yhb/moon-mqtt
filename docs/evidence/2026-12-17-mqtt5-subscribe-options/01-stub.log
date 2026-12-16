@@ -1,0 +1,54 @@
+stub broker ready: 127.0.0.1:18834 mode=v5-subscribe-options (stub broker (mqtt311-only))
+stub: accept from 127.0.0.1:63373
+stub: connection ended: ConnectionError: peer closed
+stub: accept from 127.0.0.1:63374
+stub: recv CONNECT protocol_level=5 client_id=moon-mqtt5-subopt-1797394145240 bytes=46
+stub: sent CONNACK 0x00 Success session_expiry_interval=absent (5.0 layout: ack_flags=0 reason=0x00) bytes=5 hex=2003000000
+stub: recv frame type=3 level=5 bytes=42
+stub: publish topic=moon/mqtt5/retained/rh0 qos=1 packet_id=1 payload_bytes=12 properties_bytes=0 retain=true
+stub: stored retained topic=moon/mqtt5/retained/rh0 payload_bytes=12
+stub: sent PUBACK packet_id=1 bytes=4 hex=40020001
+stub: recv frame type=3 level=5 bytes=42
+stub: publish topic=moon/mqtt5/retained/rh1 qos=1 packet_id=2 payload_bytes=12 properties_bytes=0 retain=true
+stub: stored retained topic=moon/mqtt5/retained/rh1 payload_bytes=12
+stub: sent PUBACK packet_id=2 bytes=4 hex=40020002
+stub: recv frame type=3 level=5 bytes=42
+stub: publish topic=moon/mqtt5/retained/rh2 qos=1 packet_id=3 payload_bytes=12 properties_bytes=0 retain=true
+stub: stored retained topic=moon/mqtt5/retained/rh2 payload_bytes=12
+stub: sent PUBACK packet_id=3 bytes=4 hex=40020003
+stub: recv frame type=8 level=5 bytes=83
+stub: subscribe filter=moon/mqtt5/retained/rh0 qos=1 no_local=0 rap=0 rh=0 existed=0
+stub: subscribe filter=moon/mqtt5/retained/rh1 qos=1 no_local=0 rap=0 rh=1 existed=0
+stub: subscribe filter=moon/mqtt5/retained/rh2 qos=1 no_local=0 rap=0 rh=2 existed=0
+stub: no-retained filter=moon/mqtt5/retained/rh2 rh=2 existed=0
+stub: sent SUBACK packet_id=4 codes=1,1,1 (5.0 layout) bytes=8 hex=9006000400010101
+stub: sent retained PUBLISH topic=moon/mqtt5/retained/rh0 payload=retained-rh0 retain=true rh=0 existed=0 (5.0 layout) bytes=40 hex=312600176d6f6f6e2f6d717474352f72657461696e65642f7268300072657461696e65642d726830
+stub: sent retained PUBLISH topic=moon/mqtt5/retained/rh1 payload=retained-rh1 retain=true rh=1 existed=0 (5.0 layout) bytes=40 hex=312600176d6f6f6e2f6d717474352f72657461696e65642f7268310072657461696e65642d726831
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=8 level=5 bytes=57
+stub: subscribe filter=moon/mqtt5/retained/rh0 qos=1 no_local=0 rap=0 rh=0 existed=1
+stub: subscribe filter=moon/mqtt5/retained/rh1 qos=1 no_local=0 rap=0 rh=1 existed=1
+stub: no-retained filter=moon/mqtt5/retained/rh1 rh=1 existed=1
+stub: sent SUBACK packet_id=5 codes=1,1 (5.0 layout) bytes=7 hex=90050005000101
+stub: sent retained PUBLISH topic=moon/mqtt5/retained/rh0 payload=retained-rh0 retain=true rh=0 existed=1 (5.0 layout) bytes=40 hex=312600176d6f6f6e2f6d717474352f72657461696e65642f7268300072657461696e65642d726830
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=8 level=5 bytes=57
+stub: subscribe filter=moon/mqtt5/options/rap0 qos=1 no_local=0 rap=0 rh=2 existed=0
+stub: no-retained filter=moon/mqtt5/options/rap0 rh=2 existed=0
+stub: subscribe filter=moon/mqtt5/options/rap1 qos=1 no_local=0 rap=1 rh=2 existed=0
+stub: no-retained filter=moon/mqtt5/options/rap1 rh=2 existed=0
+stub: sent SUBACK packet_id=6 codes=1,1 (5.0 layout) bytes=7 hex=90050006000101
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=3 level=5 bytes=35
+stub: publish topic=moon/mqtt5/options/rap0 qos=0 packet_id=0 payload_bytes=7 properties_bytes=0 retain=true
+stub: stored retained topic=moon/mqtt5/options/rap0 payload_bytes=7
+stub: sent forward PUBLISH topic=moon/mqtt5/options/rap0 retain=false rap=0 sub_qos=1 (5.0 layout) bytes=35 hex=302100176d6f6f6e2f6d717474352f6f7074696f6e732f7261703000726170302d6f6b
+stub: recv frame type=3 level=5 bytes=35
+stub: publish topic=moon/mqtt5/options/rap1 qos=0 packet_id=0 payload_bytes=7 properties_bytes=0 retain=true
+stub: stored retained topic=moon/mqtt5/options/rap1 payload_bytes=7
+stub: sent forward PUBLISH topic=moon/mqtt5/options/rap1 retain=true rap=1 sub_qos=1 (5.0 layout) bytes=35 hex=312100176d6f6f6e2f6d717474352f6f7074696f6e732f7261703100726170312d6f6b
+stub: recv frame type=14 level=5 bytes=2
+stub: recv DISCONNECT level=5 reason=0

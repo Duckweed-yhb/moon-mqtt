@@ -1,0 +1,16 @@
+///|
+/// examples/live_mqtt5_subscribe_options — MQTT 5.0 SUBSCRIBE 订阅选项探针（M5.3 第二段）。
+///
+/// 对 scripts/stub_broker_311.py --v5-subscribe-options 发带 No Local / RAP /
+/// Retain Handling 的 5.0 SUBSCRIBE，验证保留消息按 RH 0/1/2 投递、转发 PUBLISH
+/// 按 RAP 处理 RETAIN 标志。桩是测试夹具，不是可互操作对端。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

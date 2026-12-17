@@ -1,0 +1,34 @@
+# broker: C:\Program Files\mosquitto\mosquitto.exe
+# mosquitto version: 2.1.4
+# port: 56251 (127.0.0.1 loopback only)
+# collected_at: 2026-12-17T15:00:50+08:00
+--- broker -v log ---
+1797490851: mosquitto version 2.1.4 starting
+1797490851: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-reqresp-evidence-ae5pri2q\moon-mqtt5-reqresp-evidence-101688.conf.
+1797490851: Bridge support available.
+1797490851: Persistence support available.
+1797490851: TLS support available.
+1797490851: TLS-PSK support available.
+1797490851: Websockets support available.
+1797490851: Opening ipv4 listen socket on port 56251.
+1797490851: mosquitto version 2.1.4 running
+1797490851: New connection from 127.0.0.1:56252 on port 56251.
+1797490851: New client connected from 127.0.0.1:56252 as moon-mqtt5-reqresp-sub-1797490851932 (p5, c1, k60).
+1797490851: No will message specified.
+1797490851: Sending CONNACK to moon-mqtt5-reqresp-sub-1797490851932 (0, 0)
+1797490851: Received SUBSCRIBE from moon-mqtt5-reqresp-sub-1797490851932
+1797490851: 	moon/mqtt5/reqresp/# (QoS 1)
+1797490851: moon-mqtt5-reqresp-sub-1797490851932 1 moon/mqtt5/reqresp/#
+1797490851: Sending SUBACK to moon-mqtt5-reqresp-sub-1797490851932
+1797490851: New connection from 127.0.0.1:56253 on port 56251.
+1797490851: New client connected from 127.0.0.1:56253 as moon-mqtt5-reqresp-pub-1797490851932 (p5, c1, k60).
+1797490851: No will message specified.
+1797490851: Sending CONNACK to moon-mqtt5-reqresp-pub-1797490851932 (0, 0)
+1797490851: Received PUBLISH from moon-mqtt5-reqresp-pub-1797490851932 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/request', ... (15 bytes))
+1797490851: Sending PUBLISH to moon-mqtt5-reqresp-sub-1797490851932 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/request', ... (15 bytes))
+1797490851: Received PUBLISH from moon-mqtt5-reqresp-pub-1797490851932 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/plain', ... (13 bytes))
+1797490851: Sending PUBLISH to moon-mqtt5-reqresp-sub-1797490851932 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/plain', ... (13 bytes))
+1797490851: Received DISCONNECT from moon-mqtt5-reqresp-pub-1797490851932
+1797490851: Client moon-mqtt5-reqresp-pub-1797490851932 [127.0.0.1:56253] disconnected.
+1797490851: Received DISCONNECT from moon-mqtt5-reqresp-sub-1797490851932
+1797490851: Client moon-mqtt5-reqresp-sub-1797490851932 [127.0.0.1:56252] disconnected.

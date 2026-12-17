@@ -13,6 +13,9 @@ pub struct ConnectPacket {
   will_qos : QoS
   will_retain : Bool
   will_properties : WillProperties
+  /// MQTT 5.0 CONNECT Properties 里的 Request Response Information（0x19）。
+  /// None 表示属性缺席（编码时不写 0x19）；Some(0/1) 时写入 0x19 + 1 字节。
+  request_response_information : Int32?
 }
 
 ///|
@@ -29,6 +32,7 @@ pub fn ConnectPacket::new(client_id : String) -> ConnectPacket {
     will_qos: QoS::AtMostOnce,
     will_retain: false,
     will_properties: WillProperties::new(),
+    request_response_information: None,
   }
 }
 
@@ -90,6 +94,16 @@ pub fn ConnectPacket::with_will_properties(
 }
 
 ///|
+/// 设置 5.0 CONNECT Properties 的 Request Response Information（0x19，0/1）。
+/// 3.1.1（level 4）带该属性会在编码时 abort；默认 None 与旧输出逐字节相同。
+pub fn ConnectPacket::with_request_response_information(
+  self : ConnectPacket,
+  value : Int32,
+) -> ConnectPacket {
+  { ..self, request_response_information: Some(value), }
+}
+
+///|
 /// 把 CONNECT 编码为完整报文（含固定头）。
 ///
 /// §3.1.3.1：client_id 为空时 clean_session 必须为 1，否则 broker 必须回
@@ -105,7 +119,9 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
 /// - 级别字节写 5，并在 keep_alive 之后插入 Properties Length；默认空属性
 ///   仍是 0x00；
 /// - 带遗嘱时在遗嘱主题前插入 Will Properties Length；默认空属性仍是 0x00，
-///   设置 `will_properties` 时写白名单属性（0.7.6 M5.3 第四段）。
+///   设置 `will_properties` 时写白名单属性（0.7.6 M5.3 第四段）；
+/// - 设置 `request_response_information` 时在 CONNECT Properties 写 0x19 属性
+///   （0.7.8 M5.3 第六段）。
 ///
 /// 白名单外的属性不猜不铺开；`encode_will_properties` 只编六个白名单属性与
 /// 原样保留的 `unknown_raw`。
@@ -136,6 +152,13 @@ fn encode_connect_impl(
 ) -> Array[Int32] {
   if !is_negotiable_level(level) {
     abort("mqtt: unsupported protocol level: " + level.to_string())
+  }
+  if level == MQTT_311_LEVEL {
+    match pkt.request_response_information {
+      Some(_) =>
+        abort("mqtt: request response information requires MQTT 5.0 level 5")
+      None => ()
+    }
   }
   if pkt.client_id == "" && !pkt.clean_session {
     abort("mqtt: empty client id requires clean_session=true")
@@ -201,7 +224,22 @@ fn encode_connect_impl(
   // 5.0 可变头：keep_alive 之后是 Properties。M5.2 的默认入口传空属性，
   // 这里输出一个 0x00 占位；M5.3 的单属性入口通过 v5_props 传原始属性字节。
   if level == MQTT_5_LEVEL {
-    for b in encode_properties(v5_props) {
+    let props = ByteWriter::new()
+    for b in v5_props {
+      props.push_byte(b)
+    }
+    match pkt.request_response_information {
+      Some(v) =>
+        match encode_request_response_information(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    for b in encode_properties(props.bytes()) {
       vh.push_byte(b)
     }
   }
@@ -434,6 +472,7 @@ test "encode_connect with auth and will" {
     will_qos: QoS::AtLeastOnce,
     will_retain: true,
     will_properties: WillProperties::new(),
+    request_response_information: None,
   }
   let bytes = encode_connect(pkt)
   // 固定头 0x10 + 剩余长度 + 可变头 + 载荷
@@ -457,6 +496,7 @@ test "encode_connect will topic message qos and retain flags" {
     will_qos: QoS::ExactlyOnce,
     will_retain: true,
     will_properties: WillProperties::new(),
+    request_response_information: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -518,6 +558,7 @@ test "encode_connect empty will message encodes zero-length payload" {
     will_qos: QoS::AtMostOnce,
     will_retain: false,
     will_properties: WillProperties::new(),
+    request_response_information: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -605,6 +646,7 @@ test "encode_connect username without password" {
     will_qos: QoS::AtMostOnce,
     will_retain: false,
     will_properties: WillProperties::new(),
+    request_response_information: None,
   }
   let bytes = encode_connect(pkt)
   assert_eq(bytes[9], 0x80 | 0x02)

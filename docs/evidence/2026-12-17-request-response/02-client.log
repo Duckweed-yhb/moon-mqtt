@@ -1,0 +1,20 @@
+# command: moon run examples/live_mqtt5_request_response --target native -- 127.0.0.1 56251
+# broker: C:\Program Files\mosquitto\mosquitto.exe (Mosquitto 2.1.4)
+# collected_at: 2026-12-17T15:00:50+08:00
+exit_code: 0
+--- stdout ---
+CONNECT role=subscriber client_id=moon-mqtt5-reqresp-sub-1797490851932 host=127.0.0.1:56251 level=5 request_response_information=1
+CONNACK role=subscriber props_bytes=11 props_hex=22000a27001e8480210014
+RESPONSE_INFORMATION role=subscriber status=unparsed detail=unsupported property id 0x22 in response information parser
+SUBSCRIBE filter=moon/mqtt5/reqresp/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-reqresp-pub-1797490851932 host=127.0.0.1:56251 level=5 request_response_information=0
+CONNACK role=publisher props_bytes=11 props_hex=22000a27001e8480210014
+RESPONSE_INFORMATION role=publisher status=unparsed detail=unsupported property id 0x22 in response information parser
+PUBLISH_SENT topic=moon/mqtt5/reqresp/request payload=reqresp-request response_topic=moon/mqtt5/reqresp/reply/1 correlation_data=cafe0102
+PUBLISH_SENT topic=moon/mqtt5/reqresp/plain payload=reqresp-plain response_topic=absent correlation_data=absent
+RECV topic=moon/mqtt5/reqresp/request payload=reqresp-request response_topic=moon/mqtt5/reqresp/reply/1 correlation_data=cafe0102 props_bytes=36
+FORWARD_CHECK topic=moon/mqtt5/reqresp/request response_topic_exact=true correlation_data_exact=true
+RECV topic=moon/mqtt5/reqresp/plain payload=reqresp-plain response_topic=absent correlation_data=absent props_bytes=0
+ABSENT_CHECK topic=moon/mqtt5/reqresp/plain response_topic_absent=true correlation_data_absent=true
+DISCONNECT level=5 reason=0x00
+DONE request_response

@@ -1,0 +1,69 @@
+# command: python scripts/check_mqtt5_request_response.py
+# collected_at: 2026-12-17T15:00:50+08:00
+exit_code: 0
+--- stdout ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-reqresp-r9b87shs\moon-mqtt5-reqresp-83508.conf
+PASS broker-started :: port=56246 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-reqresp-sub-1797490851363 host=127.0.0.1:56246 level=5 request_response_information=1
+CONNACK role=subscriber props_bytes=11 props_hex=22000a27001e8480210014
+RESPONSE_INFORMATION role=subscriber status=unparsed detail=unsupported property id 0x22 in response information parser
+SUBSCRIBE filter=moon/mqtt5/reqresp/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-reqresp-pub-1797490851363 host=127.0.0.1:56246 level=5 request_response_information=0
+CONNACK role=publisher props_bytes=11 props_hex=22000a27001e8480210014
+RESPONSE_INFORMATION role=publisher status=unparsed detail=unsupported property id 0x22 in response information parser
+PUBLISH_SENT topic=moon/mqtt5/reqresp/request payload=reqresp-request response_topic=moon/mqtt5/reqresp/reply/1 correlation_data=cafe0102
+PUBLISH_SENT topic=moon/mqtt5/reqresp/plain payload=reqresp-plain response_topic=absent correlation_data=absent
+RECV topic=moon/mqtt5/reqresp/request payload=reqresp-request response_topic=moon/mqtt5/reqresp/reply/1 correlation_data=cafe0102 props_bytes=36
+FORWARD_CHECK topic=moon/mqtt5/reqresp/request response_topic_exact=true correlation_data_exact=true
+RECV topic=moon/mqtt5/reqresp/plain payload=reqresp-plain response_topic=absent correlation_data=absent props_bytes=0
+ABSENT_CHECK topic=moon/mqtt5/reqresp/plain response_topic_absent=true correlation_data_absent=true
+DISCONNECT level=5 reason=0x00
+DONE request_response
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connect-request-response-info
+PASS publisher-connect-default
+PASS connack-subscriber-props-reported
+PASS connack-response-information-reported :: RESPONSE_INFORMATION role=subscriber status=unparsed detail=unsupported property id 0x22 in response information parser
+PASS subscriber-suback
+PASS publish-with-response-topic-and-correlation-data
+PASS publish-without-properties
+PASS recv-forwarded-response-topic-and-correlation-data
+PASS forward-properties-exact
+PASS recv-plain-has-no-request-response-properties
+PASS plain-properties-absent
+PASS done-line
+---- broker log (last 25 lines) ----
+broker: 1797490850: TLS support available.
+broker: 1797490850: TLS-PSK support available.
+broker: 1797490850: Websockets support available.
+broker: 1797490850: Opening ipv4 listen socket on port 56246.
+broker: 1797490850: mosquitto version 2.1.4 running
+broker: 1797490851: New connection from 127.0.0.1:56247 on port 56246.
+broker: 1797490851: New client connected from 127.0.0.1:56247 as moon-mqtt5-reqresp-sub-1797490851363 (p5, c1, k60).
+broker: 1797490851: No will message specified.
+broker: 1797490851: Sending CONNACK to moon-mqtt5-reqresp-sub-1797490851363 (0, 0)
+broker: 1797490851: Received SUBSCRIBE from moon-mqtt5-reqresp-sub-1797490851363
+broker: 1797490851: 	moon/mqtt5/reqresp/# (QoS 1)
+broker: 1797490851: moon-mqtt5-reqresp-sub-1797490851363 1 moon/mqtt5/reqresp/#
+broker: 1797490851: Sending SUBACK to moon-mqtt5-reqresp-sub-1797490851363
+broker: 1797490851: New connection from 127.0.0.1:56248 on port 56246.
+broker: 1797490851: New client connected from 127.0.0.1:56248 as moon-mqtt5-reqresp-pub-1797490851363 (p5, c1, k60).
+broker: 1797490851: No will message specified.
+broker: 1797490851: Sending CONNACK to moon-mqtt5-reqresp-pub-1797490851363 (0, 0)
+broker: 1797490851: Received PUBLISH from moon-mqtt5-reqresp-pub-1797490851363 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/request', ... (15 bytes))
+broker: 1797490851: Sending PUBLISH to moon-mqtt5-reqresp-sub-1797490851363 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/request', ... (15 bytes))
+broker: 1797490851: Received PUBLISH from moon-mqtt5-reqresp-pub-1797490851363 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/plain', ... (13 bytes))
+broker: 1797490851: Sending PUBLISH to moon-mqtt5-reqresp-sub-1797490851363 (d0, q0, r0, m0, 'moon/mqtt5/reqresp/plain', ... (13 bytes))
+broker: 1797490851: Received DISCONNECT from moon-mqtt5-reqresp-pub-1797490851363
+broker: 1797490851: Client moon-mqtt5-reqresp-pub-1797490851363 [127.0.0.1:56248] disconnected.
+broker: 1797490851: Received DISCONNECT from moon-mqtt5-reqresp-sub-1797490851363
+broker: 1797490851: Client moon-mqtt5-reqresp-sub-1797490851363 [127.0.0.1:56247] disconnected.
+PASS broker-saw-request-topic
+PASS broker-saw-plain-topic
+MQTT5_REQUEST_RESPONSE executed=17 passed=17 failed=0

@@ -75,24 +75,31 @@ pub fn decode_message_expiry_interval(
 }
 
 ///|
-/// 解析 PUBLISH Properties 里本仓已解释的子集：0x02 Message Expiry Interval 与
-/// 0x0B Subscription Identifier（多条按顺序）。
+/// 解析 PUBLISH Properties 里本仓已解释的子集：0x02 Message Expiry Interval、
+/// 0x0B Subscription Identifier（多条按顺序）、0x08 Response Topic、0x09
+/// Correlation Data（0.7.8 M5.3 第六段）。
 ///
-/// M5.2 兼容边界：属性段首位不是 0x02/0x0B 时整段视为不透明透传（返回 0 与空数组），
-/// 不动旧行为；首位是已知属性后遇到其它 id 则严格报错，不猜长度。
+/// M5.2 兼容边界：属性段首位不是这四者之一时整段视为不透明透传（返回
+/// 0/空数组/None/None），不动旧行为；首位是已知属性后遇到其它 id 则严格报错，
+/// 不猜长度。
 fn decode_publish_properties_subset(
   props : Array[Int32],
-) -> Result[(UInt32, Array[Int32]), String] {
+) -> Result[(UInt32, Array[Int32], String?, Array[Int32]?), String] {
   if props.length() == 0 {
-    return Ok((0U, []))
+    return Ok((0U, [], None, None))
   }
   let first = props[0]
-  if first != MESSAGE_EXPIRY_INTERVAL_ID && first != SUBSCRIPTION_IDENTIFIER_ID {
-    return Ok((0U, []))
+  if first != MESSAGE_EXPIRY_INTERVAL_ID &&
+    first != SUBSCRIPTION_IDENTIFIER_ID &&
+    first != RESPONSE_TOPIC_ID &&
+    first != CORRELATION_DATA_ID {
+    return Ok((0U, [], None, None))
   }
   let mut pos = 0
   let mut expiry : UInt32 = 0U
   let mut seen_expiry = false
+  let mut response_topic : String? = None
+  let mut correlation_data : Array[Int32]? = None
   let ids : Array[Int32] = []
   while pos < props.length() {
     let id = props[pos]
@@ -121,6 +128,34 @@ fn decode_publish_properties_subset(
       }
       ids.push(value)
       pos = next
+    } else if id == RESPONSE_TOPIC_ID {
+      match response_topic {
+        Some(_) => return Err("duplicate response topic property")
+        None => ()
+      }
+      match read_utf8_field(props, pos + 1, "response topic") {
+        Err(e) => return Err(e)
+        Ok((s, next)) => {
+          match validate_topic_name(s) {
+            Err(e) => return Err("invalid response topic: " + e)
+            Ok(_) => ()
+          }
+          response_topic = Some(s)
+          pos = next
+        }
+      }
+    } else if id == CORRELATION_DATA_ID {
+      match correlation_data {
+        Some(_) => return Err("duplicate correlation data property")
+        None => ()
+      }
+      match read_binary_field(props, pos + 1, "correlation data") {
+        Err(e) => return Err(e)
+        Ok((raw, next)) => {
+          correlation_data = Some(raw)
+          pos = next
+        }
+      }
     } else {
       return Err(
         "unsupported property id 0x" +
@@ -129,7 +164,7 @@ fn decode_publish_properties_subset(
       )
     }
   }
-  Ok((expiry, ids))
+  Ok((expiry, ids, response_topic, correlation_data))
 }
 
 ///|

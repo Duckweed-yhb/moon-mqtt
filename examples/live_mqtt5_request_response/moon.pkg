@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5_request_response — MQTT 5.0 请求/响应属性探针。
+///
+/// 连真实 Mosquitto：订阅方以 5.0 CONNECT 携带 Request Response Information
+/// （0x19=1）并回读 CONNACK 的 Response Information（0x1A，若 broker 下发）；
+/// 发布方发带 Response Topic（0x08）与 Correlation Data（0x09）的 PUBLISH，
+/// 订阅端读回两个属性原样值，并验证无属性 PUBLISH 默认缺失。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

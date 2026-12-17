@@ -2,6 +2,70 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.8] - 2026-12-17
+
+### 新增
+
+- **MQTT 5.0 M5.3 第六段：请求/响应属性（CONNECT 0x19 / CONNACK 0x1A / PUBLISH 0x08、0x09）**：
+  - `protocol/request_response.mbt`：
+    * `REQUEST_RESPONSE_INFORMATION_ID = 0x19`（CONNECT，1 字节 0/1）：
+      `encode_request_response_information` / `decode_request_response_information`（拒绝越界
+      `request response information out of range: N (expected 0..1)`、截断、重复、未知 id），
+      以及 `decode_connect_request_response_information(frame)` 从完整 5.0 CONNECT 帧取回；
+    * `RESPONSE_INFORMATION_ID = 0x1A`（CONNACK，UTF-8 string）：
+      `encode_response_information` / `decode_response_information`（拒绝截断、重复、非法
+      UTF-8/NUL、未知 id）；
+    * `encode_response_topic` / `decode_response_topic`（复用 `RESPONSE_TOPIC_ID = 0x08`，
+      UTF-8 string，必须是合法 topic name、拒绝通配符 `+`/`#` 与 NUL）；
+    * `encode_correlation_data` / `decode_correlation_data`（复用 `CORRELATION_DATA_ID = 0x09`，
+      binary data，拒绝超长/截断/重复/未知 id）；
+    * 错误文本精确到字节数与原因；每个属性解析器只认自己的 id、不猜未知属性长度，
+      **不是 5.0 全量属性表**。
+  - `ConnectPacket` 增加 `request_response_information : Int32?` 与
+    `with_request_response_information(value)`；`encode_connect_at_level(…, 5)` 在 CONNECT
+    Properties 写 0x19，与 `encode_connect_v5_with_session_expiry` 的 0x11 可同帧共存
+    （0x11 在前、0x19 在后）；默认 None 仍写空属性 `0x00`（与 0.7.7 逐字节相同），3.1.1
+    （level 4）带该属性编码时 abort。
+  - `PublishPacket` 增加 `response_topic : String?`、`correlation_data : Array[Int32]?` 与
+    `with_response_topic` / `with_correlation_data`；`with_packet_id` / `with_dup` 保留两字段。
+    `encode_publish_at_level(…, 5)` 按 0x02 → 0x08 → 0x09 固定顺序写属性，默认全空仍 0x00
+    （与 0.7.7 逐字节相同），level 4 带任一新属性 abort；`decode_publish_at_level(…, 5)` 的
+    PUBLISH 属性子集扩展为 0x02/0x0B/0x08/0x09（支持同帧如 0x02+0x08+0x09+0x0B），属性段
+    首位仍是未知 id 时保持 M5.2 原样透传。
+  - 白盒 18 条（`protocol/request_response_test.mbt`）：四个属性的编码边界、往返与
+    截断/重复/越界/非法 UTF-8/NUL/通配符/未知 id 精确错误文本；CONNECT 5.0 带 0x19 的完整
+    字节、默认不变与 0x11 同帧；CONNACK 属性段 0x1A 解码；PUBLISH 5.0 带 0x08/0x09 字节与
+    往返、0x02+0x08+0x09+0x0B 同帧、默认 3.1.1/5.0 字节不变、with_packet_id/with_dup 保留；
+    四后端各 +18（native 392→410、wasm 318→336、wasm-gc 307→325、js 307→325）。
+  - 真实 **Mosquitto 2.1.4**（`examples/live_mqtt5_request_response` +
+    `scripts/check_mqtt5_request_response.py`，**不使用桩 broker**）：订阅方 5.0 CONNECT 带
+    `0x19=1` 被 broker 接受（p5）；broker 的 CONNACK 属性段 11 字节
+    `22000a27001e8480210014`（0x22 Topic Alias Maximum=10、0x27 Maximum Packet Size=2000000、
+    0x21 Receive Maximum=20）**不含 0x1A Response Information**，单个属性解析器按设计拒绝
+    未知首 id 0x22 并如实打印 `status=unparsed` 与原始 `props_hex`（不伪造；0x1A 编解码由
+    白盒覆盖）；发布方发带 0x08 Response Topic `moon/mqtt5/reqresp/reply/1` 与 0x09
+    Correlation Data `CA FE 01 02` 的 PUBLISH 经 broker 转发，订阅端原样读回
+    （`props_bytes=36`），无属性 PUBLISH 两项缺失（`props_bytes=0`）；本机摘要
+    `MQTT5_REQUEST_RESPONSE executed=17 passed=17 failed=0`，退出码 0；证据
+    `docs/evidence/2026-12-17-request-response/`。**Mosquitto 2.1.4 不支持下发 0x1A 已如实
+    记录；未构造订阅端按 Response Topic 回发响应的完整应用层往返**。
+  - CI `mqtt5-interop` job 增加 `Run MQTT 5.0 request/response harness against Mosquitto`
+    step，日志 `/tmp/mqtt5-request-response.log` 进同一 artifact，无 `|| true`。
+
+### 变更
+
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Request Response Information（0x19）、
+  Response Information（0x1A）、PUBLISH 侧 Response Topic（0x08）与 Correlation Data（0x09）
+  标为已支持（0.7.8 第六段），`Request Problem Information` 与其余 M5.3 继续列待补；ROADMAP
+  台账补一行、待补清单更新；README / README_EN / DELIVERY 版本锚点与测试数同步到 0.7.8。
+- 边界不变：未改 `protocol/*_at_level` 既有 3.1.1 行为；未铺 5.0 全量属性；高层 `client/`
+  `core/` `browser/` `async/` 仍只走 3.1.1。
+- **没做清单（本轮未覆盖）**：Request Problem Information、AUTH 报文、共享订阅、其它 5.0
+  属性语义（Receive Maximum / Maximum Packet Size / Topic Alias / Reason String / Assigned
+  Client Identifier / Server Keep Alive / Authentication Method / Data / PUBLISH 侧 Payload
+  Format Indicator 与 Content Type / PUBLISH 侧 User Property）、5.0 路径 QoS2（3.1.1 既有
+  QoS2 不变）、认证类属性；全量 reason code / 全量属性一次性铺开永久不做。
+
 ## [0.7.7] - 2026-12-17
 
 ### 新增

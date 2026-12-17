@@ -1,0 +1,69 @@
+command: python scripts/check_mqtt5_message_expiry.py
+collected_at: 2026-12-17T12:47:14+08:00
+platform: Windows-11-10.0.22631-SP0
+---- stdout ----
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-expiry-zfevncl3\moon-mqtt5-expiry-94044.conf
+PASS broker-started :: port=53735 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-expiry-sub-1797482834760 host=127.0.0.1:53735 level=5
+SUBSCRIBE filter=moon/mqtt5/expiry/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-expiry-pub-1797482834760 host=127.0.0.1:53735 level=5
+PUBLISH_SENT topic=moon/mqtt5/expiry/with payload=expiry-120 message_expiry_interval=120
+PUBLISH_SENT topic=moon/mqtt5/expiry/none payload=expiry-absent message_expiry_interval=0
+RECV topic=moon/mqtt5/expiry/with payload=expiry-120 message_expiry_interval=120 props_bytes=5
+DELIVER topic=moon/mqtt5/expiry/with payload=expiry-120 elapsed_seconds=0 reason=not_expired
+DELIVER topic=moon/mqtt5/expiry/with payload=expiry-120 elapsed_seconds=119 reason=not_expired
+DROP topic=moon/mqtt5/expiry/with payload=expiry-120 elapsed_seconds=120 reason=message expiry interval elapsed
+RECV topic=moon/mqtt5/expiry/none payload=expiry-absent message_expiry_interval=0 props_bytes=0
+DELIVER topic=moon/mqtt5/expiry/none payload=expiry-absent elapsed_seconds=0 reason=not_expired
+DELIVER topic=moon/mqtt5/expiry/none payload=expiry-absent elapsed_seconds=4294967295 reason=no_expiry
+DISCONNECT level=5 reason=0x00
+DONE message_expiry
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-suback
+PASS publish-with-expiry
+PASS publish-without-expiry
+PASS recv-with-expiry-120
+PASS recv-absent-defaults-no-expiry
+PASS deliver-fresh
+PASS deliver-before-expiry
+PASS drop-at-expiry-with-reason
+PASS absent-never-expires
+PASS done-line
+---- broker log (last 25 lines) ----
+broker: 1797482834: TLS support available.
+broker: 1797482834: TLS-PSK support available.
+broker: 1797482834: Websockets support available.
+broker: 1797482834: Opening ipv4 listen socket on port 53735.
+broker: 1797482834: mosquitto version 2.1.4 running
+broker: 1797482834: New connection from 127.0.0.1:53737 on port 53735.
+broker: 1797482834: New client connected from 127.0.0.1:53737 as moon-mqtt5-expiry-sub-1797482834760 (p5, c1, k60).
+broker: 1797482834: No will message specified.
+broker: 1797482834: Sending CONNACK to moon-mqtt5-expiry-sub-1797482834760 (0, 0)
+broker: 1797482834: Received SUBSCRIBE from moon-mqtt5-expiry-sub-1797482834760
+broker: 1797482834: 	moon/mqtt5/expiry/# (QoS 1)
+broker: 1797482834: moon-mqtt5-expiry-sub-1797482834760 1 moon/mqtt5/expiry/#
+broker: 1797482834: Sending SUBACK to moon-mqtt5-expiry-sub-1797482834760
+broker: 1797482834: New connection from 127.0.0.1:53738 on port 53735.
+broker: 1797482834: New client connected from 127.0.0.1:53738 as moon-mqtt5-expiry-pub-1797482834760 (p5, c1, k60).
+broker: 1797482834: No will message specified.
+broker: 1797482834: Sending CONNACK to moon-mqtt5-expiry-pub-1797482834760 (0, 0)
+broker: 1797482834: Received PUBLISH from moon-mqtt5-expiry-pub-1797482834760 (d0, q0, r0, m0, 'moon/mqtt5/expiry/with', ... (10 bytes))
+broker: 1797482834: Sending PUBLISH to moon-mqtt5-expiry-sub-1797482834760 (d0, q0, r0, m0, 'moon/mqtt5/expiry/with', ... (10 bytes))
+broker: 1797482834: Received PUBLISH from moon-mqtt5-expiry-pub-1797482834760 (d0, q0, r0, m0, 'moon/mqtt5/expiry/none', ... (13 bytes))
+broker: 1797482834: Sending PUBLISH to moon-mqtt5-expiry-sub-1797482834760 (d0, q0, r0, m0, 'moon/mqtt5/expiry/none', ... (13 bytes))
+broker: 1797482834: Received DISCONNECT from moon-mqtt5-expiry-pub-1797482834760
+broker: 1797482834: Client moon-mqtt5-expiry-pub-1797482834760 [127.0.0.1:53738] disconnected.
+broker: 1797482834: Received DISCONNECT from moon-mqtt5-expiry-sub-1797482834760
+broker: 1797482834: Client moon-mqtt5-expiry-sub-1797482834760 [127.0.0.1:53737] disconnected.
+PASS broker-saw-with-topic
+PASS broker-saw-none-topic
+MQTT5_MESSAGE_EXPIRY executed=15 passed=15 failed=0
+---- stderr ----
+
+exit_code: 0

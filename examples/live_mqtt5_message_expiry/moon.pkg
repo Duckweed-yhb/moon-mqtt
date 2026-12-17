@@ -1,0 +1,15 @@
+///|
+/// examples/live_mqtt5_message_expiry — MQTT 5.0 Message Expiry Interval（0x02）探针。
+///
+/// 连真实 Mosquitto：5.0 发布带 0x02=120 的 PUBLISH 与不带 0x02 的 PUBLISH，
+/// 订阅方读回属性值并演示本地缓存等待≥剩余寿命时不投递（§3.3.2.4）。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

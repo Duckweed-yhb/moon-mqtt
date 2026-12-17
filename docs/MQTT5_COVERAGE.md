@@ -7,15 +7,16 @@
 Handling）** 已支持；0.7.5 起 M5.3 第三段 **Subscription Identifier（0x0B）** 与 **14 条
 reason code 增量白名单** 已支持；0.7.6 起 M5.3 第四段 **Will Properties 六项白名单**
 （0x18 / 0x01 / 0x03 / 0x08 / 0x09 / 0x26）与 **Will Delay 真实 Mosquitto 2.1.4 投递/取消**
-已支持，但 **0x11 / 0x0B / 订阅选项 / Will Properties 白名单之外的属性语义与白名单之外的
-原因码（M5.3 其余）未支持**。
+已支持；0.7.7 起 M5.3 第五段 **Message Expiry Interval（0x02，PUBLISH 侧）** 与真实
+Mosquitto 2.1.4 属性读写已验证，但 **0x11 / 0x0B / 0x02 / 订阅选项 / Will Properties 白名单
+之外的属性语义与白名单之外的原因码（M5.3 其余）未支持**。
 本文把 5.0 的属性与语义逐项列出来，写明**当前是否支持**、不支持时的证据在哪，代替
 「5.0 未实现」这种一句话。设计取舍与分期顺序见 [`MQTT5_SCOPE.md`](./MQTT5_SCOPE.md)；
 本文只做覆盖度盘点。
 
 判定口径：**已支持**＝有实现代码 + 自动测试或真实链路证据；**部分支持**＝只有列出的子集
 有入口与证据，其余仍按「未支持」；**未支持**＝没有入口，并给出「为什么能这么说」的可核对
-位置。全部条目在本轮（2026-12-18）核对过。
+位置。全部条目在本轮（2026-12-16）核对过。
 
 本表用词与对外的三态只做一种对应：本表的「未支持」= README 三态里的**待补**（带
 M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四种状态。
@@ -26,7 +27,7 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
 | --- | --- | --- |
 | CONNECT 协议级别 = 5（M5.1） | 已支持（0.7.0） | `protocol/connect.mbt` 的 `encode_connect_at_level(pkt, level)` 可写 4 或 5，`decode_connack_at_level(data, level)` 按级别解 CONNACK，`negotiate_protocol_level` 按 CONNACK 判版；`protocol_level_name(5)` 返回 `Some("MQTT 5.0")`，`protocol/version_test.mbt` 与 `protocol/mqtt5_test.mbt` 有断言；真实 Mosquitto 2.1.4 上一轮 5.0 会话退出码 0（`docs/evidence/2026-12-15-mqtt5-properties/`）；降级（发 5 收 0x84 → 退回 4 → 重连走通）有白盒与对 `scripts/stub_broker_311.py`（只认级别 4 的测试桩，**不是可互操作对端**）的真链路（`docs/evidence/2026-12-16-mqtt5-fallback/`）。默认入口 `encode_connect` 仍写 4，高层客户端仍只发 3.1.1 |
 | 5.0 的 Properties 长度框架（M5.2） | 已支持（0.7.0） | `protocol/properties.mbt`：`read_properties_length` / `skip_properties` / `encode_properties`，只读变长长度与整段跳过/透传；边界白盒 0 / 127 / 128 / 四字节 / 超长 / 截断在 `protocol/mqtt5_test.mbt`；5.0 报文的按级别编解码在 CONNECT/SUBSCRIBE/PUBLISH 插入 0 长度占位、在 CONNACK/SUBACK/PUBLISH/PUBACK 跳过并透传属性字节 |
-| 5.0 的属性语义（逐个属性解释） | 部分支持（0.7.3 起 0x11；0.7.5 起 0x0B；0.7.6 起 Will Properties 六项） | 0.7.3 起解释 Session Expiry Interval（0x11）：`protocol/session_expiry.mbt`（白盒 10 条 + 桩真链路 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-16-mqtt5-session-expiry/`，桩不是互操作对端）；0.7.5 起解释 Subscription Identifier（0x0B）：`protocol/subscription_identifier.mbt`（白盒 12 条 + 桩真链路 `MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0`，证据 `docs/evidence/2026-12-18-mqtt5-subscription-identifier/`）；0.7.6 起解释 Will Properties 六项白名单：`protocol/will_properties.mbt`（白盒 16 条 + 真实 Mosquitto 2.1.4 两段实测，证据 `docs/evidence/2026-12-18-mqtt5-will-delay/`，不使用桩）；前两个解释器只接受自己的 id，遇到其它 id 显式报错，Will Properties 白名单外属性原样进 `unknown_raw` 不猜；第二节其余各行仍为未支持（Subscribe Options 非属性，见第二节对应行） |
+| 5.0 的属性语义（逐个属性解释） | 部分支持（0.7.3 起 0x11；0.7.5 起 0x0B；0.7.6 起 Will Properties 六项；0.7.7 起 PUBLISH 0x02） | 0.7.3 起解释 Session Expiry Interval（0x11）：`protocol/session_expiry.mbt`（白盒 10 条 + 桩真链路 `MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-16-mqtt5-session-expiry/`，桩不是互操作对端）；0.7.5 起解释 Subscription Identifier（0x0B）：`protocol/subscription_identifier.mbt`（白盒 12 条 + 桩真链路 `MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0`，证据 `docs/evidence/2026-12-16-mqtt5-subscription-identifier/`）；0.7.6 起解释 Will Properties 六项白名单：`protocol/will_properties.mbt`（白盒 16 条 + 真实 Mosquitto 2.1.4 两段实测，证据 `docs/evidence/2026-12-16-mqtt5-will-delay/`，不使用桩）；0.7.7 起解释 PUBLISH 的 Message Expiry Interval（0x02）：`protocol/message_expiry.mbt`（白盒 11 条 + 真实 Mosquitto 2.1.4 属性读写，证据 `docs/evidence/2026-12-17-message-expiry/`，不使用桩）；前两个解释器只接受自己的 id，遇到其它 id 显式报错，Will Properties 白名单外属性原样进 `unknown_raw` 不猜，PUBLISH 解码器解释 0x02/0x0B 子集、首位其它不透明 id 保持透传；第二节其余各行仍为未支持（Subscribe Options 非属性，见第二节对应行） |
 | 5.0 原因码（PUBACK/PUBREC/PUBREL/PUBCOMP/SUBACK/UNSUBACK/CONNACK 的原因码表） | 部分支持（0.7.5，14 条增量白名单） | `protocol/reason_codes.mbt` 是按实际链路增长的白名单，共 14 条（SUBACK 0x00/0x01/0x02；PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9D），按 `ReasonCodeContext` 分类；未知码保留 `raw` 原始数值、`known() = None`、`is_unknown() = true`、`name() = None`，不猜名字；白盒断言在 `protocol/subscription_identifier_test.mbt`；仍有 3.1.1 的 `ConnectReturnCode` / `SubAckCode` 子集。**不是 5.0 全量表**，全量铺开仍是永久不做项 |
 | AUTH 报文（类型 15） | 未支持 | 解码侧只认 3.1.1 报文类型；15 不在表内 |
 | DISCONNECT 带原因码与属性 | 部分支持（0.7.3 起 0x00+0x11；0.7.5 起 6 条原因码白名单分类） | `encode_disconnect_v5_with_session_expiry` / `decode_disconnect_v5_session_expiry` 只支持 Normal disconnection（0x00）+ Session Expiry Interval（0x11）；0.7.5 起 `protocol/reason_codes.mbt` 对 DISCONNECT 的 0x00/0x8B/0x8D/0x93/0x9C/0x9D 出名字，未知码保留原始数值分类 Unknown；其它原因码与属性未支持；旧的 `encode_disconnect()` 仍只产出 `0xE0 0x00` |
@@ -42,19 +43,19 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
 | Topic Alias | PUBLISH | 未支持 | 主题名始终整串编码，无别名映射表 |
 | User Property | 全部报文 | 部分支持（0.7.6 起仅 Will Properties 的 0x26） | `protocol/will_properties.mbt` 编解码 Will Properties 的 0x26 UTF-8 string pair（可重复保序，白盒 16 条）；其它报文的 User Property 仍无键值对透传入口 |
 | Reason String | CONNACK / PUBACK 等 | 未支持 | 错误原因只在本进程内以 `Err(String)` 表达，不上线 |
-| Subscription Identifier | SUBSCRIBE / PUBLISH | 已支持（0.7.5，M5.3 第三段） | `protocol/subscription_identifier.mbt`：属性 id 0x0B，最小 Variable Byte Integer，合法 1..268435455；`encode_subscription_identifier` / `decode_subscription_identifier`（SUBSCRIBE 最多一次）/ `decode_subscription_identifiers`（PUBLISH 可多条，按线上顺序保留）；拒绝 0、超界、非最小 varint、截断、超 4 字节、重复 0x0B 与未知 id（精确错误文本）；`SubscribePacket.subscription_identifier`（`with_subscription_identifier`）与 `PublishPacket.subscription_identifiers` 暴露给上层；5.0 SUBSCRIBE 带标识字节与不传时逐字节不变均有白盒（`protocol/subscription_identifier_test.mbt`，12 条，含选项+0x0B 同帧字节）；桩真链路 `MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0` 与 Mosquitto 2.1.4 最小往返退出码 0（`docs/evidence/2026-12-18-mqtt5-subscription-identifier/`，桩不是可互操作对端）。同 id 合并支持到「协议层按线上顺序保留、不去重；示例接受服务端 1 份或 2 份（桩合并为 1 份、Mosquitto 发 2 份各带 id=21）」这一层 |
+| Subscription Identifier | SUBSCRIBE / PUBLISH | 已支持（0.7.5，M5.3 第三段） | `protocol/subscription_identifier.mbt`：属性 id 0x0B，最小 Variable Byte Integer，合法 1..268435455；`encode_subscription_identifier` / `decode_subscription_identifier`（SUBSCRIBE 最多一次）/ `decode_subscription_identifiers`（PUBLISH 可多条，按线上顺序保留）；拒绝 0、超界、非最小 varint、截断、超 4 字节、重复 0x0B 与未知 id（精确错误文本）；`SubscribePacket.subscription_identifier`（`with_subscription_identifier`）与 `PublishPacket.subscription_identifiers` 暴露给上层；5.0 SUBSCRIBE 带标识字节与不传时逐字节不变均有白盒（`protocol/subscription_identifier_test.mbt`，12 条，含选项+0x0B 同帧字节）；桩真链路 `MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0` 与 Mosquitto 2.1.4 最小往返退出码 0（`docs/evidence/2026-12-16-mqtt5-subscription-identifier/`，桩不是可互操作对端）。同 id 合并支持到「协议层按线上顺序保留、不去重；示例接受服务端 1 份或 2 份（桩合并为 1 份、Mosquitto 发 2 份各带 id=21）」这一层 |
 | Request Response Information | CONNECT | 未支持 | — |
 | Request Problem Information | CONNECT | 未支持 | — |
 | Assigned Client Identifier | CONNACK | 未支持 | 客户端 id 由调用方给定 |
 | Server Keep Alive | CONNACK | 未支持 | Keep Alive 只取调用方配置 |
 | Authentication Method / Data | CONNECT / CONNACK / AUTH | 未支持 | 认证靠 TLS 客户端证书或 broker 侧配置 |
-| Will Delay Interval | Will Properties | 已支持（0.7.6，M5.3 第四段） | `protocol/will_properties.mbt` 编解码 0x18（4 字节大端秒数 0..4294967295），`ConnectPacket.with_will_properties` 写入 5.0 CONNECT Will Properties，`decode_connect_will_properties` 从整帧取回；白盒 16 条（`protocol/will_properties_test.mbt`）。**真实 Mosquitto 2.1.4 两段实测**（无桩，`scripts/check_mqtt5_will_delay.py`）：Will Delay=3s、Session Expiry=60、非干净断开后收到遗嘱 `elapsed_ms=3025`（直接跑）/`3030`（harness）；断开后约 1s 同 clientId Clean Start=0 重连，`session_present=true`，5000ms 超时窗口内 `frames=0`（`waited_ms=5007/5002`）；证据 `docs/evidence/2026-12-18-mqtt5-will-delay/`。**Mosquitto 2.1.4 计时按整秒量化**：不对齐秒边界时实测 2169/2615ms（提前 <1s），示例只把关闭动作对齐到秒边界后 3025/3030ms；harness 下界 2950ms（3000ms 减 50ms 调度/测量容差），未放宽到接受立即投递，精确 elapsed_ms 原样记录 |
+| Will Delay Interval | Will Properties | 已支持（0.7.6，M5.3 第四段） | `protocol/will_properties.mbt` 编解码 0x18（4 字节大端秒数 0..4294967295），`ConnectPacket.with_will_properties` 写入 5.0 CONNECT Will Properties，`decode_connect_will_properties` 从整帧取回；白盒 16 条（`protocol/will_properties_test.mbt`）。**真实 Mosquitto 2.1.4 两段实测**（无桩，`scripts/check_mqtt5_will_delay.py`）：Will Delay=3s、Session Expiry=60、非干净断开后收到遗嘱 `elapsed_ms=3025`（直接跑）/`3030`（harness）；断开后约 1s 同 clientId Clean Start=0 重连，`session_present=true`，5000ms 超时窗口内 `frames=0`（`waited_ms=5007/5002`）；证据 `docs/evidence/2026-12-16-mqtt5-will-delay/`。**Mosquitto 2.1.4 计时按整秒量化**：不对齐秒边界时实测 2169/2615ms（提前 <1s），示例只把关闭动作对齐到秒边界后 3025/3030ms；harness 下界 2950ms（3000ms 减 50ms 调度/测量容差），未放宽到接受立即投递，精确 elapsed_ms 原样记录 |
 | Payload Format Indicator | PUBLISH / Will | 部分支持（0.7.6 起仅 Will Properties 的 0x01） | Will Properties 里 `protocol/will_properties.mbt` 编解码 0..1 并拒绝越界；PUBLISH 侧仍未支持，载荷按 `Array[Int32]` 原样搬运，不解释格式 |
-| Message Expiry Interval | PUBLISH | 未支持 | 无逐消息过期 |
+| Message Expiry Interval | PUBLISH | 已支持（0.7.7，M5.3 第五段） | `protocol/message_expiry.mbt`：持久化属性 0x02（4 字节大端无符号秒数 0..4294967295）；`encode_message_expiry_interval(seconds : UInt32)` 与 `decode_message_expiry_interval(props)`（拒绝截断/重复/未知 id 精确错误文本）；`PublishPacket.message_expiry_interval : UInt32` 默认 0 表示不过期（编码不写属性；缺失/0 均不过期）与 `with_message_expiry_interval(seconds)`；`encode_publish_at_level(…,5)` 非零写 0x02，默认 0 仍空属性 0x00（与 0.7.6 逐字节相同），level 4 非零 abort；`decode_publish_at_level(…,5)` 暴露值并支持 0x02+0x0B 同帧。§3.3.2.4 无专用 reason code：`message_expiry_expired(seconds, elapsed_seconds)` / `PublishPacket::is_expired` / `PublishPacket::message_expiry_drop_reason`（到期返回 `message expiry interval elapsed`），调用方在本地等待 ≥ 剩余寿命时不投递并记日志；本仓无 5.0 本地缓存队列（高层仍 3.1.1）。白盒 11 条（`protocol/message_expiry_test.mbt`）。**真实 Mosquitto 2.1.4 属性读写**（无桩，`scripts/check_mqtt5_message_expiry.py`）：发布 0x02=120 与缺失两条，订阅端回读 120（`props_bytes=5`）与 0（`props_bytes=0`），`MQTT5_MESSAGE_EXPIRY executed=15 passed=15 failed=0`，证据 `docs/evidence/2026-12-17-message-expiry/`。**只验证属性写入与回读**；broker 端过期丢弃未构造，本地过期/未过期/缺失判定由白盒与示例 `examples/live_mqtt5_message_expiry` 覆盖 |
 | Content Type | PUBLISH / Will | 部分支持（0.7.6 起仅 Will Properties 的 0x03） | Will Properties 的 0x03 UTF-8 string 编码/解码（截断、非法 UTF-8 精确错误文本）；PUBLISH 侧未支持 |
 | Response Topic | PUBLISH / Will | 部分支持（0.7.6 起仅 Will Properties 的 0x08） | Will Properties 的 0x08 校验合法 topic name（拒绝通配符）并编解码；PUBLISH 侧未支持 |
 | Correlation Data | PUBLISH / Will | 部分支持（0.7.6 起仅 Will Properties 的 0x09） | Will Properties 的 0x09 binary data 编解码；PUBLISH 侧未支持 |
-| Subscription Options（No Local / Retain As Published / Retain Handling） | SUBSCRIBE | 已支持（0.7.4，M5.3 第二段） | `protocol/subscribe_options.mbt`：No Local 位 `0x04`、Retain As Published 位 `0x08`、Retain Handling 位 4-5（0/1/2）进入 SUBSCRIBE 载荷的 1 字节选项；`subscription_options_byte` / `decode_subscription_options` 拒绝保留位、QoS=3、RH=3（精确错误文本）；属性式 id `0x04`/`0x08`/`0x09` 的 `encode_subscribe_option_property` / `decode_subscribe_option_properties` 拒绝长度不是 1、重复/未知 id 与越界值；`retain_handling_allows_retained`（RH 0/1/2）与 `retain_flag_on_forward`（RAP）客户端判定；白盒 `protocol/subscribe_options_test.mbt`（13 条，含不传选项与 0.7.3 逐字节一致）；桩真链路 `MQTT5_SUBSCRIBE_OPTIONS executed=30 passed=30 failed=0` 与 Mosquitto 2.1.4 最小往返退出码 0（`docs/evidence/2026-12-17-mqtt5-subscribe-options/`，桩不是可互操作对端）。**No Local 仅编码侧支持，语义由对端处理** |
+| Subscription Options（No Local / Retain As Published / Retain Handling） | SUBSCRIBE | 已支持（0.7.4，M5.3 第二段） | `protocol/subscribe_options.mbt`：No Local 位 `0x04`、Retain As Published 位 `0x08`、Retain Handling 位 4-5（0/1/2）进入 SUBSCRIBE 载荷的 1 字节选项；`subscription_options_byte` / `decode_subscription_options` 拒绝保留位、QoS=3、RH=3（精确错误文本）；属性式 id `0x04`/`0x08`/`0x09` 的 `encode_subscribe_option_property` / `decode_subscribe_option_properties` 拒绝长度不是 1、重复/未知 id 与越界值；`retain_handling_allows_retained`（RH 0/1/2）与 `retain_flag_on_forward`（RAP）客户端判定；白盒 `protocol/subscribe_options_test.mbt`（13 条，含不传选项与 0.7.3 逐字节一致）；桩真链路 `MQTT5_SUBSCRIBE_OPTIONS executed=30 passed=30 failed=0` 与 Mosquitto 2.1.4 最小往返退出码 0（`docs/evidence/2026-12-16-mqtt5-subscribe-options/`，桩不是可互操作对端）。**No Local 仅编码侧支持，语义由对端处理** |
 | Shared Subscription（`$share/<group>/<topic>`） | SUBSCRIBE | 未支持 | 过滤器按 3.1.1 规则校验；`$share/...` 不会被当成共享订阅语义处理 |
 
 ## 三、能证明「支持到哪」的自动检查
@@ -79,23 +80,29 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
   字节级编码与往返解码、User Property 多条保序、未知属性原样进 `unknown_raw` 不猜、各类
   截断/非法 UTF-8/非法 topic/越界/重复精确错误文本、5.0 CONNECT 带 Will Properties 字节与
   `decode_connect_will_properties` 整帧取回、3.1.1/无遗嘱拒绝、默认空 Will Properties 仍 0x00；
+- `protocol/message_expiry_test.mbt`（11 条）：0x02 编码边界（0/1/120/0x01020304/0xFFFFFFFF）、
+  缺席返回 None 与往返、截断/重复/未知 id 精确错误文本、PUBLISH 5.0 带 0x02 字节与默认不变、
+  接收暴露属性值、0x02+0x0B 同帧、过期/未过期/缺失三条本地投递判定、with_packet_id/with_dup
+  保留；
 - `python scripts/check_mqtt5_session_expiry.py`：对 `scripts/stub_broker_311.py --v5-session-expiry`
   跑 5.0 CONNECT(0x11=60) → CONNACK 回显 → QoS1 往返 → DISCONNECT(0x11=60)
   （`MQTT5_SESSION_EXPIRY executed=17 … failed=0`）；`python scripts/check_mqtt5_subscribe_options.py`：
   对 `--v5-subscribe-options` 桩跑 RH 0/1/2、重订 RH1 与 RAP 0/1 转发
   （`MQTT5_SUBSCRIBE_OPTIONS executed=30 … failed=0`，另有 Mosquitto 2.1.4 最小往返
-  `docs/evidence/2026-12-17-mqtt5-subscribe-options/04-mosquitto-minimal.log` 退出码 0）；
+  `docs/evidence/2026-12-16-mqtt5-subscribe-options/04-mosquitto-minimal.log` 退出码 0）；
   `python scripts/check_mqtt5_subscription_identifier.py`：对 `--v5-subscription-identifier`
   桩跑单订阅 id=7、多订阅不同 id=11/12、重叠过滤器同 id=21、无 id 与 DISCONNECT 0x00 分类
   （`MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 … failed=0`，另有 Mosquitto 2.1.4 最小往返
-  `docs/evidence/2026-12-18-mqtt5-subscription-identifier/04-mosquitto-minimal.log` 退出码 0）；
+  `docs/evidence/2026-12-16-mqtt5-subscription-identifier/04-mosquitto-minimal.log` 退出码 0）；
   `python scripts/check_mqtt5_fallback.py`：对只认级别 4 的桩 broker 跑 5 → 0x84 → 4
   重连往返（`MQTT5_FALLBACK executed=19 … failed=0`）；`python scripts/check_mqtt5_interop.py`：
   对真实 Mosquitto 跑 3.1.1 与 5.0 两级别往返（`MQTT5_INTEROP executed=23 … failed=0`）；
   `python scripts/check_mqtt5_will_delay.py`：对**真实 Mosquitto 2.1.4**（不用桩）跑
   Will Delay=3s 延迟投递与 3s 内同 clientId 重连取消（`MQTT5_WILL_DELAY executed=18 …
-  failed=0`，含精确 `MEASURED will_delay_elapsed_ms=3030`）；上述 harness 与 will delay step
-  已接进 CI 的 `mqtt5-interop` job；
+  failed=0`，含精确 `MEASURED will_delay_elapsed_ms=3030`）；
+  `python scripts/check_mqtt5_message_expiry.py`：对**真实 Mosquitto 2.1.4**（不用桩）跑
+  PUBLISH 0x02=120 与缺失值时订阅端回读（`MQTT5_MESSAGE_EXPIRY executed=15 … failed=0`）；
+  上述 harness 与 will delay/message expiry step 已接进 CI 的 `mqtt5-interop` job；
 - `moon test --target native` 里 `protocol` 包的用例：默认 `encode_connect` 仍是级别 4、
   默认 `encode_subscribe` 与 0.7.3 逐字节一致；
 - 全仓检索 `topic_alias` / `reason_string` 在 `protocol/`、`session/`、`core/`、`client/`、
@@ -110,6 +117,8 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
   白名单），`will_properties` 只在 `protocol/will_properties.mbt` /
   `protocol/will_properties_test.mbt`、`protocol/connect.mbt` / `protocol/session_expiry.mbt`
   的接线与示例、harness 中出现（Will Properties 白名单 0x18/0x01/0x03/0x08/0x09/0x26），
+  `message_expiry` 只在 `protocol/message_expiry.mbt` / `protocol/message_expiry_test.mbt`、
+  `protocol/publish.mbt` 的字段与编码解码、示例与 harness 中出现（属性常量 0x02），
   `properties.mbt` 仍只有长度/跳过/透传函数。
 
 ## 四、对端发来 5.0 帧会怎样
@@ -128,6 +137,10 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
   （其它不透明属性段仍透传）；`encode_subscribe_at_level(…, 5)` 可写 0x0B。
   0.7.6 起 5.0 CONNECT 的 Will Properties 可写白名单六项并由
   `decode_connect_will_properties(frame)` 从整帧取回；白名单外属性原样进 `unknown_raw` 不猜。
+  0.7.7 起 5.0 PUBLISH 可写/读 0x02 Message Expiry Interval（属性段 0x02/0x0B 子集，
+  首位其它不透明 id 仍透传），`PublishPacket.message_expiry_interval` 暴露值；本地等待
+  判定用 `message_expiry_expired` / `is_expired` / `message_expiry_drop_reason`（不投递并记
+  `message expiry interval elapsed`），高层 3.1.1 路径不变。
 - 3.1.1 入口（`decode_connack`、`decode_packet`、`decode_publish` 等默认路径，级别 4）：
   仍按 3.1.1 布局读，对端发来 5.0 帧可能错位或报错，不承诺兼容。
 
@@ -143,15 +156,17 @@ M5.x 里程碑号，见第五节），不是永久不做；本表不另立第四
   不解释具体属性；第一节的「Properties 长度框架」属这一段。
 - **M5.3 原因码表、逐条属性落地、AUTH 与 DISCONNECT 原因码、订阅与会话语义**（第一段
   Session Expiry Interval 于 **2026-12-16 随 0.7.3 已落地**、第二段 Subscription Options 于
-  **2026-12-17 随 0.7.4 已落地**、第三段 Subscription Identifier 与 14 条 reason code 增量
-  白名单于 **2026-12-18 随 0.7.5 已落地**、第四段 Will Properties 六项白名单与 Will Delay
-  于 **2026-12-18 随 0.7.6 已落地**，其余待补）：第二节 Session Expiry Interval、
+  **2026-12-16 随 0.7.4 已落地**、第三段 Subscription Identifier 与 14 条 reason code 增量
+  白名单于 **2026-12-16 随 0.7.5 已落地**、第四段 Will Properties 六项白名单与 Will Delay
+  于 **2026-12-16 随 0.7.6 已落地**、第五段 Message Expiry Interval 于 **2026-12-17 随
+  0.7.7 已落地**，其余待补）：第二节 Session Expiry Interval、Message Expiry Interval、
   Subscription Identifier、Subscription Options、Will Delay Interval、Payload Format Indicator
   （Will 侧）、Content Type（Will 侧）、Response Topic（Will 侧）、Correlation Data（Will 侧）
   与 User Property（Will 侧）各行属对应已落地段；其余属性（Receive Maximum、Topic Alias、
-  Message Expiry、PUBLISH 侧 User Property/Response Topic/Correlation Data 等）、白名单之外
-  的原因码、AUTH 报文、共享订阅、5.0 路径 QoS2、认证类属性仍待补。全量 reason code 与全量
-  属性的一次性铺开仍是永久不做项。
+  PUBLISH 侧 User Property/Response Topic/Correlation Data 等）、白名单之外的原因码、AUTH
+  报文、共享订阅、5.0 路径 QoS2、认证类属性仍待补。Message Expiry 仅验证属性写入与回读，
+  broker 端过期丢弃未构造；本地过期判定由白盒与示例覆盖。全量 reason code 与全量属性的
+  一次性铺开仍是永久不做项。
 
 里程碑编号的定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节，本文只引用；
 每一步的验收判据见 [`MQTT5_SCOPE.md`](./MQTT5_SCOPE.md)。**永久不做**项是

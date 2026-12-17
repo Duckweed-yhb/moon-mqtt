@@ -1,0 +1,22 @@
+command: moon run examples/live_mqtt5_message_expiry --target native -- 127.0.0.1 53729
+collected_at: 2026-12-17T12:47:13+08:00
+broker: C:\Program Files\mosquitto\mosquitto.exe
+mosquitto_version: 2.1.4
+---- stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-expiry-sub-1797482833701 host=127.0.0.1:53729 level=5
+SUBSCRIBE filter=moon/mqtt5/expiry/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-expiry-pub-1797482833701 host=127.0.0.1:53729 level=5
+PUBLISH_SENT topic=moon/mqtt5/expiry/with payload=expiry-120 message_expiry_interval=120
+PUBLISH_SENT topic=moon/mqtt5/expiry/none payload=expiry-absent message_expiry_interval=0
+RECV topic=moon/mqtt5/expiry/with payload=expiry-120 message_expiry_interval=120 props_bytes=5
+DELIVER topic=moon/mqtt5/expiry/with payload=expiry-120 elapsed_seconds=0 reason=not_expired
+DELIVER topic=moon/mqtt5/expiry/with payload=expiry-120 elapsed_seconds=119 reason=not_expired
+DROP topic=moon/mqtt5/expiry/with payload=expiry-120 elapsed_seconds=120 reason=message expiry interval elapsed
+RECV topic=moon/mqtt5/expiry/none payload=expiry-absent message_expiry_interval=0 props_bytes=0
+DELIVER topic=moon/mqtt5/expiry/none payload=expiry-absent elapsed_seconds=0 reason=not_expired
+DELIVER topic=moon/mqtt5/expiry/none payload=expiry-absent elapsed_seconds=4294967295 reason=no_expiry
+DISCONNECT level=5 reason=0x00
+DONE message_expiry
+---- stderr ----
+
+exit_code: 0

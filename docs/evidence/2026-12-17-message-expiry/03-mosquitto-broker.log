@@ -1,0 +1,33 @@
+mosquitto_version: 2.1.4
+broker: C:\Program Files\mosquitto\mosquitto.exe
+platform: Windows-11-10.0.22631-SP0
+---- broker log (-v) ----
+1797482833: mosquitto version 2.1.4 starting
+1797482833: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-expiry-evidence-pbk23qoz\moon-mqtt5-expiry-evidence-101896.conf.
+1797482833: Bridge support available.
+1797482833: Persistence support available.
+1797482833: TLS support available.
+1797482833: TLS-PSK support available.
+1797482833: Websockets support available.
+1797482833: Opening ipv4 listen socket on port 53729.
+1797482833: mosquitto version 2.1.4 running
+1797482833: New connection from 127.0.0.1:53731 on port 53729.
+1797482833: New client connected from 127.0.0.1:53731 as moon-mqtt5-expiry-sub-1797482833701 (p5, c1, k60).
+1797482833: No will message specified.
+1797482833: Sending CONNACK to moon-mqtt5-expiry-sub-1797482833701 (0, 0)
+1797482833: Received SUBSCRIBE from moon-mqtt5-expiry-sub-1797482833701
+1797482833: 	moon/mqtt5/expiry/# (QoS 1)
+1797482833: moon-mqtt5-expiry-sub-1797482833701 1 moon/mqtt5/expiry/#
+1797482833: Sending SUBACK to moon-mqtt5-expiry-sub-1797482833701
+1797482833: New connection from 127.0.0.1:53732 on port 53729.
+1797482833: New client connected from 127.0.0.1:53732 as moon-mqtt5-expiry-pub-1797482833701 (p5, c1, k60).
+1797482833: No will message specified.
+1797482833: Sending CONNACK to moon-mqtt5-expiry-pub-1797482833701 (0, 0)
+1797482833: Received PUBLISH from moon-mqtt5-expiry-pub-1797482833701 (d0, q0, r0, m0, 'moon/mqtt5/expiry/with', ... (10 bytes))
+1797482833: Sending PUBLISH to moon-mqtt5-expiry-sub-1797482833701 (d0, q0, r0, m0, 'moon/mqtt5/expiry/with', ... (10 bytes))
+1797482833: Received PUBLISH from moon-mqtt5-expiry-pub-1797482833701 (d0, q0, r0, m0, 'moon/mqtt5/expiry/none', ... (13 bytes))
+1797482833: Sending PUBLISH to moon-mqtt5-expiry-sub-1797482833701 (d0, q0, r0, m0, 'moon/mqtt5/expiry/none', ... (13 bytes))
+1797482833: Received DISCONNECT from moon-mqtt5-expiry-pub-1797482833701
+1797482833: Client moon-mqtt5-expiry-pub-1797482833701 [127.0.0.1:53732] disconnected.
+1797482833: Received DISCONNECT from moon-mqtt5-expiry-sub-1797482833701
+1797482833: Client moon-mqtt5-expiry-sub-1797482833701 [127.0.0.1:53731] disconnected.

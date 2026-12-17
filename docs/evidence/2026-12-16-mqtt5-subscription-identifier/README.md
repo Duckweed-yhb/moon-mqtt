@@ -1,4 +1,4 @@
-# 2026-12-18 MQTT 5.0 Subscription Identifier（0x0B）与 reason code 增量证据（M5.3 第三段）
+# 2026-12-16 MQTT 5.0 Subscription Identifier（0x0B）与 reason code 增量证据（M5.3 第三段）
 
 本目录记录 M5.3 第三段两件事的真链路证据：
 - **A：Subscription Identifier（Property 0x0B）**：SUBSCRIBE 携带 → 服务端 PUBLISH 回传 → 客户端解出并暴露给上层；
@@ -59,7 +59,7 @@ DISCONNECT 0x00（`Normal disconnection`，见 `02-client.log` / `04-mosquitto-m
 
 | 项 | 值 |
 | --- | --- |
-| 采集时间 | 2026-12-16T14:53:48+08:00（目录名按任务指定为 2026-12-18） |
+| 采集时间 | 2026-12-16T14:53:48+08:00（目录名按提交日 2026-12-16） |
 | 基提交 | `ee18572`（0.7.4）；0.7.5 发布提交随后 |
 | 工具链 | `moon 0.1.20261126 (ccd306a 2026-11-26)` |
 | 主机 | Windows 本机（桩/客户端与真实 Mosquitto 都在回环） |

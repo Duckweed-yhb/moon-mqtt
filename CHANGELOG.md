@@ -2,7 +2,68 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [0.7.6] - 2026-12-18
+## [0.7.7] - 2026-12-17
+
+### 新增
+
+- **MQTT 5.0 M5.3 第五段：Message Expiry Interval（Property 0x02，PUBLISH 侧）**：
+  - `protocol/message_expiry.mbt`：`MESSAGE_EXPIRY_INTERVAL_ID = 0x02`；
+    `encode_message_expiry_interval(seconds : UInt32)` 编 `0x02 + 4 字节大端秒数`；
+    `decode_message_expiry_interval(props)` 返回 `Result[UInt32?, String]`，拒绝截断
+    （`message expiry interval truncated: need 4 value bytes, got N`）、重复
+    （`duplicate message expiry interval property`）与未知 id
+    （`unsupported property id 0xNN in message expiry parser`）并给精确错误文本。
+    API 约定 `message_expiry_interval` 为 `UInt32`，**0 表示不过期**（编码时不写属性；
+    缺失/0 均不过期）；非零才是剩余寿命。
+  - `PublishPacket` 增加 `message_expiry_interval : UInt32`（默认 0）与
+    `with_message_expiry_interval(seconds)`，`with_packet_id` / `with_dup` 保留该值。
+    `encode_publish_at_level(…, 5)` 在非零时写 `0x02 + 4 字节`，默认 0 仍写空属性
+    `0x00`（与 0.7.6 逐字节相同）；3.1.1（level 4）带非零值编码时 abort。
+    `decode_publish_at_level(…, 5)` 暴露 `PublishPacket.message_expiry_interval`；
+    属性段支持 0x02 与 0x0B 子集（含同帧），首位未知时保持 M5.2 原样透传。
+  - 过期判定与本地行为：§3.3.2.4 无专用 reason code；提供
+    `message_expiry_expired(seconds, elapsed_seconds)`、`PublishPacket::is_expired(elapsed_seconds)`
+    与 `PublishPacket::message_expiry_drop_reason(elapsed_seconds)`（到期返回
+    `Some("message expiry interval elapsed")`）。本仓当前没有 5.0 消息本地缓存队列，
+    `client/` / `core/` / `browser/` / `async/` 仍只走 3.1.1；调用方持有消息达到剩余寿命时
+    应不投递并把该原因写入日志，示例 `examples/live_mqtt5_message_expiry` 演示了
+    elapsed=0/119 投递与 elapsed=120 丢弃的判定。
+  - 真实 **Mosquitto 2.1.4** 互操作（`examples/live_mqtt5_message_expiry` +
+    `scripts/check_mqtt5_message_expiry.py`，**不使用桩 broker**）：5.0 发布带
+    `0x02=120` 与不带 `0x02` 的两条 PUBLISH，订阅端回读
+    `message_expiry_interval=120`（`props_bytes=5`）与缺失时的 `0`（`props_bytes=0`），
+    broker `-v` 日志记录两条 `Received/Sending PUBLISH`；本机摘要
+    `MQTT5_MESSAGE_EXPIRY executed=15 passed=15 failed=0`，退出码 0；证据
+    `docs/evidence/2026-12-17-message-expiry/`。**只验证属性写入与回读链路**；
+    broker 端过期丢弃（持久会话离线排队超时）未构造，本地过期丢弃由白盒与示例覆盖。
+  - 白盒 11 条（`protocol/message_expiry_test.mbt`）：0x02 编码边界（0/1/120/0x01020304/
+    0xFFFFFFFF）、缺席与往返、截断/重复/未知 id 精确错误文本、PUBLISH 5.0 字节与默认不变、
+    接收暴露属性值、0x02+0x0B 同帧、过期/未过期/缺失三条本地投递判定、
+    `with_packet_id`/`with_dup` 保留；四后端各 +11
+    （native 381→392、wasm 307→318、wasm-gc 296→307、js 296→307）。
+  - CI `mqtt5-interop` job 增加 `Run MQTT 5.0 message expiry harness against Mosquitto`
+    step，日志 `/tmp/mqtt5-message-expiry.log` 进同一 artifact，无 `|| true`。
+
+### 变更
+
+- **日期纠正**：0.7.4/0.7.5/0.7.6 的 CHANGELOG 日期与三个证据目录前缀按对应 tag/提交日
+  `git log -1 --format=%cs`（均为 `2026-12-16`）回写；三个未来目录用 `git mv` 改为
+  `docs/evidence/2026-12-16-mqtt5-subscribe-options/`、
+  `docs/evidence/2026-12-16-mqtt5-subscription-identifier/`、
+  `docs/evidence/2026-12-16-mqtt5-will-delay/`，历史文档中的未来日期引用统一回写为
+  `2026-12-16`。
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Message Expiry Interval
+  （PUBLISH 侧 0x02）标为已支持（0.7.7 第五段），其余 M5.3 继续列待补；ROADMAP 台账补一行、
+  待补清单更新；README / README_EN / DELIVERY 版本锚点与测试数同步到 0.7.7。
+- 边界不变：未改 `protocol/*_at_level` 既有 3.1.1 行为；未铺 5.0 全量属性。
+- **没做清单（本轮未覆盖）**：AUTH 报文、共享订阅、Message Expiry 之外的属性语义
+  （Receive Maximum / Maximum Packet Size / Topic Alias / Reason String / Request Response
+  Information / Request Problem Information / Assigned Client Identifier / Server Keep Alive /
+  Authentication Method / Data / PUBLISH 侧 Payload Format Indicator、Content Type、Response
+  Topic、Correlation Data）、Request/Response 其余属性、5.0 路径的 QoS2（3.1.1 既有 QoS2
+  不变）、认证类属性（Authentication Method / Data）。
+
+## [0.7.6] - 2026-12-16
 
 ### 新增
 
@@ -28,7 +89,7 @@
     （`waited_ms=5007/5002 frames=0`）。Mosquitto 2.1.4 的 Will Delay 计时按整秒量化：
     不对齐秒边界时本机实测 2169/2615ms（提前 <1s）；示例只把关闭动作对齐到秒边界后测得
     3025/3030ms，harness 下界 2950ms（规范 3000ms 减 50ms 调度/测量容差，不是放宽到接受
-    立即投递），实测现象与数据见 `docs/evidence/2026-12-18-mqtt5-will-delay/`。
+    立即投递），实测现象与数据见 `docs/evidence/2026-12-16-mqtt5-will-delay/`。
   - 白盒 16 条（`protocol/will_properties_test.mbt`）：六项属性字节编码、往返解码、User
     Property 多条保序、未知属性原样保留不猜、非法输入精确错误文本、CONNECT 5.0 字节与
     `decode_connect_will_properties`、默认遗嘱属性仍 0x00；四后端各 +16
@@ -48,7 +109,7 @@
   PUBLISH 侧 Response Topic / Correlation Data）、5.0 路径的 QoS2（3.1.1 既有 QoS2 不变）、
   认证类属性（Authentication Method / Data）。
 
-## [0.7.5] - 2026-12-18
+## [0.7.5] - 2026-12-16
 
 ### 新增
 
@@ -80,7 +141,7 @@
   - `examples/live_mqtt5_subscription_identifier` + `scripts/check_mqtt5_subscription_identifier.py`：
     单订阅带 id=7、多订阅不同 id（11/12）、多订阅同 id（21，重叠过滤器）、不传 id、
     DISCONNECT 0x00 分类；本机 `MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0`，
-    证据 `docs/evidence/2026-12-18-mqtt5-subscription-identifier/`（含 Mosquitto 2.1.4
+    证据 `docs/evidence/2026-12-16-mqtt5-subscription-identifier/`（含 Mosquitto 2.1.4
     最小往返退出码 0，同 id 重叠在真实 broker 上为 2 份各带 id=21）。已接进 CI
     `mqtt5-interop` job（新 step，失败日志进同一 artifact）。
 - **M5.3 第三段 B：reason code 增量白名单**：`protocol/reason_codes.mbt` 按实际链路
@@ -102,7 +163,7 @@
 - 边界不变：不铺全量 reason code（永久不做）；未碰 QoS2/遗嘱/持久会话/共享订阅；未改
   `protocol/*_at_level` 既有语义；高层 `client/` `core/` `browser/` `async/` 默认行为不变。
 
-## [0.7.4] - 2026-12-17
+## [0.7.4] - 2026-12-16
 
 ### 新增
 
@@ -136,7 +197,7 @@
 - `examples/live_mqtt5_subscribe_options` + `scripts/check_mqtt5_subscribe_options.py`：
   对桩跑 RH 0/1/2 + 重订 RH1 + RAP 0/1 转发，客户端退出码 0；本机
   `MQTT5_SUBSCRIBE_OPTIONS executed=30 passed=30 failed=0`，证据
-  `docs/evidence/2026-12-17-mqtt5-subscribe-options/`。已接进 CI `mqtt5-interop`
+  `docs/evidence/2026-12-16-mqtt5-subscribe-options/`。已接进 CI `mqtt5-interop`
   job（新 step，失败日志进同一 artifact）。本机 Mosquitto 2.1.4 上同一示例最小
   往返退出码 0（`04-mosquitto-minimal.log`，单独记一份）。
 - 四后端 `moon test`：native 340→353、wasm 266→279、wasm-gc 255→268、js 255→268（各 +13）。

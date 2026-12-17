@@ -13,6 +13,9 @@ pub struct PublishPacket {
   /// MQTT 5.0 PUBLISH 属性里的 Subscription Identifier（0x0B）列表；
   /// 按线上出现顺序保留，未带该属性时为空数组。
   subscription_identifiers : Array[Int32]
+  /// MQTT 5.0 PUBLISH 属性里的 Message Expiry Interval（0x02，秒）。
+  /// 默认 0 表示不过期（编码时不写 0x02 属性；线上值原样暴露，0/缺失均不过期）。
+  message_expiry_interval : UInt32
 }
 
 ///|
@@ -33,6 +36,7 @@ pub fn PublishPacket::new(
     dup,
     packet_id,
     subscription_identifiers: [],
+    message_expiry_interval: 0U,
   }
 }
 
@@ -50,6 +54,7 @@ pub fn PublishPacket::with_packet_id(
     dup: pkt.dup,
     packet_id,
     subscription_identifiers: pkt.subscription_identifiers,
+    message_expiry_interval: pkt.message_expiry_interval,
   }
 }
 
@@ -67,7 +72,18 @@ pub fn PublishPacket::with_dup(
     dup,
     packet_id: pkt.packet_id,
     subscription_identifiers: pkt.subscription_identifiers,
+    message_expiry_interval: pkt.message_expiry_interval,
   }
+}
+
+///|
+/// 设置 MQTT 5.0 Message Expiry Interval（秒，UInt32；0 表示不过期/不写属性）。
+/// 3.1.1（level 4）带非零值编码时 abort；默认 0 与旧输出逐字节相同。
+pub fn PublishPacket::with_message_expiry_interval(
+  self : PublishPacket,
+  seconds : UInt32,
+) -> PublishPacket {
+  return { ..self, message_expiry_interval: seconds, }
 }
 
 ///|
@@ -93,6 +109,9 @@ pub fn encode_publish_at_level(
   if pkt.qos != QoS::AtMostOnce && pkt.packet_id == 0 {
     abort("mqtt: qos1/qos2 publish needs a nonzero packet id")
   }
+  if level == MQTT_311_LEVEL && pkt.message_expiry_interval != 0U {
+    abort("mqtt: message expiry interval requires MQTT 5.0 level 5")
+  }
   // §3.3.2.1：topic name 不合法（空串 / 通配符 / NUL）在解码侧本来就拒；
   // PublishPacket 是公开类型，库外直接构造时编码侧也要同一道守卫，避免把 broker
   // 必须当协议错误断连的报文编出去。上层 core / client / browser / async 已先校验过。
@@ -105,9 +124,17 @@ pub fn encode_publish_at_level(
   if pkt.qos != QoS::AtMostOnce {
     body.push_u16(pkt.packet_id)
   }
-  // 5.0：topic（与 packet id）之后是 Properties，M5.2 只写长度 0 的占位。
+  // 5.0：topic（与 packet id）之后是 Properties。默认空/0 仍写长度 0；
+  // 设置了非零 Message Expiry Interval 时写 0x02 + 4 字节大端秒数。
   if level == MQTT_5_LEVEL {
-    body.push_byte(0x00)
+    let props : Array[Int32] = if pkt.message_expiry_interval == 0U {
+      []
+    } else {
+      encode_message_expiry_interval(pkt.message_expiry_interval)
+    }
+    for b in encode_properties(props) {
+      body.push_byte(b)
+    }
   }
   for b in pkt.payload {
     body.push_byte(b)
@@ -219,16 +246,18 @@ pub fn decode_publish_at_level(
               for i in pos..<end {
                 payload.push(data[i])
               }
-              // M5.3 第三段：PUBLISH Properties 里回传的 Subscription
-              // Identifier（0x0B）暴露给上层；以 0x0B 开头的属性段严格解析，
-              // 其它不透明属性段保持 M5.2 原样透传（ids 为空），不破坏旧行为。
+              // M5.3：PUBLISH Properties 里 0x02 Message Expiry Interval 与 0x0B
+              // Subscription Identifier 暴露给上层；首位不是这两个已知属性时保持
+              // M5.2 原样透传，不破坏旧行为。
+              let mut expiry : UInt32 = 0U
               let mut ids : Array[Int32] = []
-              if level == MQTT_5_LEVEL &&
-                props.length() > 0 &&
-                props[0] == SUBSCRIPTION_IDENTIFIER_ID {
-                match decode_subscription_identifiers(props) {
+              if level == MQTT_5_LEVEL && props.length() > 0 {
+                match decode_publish_properties_subset(props) {
                   Err(e) => return Err(e)
-                  Ok(v) => ids = v
+                  Ok((exp, parsed_ids)) => {
+                    expiry = exp
+                    ids = parsed_ids
+                  }
                 }
               }
               Ok(
@@ -241,6 +270,7 @@ pub fn decode_publish_at_level(
                     dup: (flags & 0x08) != 0,
                     packet_id: pid,
                     subscription_identifiers: ids,
+                    message_expiry_interval: expiry,
                   },
                   props,
                 ),
@@ -428,6 +458,7 @@ test "encode_publish qos0" {
     dup: false,
     packet_id: 0,
     subscription_identifiers: [],
+    message_expiry_interval: 0U,
   }
   let bytes = encode_publish(pkt)
   // body: topic "a/b"(00 02 61 2F 62)=5 + payload 01 02 03=3 → rlen=8
@@ -453,6 +484,7 @@ test "encode_publish qos1 with packet id" {
     dup: false,
     packet_id: 7,
     subscription_identifiers: [],
+    message_expiry_interval: 0U,
   }
   let bytes = encode_publish(pkt)
   // 0x32 (qos1 flag=0x02)
@@ -477,6 +509,7 @@ test "publish roundtrip" {
     dup: false,
     packet_id: 42,
     subscription_identifiers: [],
+    message_expiry_interval: 0U,
   }
   let bytes = encode_publish(pkt)
   match decode_publish(bytes) {

@@ -628,7 +628,7 @@ jobs:
           grep -Eq "WEBSOCKET_INTEROP executed=1 ws=1" /tmp/websocket-interop.log
 
   mqtt5-interop:
-    name: MQTT 5.0 M5.1/M5.2/M5.3 negotiation, properties, fallback, session expiry, subscribe options, subscription identifier, will delay, message expiry and request/response properties
+    name: MQTT 5.0 M5.1/M5.2/M5.3 negotiation, properties, fallback, session expiry, subscribe options, subscription identifier, will delay, message expiry, request/response properties and publish properties
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -671,6 +671,7 @@ jobs:
           moon build examples/live_mqtt5_will_delay --target native
           moon build examples/live_mqtt5_message_expiry --target native
           moon build examples/live_mqtt5_request_response --target native
+          moon build examples/live_mqtt5_publish_properties --target native
       # 铁律：这一步必须真跑。装不上就显式打 SKIP 并让步骤红——不许 || true 或吞错。
       - name: Install Mosquitto broker
         run: |
@@ -731,6 +732,11 @@ jobs:
           set -o pipefail
           python3 scripts/check_mqtt5_request_response.py 2>&1 | tee /tmp/mqtt5-request-response.log
           grep -Eq "MQTT5_REQUEST_RESPONSE executed=[0-9]+ passed=[0-9]+ failed=0" /tmp/mqtt5-request-response.log
+      - name: Run MQTT 5.0 publish properties harness against Mosquitto
+        run: |
+          set -o pipefail
+          python3 scripts/check_mqtt5_publish_properties.py 2>&1 | tee /tmp/mqtt5-publish-properties.log
+          grep -Eq "MQTT5_PUBLISH_PROPS executed=[0-9]+ passed=[0-9]+ failed=0" /tmp/mqtt5-publish-properties.log
       - name: Upload MQTT 5.0 interop logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -745,4 +751,5 @@ jobs:
             /tmp/mqtt5-will-delay.log
             /tmp/mqtt5-message-expiry.log
             /tmp/mqtt5-request-response.log
+            /tmp/mqtt5-publish-properties.log
           if-no-files-found: warn

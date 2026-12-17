@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5_publish_properties — MQTT 5.0 PUBLISH 属性探针。
+///
+/// 连真实 Mosquitto：5.0 发布带 Payload Format Indicator（0x01）、Content Type
+/// （0x03）与多条 User Property（0x26）的 PUBLISH（并与 Response Topic /
+/// Correlation Data 同帧），订阅端读回并逐项比对（含 User Property 顺序）；
+/// 另发一条无属性 PUBLISH 验证三项默认缺席。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

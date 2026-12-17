@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.8
+moon add Duckweed/moon-mqtt@0.7.9
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 410/410，Wasm 336/336，JavaScript 与 Wasm-GC 各 325/325。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 423/423，Wasm 349/349，JavaScript 与 Wasm-GC 各 338/338。
 
 ## 验证本地 WebSocket 链路
 
@@ -83,6 +83,14 @@ python scripts/check_mqtt5_request_response.py
 ```
 
 脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_request_response`：订阅方 5.0 CONNECT 携带 Request Response Information=1（0x19），CONNACK 属性段实发 11 字节 `22000a27001e8480210014`（0x22/0x27/0x21）不含 Response Information（0x1A）——Mosquitto 2.1.4 不下发该属性，客户端如实报 `status=unparsed` 并打印原始字节（0x1A 编解码由白盒覆盖）；发布方发带 Response Topic（0x08）`moon/mqtt5/reqresp/reply/1` 与 Correlation Data（0x09）`CA FE 01 02` 的 PUBLISH，经 broker 转发后订阅端原样读回（`props_bytes=36`），无属性 PUBLISH 两项缺失（`props_bytes=0`）；本机摘要行 `MQTT5_REQUEST_RESPONSE executed=17 passed=17 failed=0`，退出码 0，证据见 `docs/evidence/2026-12-17-request-response/`。broker 不下发 0x1A 与未构造完整应用层 Response Topic 回发往返均如实记录。
+
+## 验证 MQTT 5.0 PUBLISH 属性（M5.3 第七段）
+
+```sh
+python scripts/check_mqtt5_publish_properties.py
+```
+
+脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_publish_properties`：5.0 PUBLISH 带 Payload Format Indicator（0x01=1）、Content Type（0x03=`application/json;charset=utf-8`）与 5 条 User Property（0x26：`trace-id=abc-123`、`seq=1`、`color=red`、`seq=2`、`color=blue`，含同名重复），并与 `0x08` Response Topic / `0x09` Correlation Data 同帧；订阅端读回 `payload_format_indicator=1`、Content Type 原值、`user_properties=5` 且顺序逐项一致（`props_bytes=137`），无属性 PUBLISH `props_bytes=0`；真实 Mosquitto 2.1.4 对三项属性未丢弃或改写；本机摘要行 `MQTT5_PUBLISH_PROPS executed=14 passed=14 failed=0`，退出码 0，证据见 `docs/evidence/2026-12-18-publish-properties/`。规范条款按 §3.3.2.3.2 / §3.3.2.3.9 / §3.3.2.3.7 原文核对；未向真实 broker 发非法属性值观察断连、未验证 broker 对 `0x01=1` 非法载荷的校验（白盒覆盖协议错误拒绝），均如实写明。
 
 ## TLS 与双向 TLS 状态
 

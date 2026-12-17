@@ -1,0 +1,17 @@
+# command: moon run examples/live_mqtt5_publish_properties --target native -- 127.0.0.1 53625
+# broker: C:\Program Files\mosquitto\mosquitto.exe (Mosquitto 2.1.4)
+# collected_at: 2026-12-18T06:01:55+08:00
+exit_code: 0
+--- stdout ---
+CONNECT role=subscriber client_id=moon-mqtt5-pubprops-sub-1797544916693 host=127.0.0.1:53625 level=5
+SUBSCRIBE filter=moon/mqtt5/pubprops/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-pubprops-pub-1797544916693 host=127.0.0.1:53625 level=5
+PUBLISH_SENT topic=moon/mqtt5/pubprops/with payload=pubprops-payload payload_format_indicator=1 content_type=application/json;charset=utf-8 user_properties=5 response_topic=moon/mqtt5/pubprops/reply/1 correlation_data=cafe0102
+PUBLISH_SENT topic=moon/mqtt5/pubprops/plain payload=pubprops-plain payload_format_indicator=absent content_type=absent user_properties=0 response_topic=absent correlation_data=absent
+RECV topic=moon/mqtt5/pubprops/with payload=pubprops-payload payload_format_indicator=1 content_type=application/json;charset=utf-8 user_properties=5 props_bytes=137
+USER_PROPERTIES_ORDER trace-id=abc-123|seq=1|color=red|seq=2|color=blue
+CHECK payload_format_indicator_exact=true content_type_exact=true user_properties_order_exact=true response_topic_exact=true correlation_data_exact=true
+RECV topic=moon/mqtt5/pubprops/plain payload=pubprops-plain payload_format_indicator=absent content_type=absent user_properties=0 props_bytes=0
+ABSENT_CHECK payload_format_indicator_absent=true content_type_absent=true user_properties_empty=true response_topic_absent=true correlation_data_absent=true
+DISCONNECT level=5 reason=0x00
+DONE publish_properties

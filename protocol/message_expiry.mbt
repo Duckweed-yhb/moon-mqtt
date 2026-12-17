@@ -75,32 +75,39 @@ pub fn decode_message_expiry_interval(
 }
 
 ///|
-/// 解析 PUBLISH Properties 里本仓已解释的子集：0x02 Message Expiry Interval、
-/// 0x0B Subscription Identifier（多条按顺序）、0x08 Response Topic、0x09
-/// Correlation Data（0.7.8 M5.3 第六段）。
+/// 解析 PUBLISH Properties 里本仓已解释的子集：0x01 Payload Format Indicator、
+/// 0x02 Message Expiry Interval、0x03 Content Type、0x08 Response Topic、
+/// 0x09 Correlation Data、0x0B Subscription Identifier（多条按顺序）、
+/// 0x26 User Property（可重复且保序）（0.7.9 M5.3 第七段）。
 ///
-/// M5.2 兼容边界：属性段首位不是这四者之一时整段视为不透明透传（返回
-/// 0/空数组/None/None），不动旧行为；首位是已知属性后遇到其它 id 则严格报错，
-/// 不猜长度。
+/// M5.2 兼容边界：属性段首位不是这七者之一时整段视为不透明透传（返回空子集），
+/// 不动旧行为；首位是已知属性后遇到其它 id 则严格报错，不猜长度。0x01/0x03
+/// 重复按协议错误拒绝；0x26 允许重复且按线上顺序保留。
 fn decode_publish_properties_subset(
   props : Array[Int32],
-) -> Result[(UInt32, Array[Int32], String?, Array[Int32]?), String] {
+) -> Result[PublishPropertiesSubset, String] {
   if props.length() == 0 {
-    return Ok((0U, [], None, None))
+    return Ok(empty_publish_properties_subset())
   }
   let first = props[0]
   if first != MESSAGE_EXPIRY_INTERVAL_ID &&
     first != SUBSCRIPTION_IDENTIFIER_ID &&
     first != RESPONSE_TOPIC_ID &&
-    first != CORRELATION_DATA_ID {
-    return Ok((0U, [], None, None))
+    first != CORRELATION_DATA_ID &&
+    first != PAYLOAD_FORMAT_INDICATOR_ID &&
+    first != CONTENT_TYPE_ID &&
+    first != USER_PROPERTY_ID {
+    return Ok(empty_publish_properties_subset())
   }
   let mut pos = 0
   let mut expiry : UInt32 = 0U
   let mut seen_expiry = false
   let mut response_topic : String? = None
   let mut correlation_data : Array[Int32]? = None
+  let mut payload_format : Int32? = None
+  let mut content_type : String? = None
   let ids : Array[Int32] = []
+  let user_properties : Array[(String, String)] = []
   while pos < props.length() {
     let id = props[pos]
     if id == MESSAGE_EXPIRY_INTERVAL_ID {
@@ -156,6 +163,36 @@ fn decode_publish_properties_subset(
           pos = next
         }
       }
+    } else if id == PAYLOAD_FORMAT_INDICATOR_ID {
+      match payload_format {
+        Some(_) => return Err("duplicate payload format indicator property")
+        None => ()
+      }
+      let (v, next) = match
+        read_payload_format_indicator_value(props, pos + 1) {
+        Err(e) => return Err(e)
+        Ok(x) => x
+      }
+      payload_format = Some(v)
+      pos = next
+    } else if id == CONTENT_TYPE_ID {
+      match content_type {
+        Some(_) => return Err("duplicate content type property")
+        None => ()
+      }
+      let (s, next) = match read_content_type_value(props, pos + 1) {
+        Err(e) => return Err(e)
+        Ok(x) => x
+      }
+      content_type = Some(s)
+      pos = next
+    } else if id == USER_PROPERTY_ID {
+      let (pair, next) = match read_user_property_value(props, pos + 1) {
+        Err(e) => return Err(e)
+        Ok(x) => x
+      }
+      user_properties.push(pair)
+      pos = next
     } else {
       return Err(
         "unsupported property id 0x" +
@@ -164,7 +201,15 @@ fn decode_publish_properties_subset(
       )
     }
   }
-  Ok((expiry, ids, response_topic, correlation_data))
+  Ok({
+    message_expiry_interval: expiry,
+    subscription_identifiers: ids,
+    response_topic,
+    correlation_data,
+    payload_format_indicator: payload_format,
+    content_type,
+    user_properties,
+  })
 }
 
 ///|

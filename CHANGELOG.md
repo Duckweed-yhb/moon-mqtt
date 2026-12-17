@@ -2,6 +2,72 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.9] - 2026-12-18
+
+### 新增
+
+- **MQTT 5.0 M5.3 第七段：PUBLISH 侧 Payload Format Indicator（0x01）/ Content Type（0x03）/ User Property（0x26）**：
+  - 规范条款按 MQTT 5.0 OASIS Standard 原文核对（2026-12-18 取回）：§3.3.2.3.2
+    Payload Format Indicator（1 字节 0/1；0=未指定字节，1=UTF-8 编码字符数据；
+    `[MQTT-3.3.2-4]` 服务端转发 MUST 原样带出；接收端 MAY 校验载荷并可用 0x99）、
+    §3.3.2.3.9 Content Type（UTF-8 Encoded String 符合 §1.5.4 `[MQTT-3.3.2-19]`；
+    重复出现是 Protocol Error；`[MQTT-3.3.2-20]` 服务端 MUST 原样转发）、
+    §3.3.2.3.7 User Property（UTF-8 String Pair，可重复且同名可重复；
+    `[MQTT-3.3.2-17]` 全部原样转发、`[MQTT-3.3.2-18]` 保持顺序）。
+  - `protocol/publish_properties.mbt`：`encode_payload_format_indicator` /
+    `decode_payload_format_indicator`（0/1 之外拒绝：
+    `payload format indicator out of range: N (expected 0..1)`；截断
+    `payload format indicator truncated: need 1 value byte, got 0`；重复
+    `duplicate payload format indicator property`；未知 id 精确文本）；
+    `encode_content_type` / `decode_content_type`（截断、非法 UTF-8/NUL、重复
+    `duplicate content type property`、未知 id）；`encode_user_property` /
+    `decode_user_properties`（多条重复保序，截断、非法 UTF-8/NUL、未知 id）。
+    单属性解析器只认自身 id，不猜未知属性长度（不是 5.0 全量属性表）。
+  - `PublishPacket` 增加 `payload_format_indicator : Int32?`、`content_type : String?`、
+    `user_properties : Array[(String, String)]` 与 `with_payload_format_indicator` /
+    `with_content_type` / `with_user_property`（追加保序），`with_packet_id` / `with_dup`
+    保留三字段；默认 None/None/[] 与旧输出逐字节相同，3.1.1（level 4）带任一新属性
+    编码时 abort。
+  - `encode_publish_at_level(…,5)` 按固定顺序写 0x01 → 0x02 → 0x03 → 0x08 → 0x09 →
+    0x26（可多条保序）；`decode_publish_at_level(…,5)` 的 PUBLISH 属性子集扩展为
+    0x01/0x02/0x03/0x08/0x09/0x0B/0x26，任意同帧（白盒构造七项同帧含交错顺序与两条
+    同名 User Property），重复 0x01/0x03 按协议拒绝，0x26 允许重复且保序，属性段首位
+    未知仍按 M5.2 原样透传。
+  - 白盒 13 条（`protocol/publish_properties_test.mbt`）：三项编码边界/往返/精确错误
+    文本、0x26 重复与 40 条顺序保持、PUBLISH 5.0 带三项属性字节与往返、七项同帧、
+    重复/非法帧拒绝、默认 3.1.1/5.0 字节不变、with_packet_id/with_dup 保留；四后端
+    各 +13（native 410→423、wasm 336→349、wasm-gc 325→338、js 325→338）。
+  - 真实 **Mosquitto 2.1.4**（`examples/live_mqtt5_publish_properties` +
+    `scripts/check_mqtt5_publish_properties.py`，**不使用桩 broker**）：5.0 PUBLISH 带
+    `0x01=1`、`0x03=application/json;charset=utf-8`、5 条 `0x26`
+    （`trace-id=abc-123`、`seq=1`、`color=red`、`seq=2`、`color=blue`，含同名重复），
+    并与 `0x08`/`0x09` 同帧；订阅端读回
+    `payload_format_indicator=1 content_type=application/json;charset=utf-8
+    user_properties=5 props_bytes=137`，User Property 顺序
+    `trace-id=abc-123|seq=1|color=red|seq=2|color=blue` 原样；无属性 PUBLISH
+    `props_bytes=0`；broker 对三项属性未丢弃/改写；本机摘要
+    `MQTT5_PUBLISH_PROPS executed=14 passed=14 failed=0`，退出码 0；证据
+    `docs/evidence/2026-12-18-publish-properties/`。真实链路只验证转发原样到达与顺序；
+    `0x01=1` 非法载荷的 broker 校验、向 broker 发非法属性观察断连未构造（白盒覆盖），
+    已如实写明。
+  - CI `mqtt5-interop` job 增加 `Run MQTT 5.0 publish properties harness against
+    Mosquitto` step，日志 `/tmp/mqtt5-publish-properties.log` 进同一 artifact，无 `|| true`。
+
+### 变更
+
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Payload Format Indicator /
+  Content Type / User Property 从「仅 Will 侧」扩为「PUBLISH 与 Will 双侧」（0.7.9
+  第七段）；`Request Problem Information` 与其余 M5.3 继续列待补；ROADMAP 台账补一行、
+  待补清单更新；README / README_EN / DELIVERY 版本锚点与测试数同步到 0.7.9。
+- 边界不变：未改 `protocol/*_at_level` 既有 3.1.1 行为；未铺 5.0 全量属性；高层
+  `client/` `core/` `browser/` `async/` 仍只走 3.1.1；不做 AUTH 报文与共享订阅；未删
+  证据目录。
+- **没做清单（本轮未覆盖）**：Request Problem Information、AUTH 报文、共享订阅、其余
+  5.0 属性语义（Receive Maximum / Maximum Packet Size / Topic Alias / Reason String /
+  Assigned Client Identifier / Server Keep Alive / Authentication Method / Data）、
+  5.0 路径 QoS2（3.1.1 既有 QoS2 不变）、认证类属性；全量 reason code / 全量属性一次性
+  铺开永久不做。
+
 ## [0.7.8] - 2026-12-17
 
 ### 新增

@@ -1,0 +1,34 @@
+# broker: C:\Program Files\mosquitto\mosquitto.exe
+# mosquitto version: 2.1.4
+# port: 53625 (127.0.0.1 loopback only)
+# collected_at: 2026-12-18T06:01:55+08:00
+--- broker -v log ---
+1797544916: mosquitto version 2.1.4 starting
+1797544916: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-pubprops-evidence-mmjw3l_j\moon-mqtt5-pubprops-evidence-121340.conf.
+1797544916: Bridge support available.
+1797544916: Persistence support available.
+1797544916: TLS support available.
+1797544916: TLS-PSK support available.
+1797544916: Websockets support available.
+1797544916: Opening ipv4 listen socket on port 53625.
+1797544916: mosquitto version 2.1.4 running
+1797544916: New connection from 127.0.0.1:53626 on port 53625.
+1797544916: New client connected from 127.0.0.1:53626 as moon-mqtt5-pubprops-sub-1797544916693 (p5, c1, k60).
+1797544916: No will message specified.
+1797544916: Sending CONNACK to moon-mqtt5-pubprops-sub-1797544916693 (0, 0)
+1797544916: Received SUBSCRIBE from moon-mqtt5-pubprops-sub-1797544916693
+1797544916: 	moon/mqtt5/pubprops/# (QoS 1)
+1797544916: moon-mqtt5-pubprops-sub-1797544916693 1 moon/mqtt5/pubprops/#
+1797544916: Sending SUBACK to moon-mqtt5-pubprops-sub-1797544916693
+1797544916: New connection from 127.0.0.1:53627 on port 53625.
+1797544916: New client connected from 127.0.0.1:53627 as moon-mqtt5-pubprops-pub-1797544916693 (p5, c1, k60).
+1797544916: No will message specified.
+1797544916: Sending CONNACK to moon-mqtt5-pubprops-pub-1797544916693 (0, 0)
+1797544916: Received PUBLISH from moon-mqtt5-pubprops-pub-1797544916693 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/with', ... (16 bytes))
+1797544916: Sending PUBLISH to moon-mqtt5-pubprops-sub-1797544916693 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/with', ... (16 bytes))
+1797544916: Received PUBLISH from moon-mqtt5-pubprops-pub-1797544916693 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/plain', ... (14 bytes))
+1797544916: Sending PUBLISH to moon-mqtt5-pubprops-sub-1797544916693 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/plain', ... (14 bytes))
+1797544916: Received DISCONNECT from moon-mqtt5-pubprops-pub-1797544916693
+1797544916: Client moon-mqtt5-pubprops-pub-1797544916693 [127.0.0.1:53627] disconnected.
+1797544916: Received DISCONNECT from moon-mqtt5-pubprops-sub-1797544916693
+1797544916: Client moon-mqtt5-pubprops-sub-1797544916693 [127.0.0.1:53626] disconnected.

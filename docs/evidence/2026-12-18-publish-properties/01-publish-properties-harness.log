@@ -1,0 +1,63 @@
+# command: python scripts/check_mqtt5_publish_properties.py
+# collected_at: 2026-12-18T06:01:55+08:00
+exit_code: 0
+--- stdout ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-pubprops-4ww6vmnq\moon-mqtt5-pubprops-117752.conf
+PASS broker-started :: port=53620 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-pubprops-sub-1797544916143 host=127.0.0.1:53620 level=5
+SUBSCRIBE filter=moon/mqtt5/pubprops/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-pubprops-pub-1797544916143 host=127.0.0.1:53620 level=5
+PUBLISH_SENT topic=moon/mqtt5/pubprops/with payload=pubprops-payload payload_format_indicator=1 content_type=application/json;charset=utf-8 user_properties=5 response_topic=moon/mqtt5/pubprops/reply/1 correlation_data=cafe0102
+PUBLISH_SENT topic=moon/mqtt5/pubprops/plain payload=pubprops-plain payload_format_indicator=absent content_type=absent user_properties=0 response_topic=absent correlation_data=absent
+RECV topic=moon/mqtt5/pubprops/with payload=pubprops-payload payload_format_indicator=1 content_type=application/json;charset=utf-8 user_properties=5 props_bytes=137
+USER_PROPERTIES_ORDER trace-id=abc-123|seq=1|color=red|seq=2|color=blue
+CHECK payload_format_indicator_exact=true content_type_exact=true user_properties_order_exact=true response_topic_exact=true correlation_data_exact=true
+RECV topic=moon/mqtt5/pubprops/plain payload=pubprops-plain payload_format_indicator=absent content_type=absent user_properties=0 props_bytes=0
+ABSENT_CHECK payload_format_indicator_absent=true content_type_absent=true user_properties_empty=true response_topic_absent=true correlation_data_absent=true
+DISCONNECT level=5 reason=0x00
+DONE publish_properties
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-suback
+PASS publish-with-publish-properties
+PASS publish-without-properties
+PASS recv-publish-properties-exact
+PASS user-properties-order-preserved
+PASS publish-properties-check-flags
+PASS recv-plain-properties-absent
+PASS plain-absence-flags
+PASS done-line
+---- broker log (last 25 lines) ----
+broker: 1797544915: TLS support available.
+broker: 1797544915: TLS-PSK support available.
+broker: 1797544915: Websockets support available.
+broker: 1797544915: Opening ipv4 listen socket on port 53620.
+broker: 1797544915: mosquitto version 2.1.4 running
+broker: 1797544916: New connection from 127.0.0.1:53621 on port 53620.
+broker: 1797544916: New client connected from 127.0.0.1:53621 as moon-mqtt5-pubprops-sub-1797544916143 (p5, c1, k60).
+broker: 1797544916: No will message specified.
+broker: 1797544916: Sending CONNACK to moon-mqtt5-pubprops-sub-1797544916143 (0, 0)
+broker: 1797544916: Received SUBSCRIBE from moon-mqtt5-pubprops-sub-1797544916143
+broker: 1797544916: 	moon/mqtt5/pubprops/# (QoS 1)
+broker: 1797544916: moon-mqtt5-pubprops-sub-1797544916143 1 moon/mqtt5/pubprops/#
+broker: 1797544916: Sending SUBACK to moon-mqtt5-pubprops-sub-1797544916143
+broker: 1797544916: New connection from 127.0.0.1:53622 on port 53620.
+broker: 1797544916: New client connected from 127.0.0.1:53622 as moon-mqtt5-pubprops-pub-1797544916143 (p5, c1, k60).
+broker: 1797544916: No will message specified.
+broker: 1797544916: Sending CONNACK to moon-mqtt5-pubprops-pub-1797544916143 (0, 0)
+broker: 1797544916: Received PUBLISH from moon-mqtt5-pubprops-pub-1797544916143 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/with', ... (16 bytes))
+broker: 1797544916: Sending PUBLISH to moon-mqtt5-pubprops-sub-1797544916143 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/with', ... (16 bytes))
+broker: 1797544916: Received PUBLISH from moon-mqtt5-pubprops-pub-1797544916143 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/plain', ... (14 bytes))
+broker: 1797544916: Sending PUBLISH to moon-mqtt5-pubprops-sub-1797544916143 (d0, q0, r0, m0, 'moon/mqtt5/pubprops/plain', ... (14 bytes))
+broker: 1797544916: Received DISCONNECT from moon-mqtt5-pubprops-pub-1797544916143
+broker: 1797544916: Client moon-mqtt5-pubprops-pub-1797544916143 [127.0.0.1:53622] disconnected.
+broker: 1797544916: Received DISCONNECT from moon-mqtt5-pubprops-sub-1797544916143
+broker: 1797544916: Client moon-mqtt5-pubprops-sub-1797544916143 [127.0.0.1:53621] disconnected.
+PASS broker-saw-with-topic
+PASS broker-saw-plain-topic
+MQTT5_PUBLISH_PROPS executed=14 passed=14 failed=0

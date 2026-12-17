@@ -22,6 +22,15 @@ pub struct PublishPacket {
   /// MQTT 5.0 PUBLISH 属性里的 Correlation Data（0x09，binary）。
   /// None 表示属性缺席；Some 时编码写 0x09。
   correlation_data : Array[Int32]?
+  /// MQTT 5.0 PUBLISH 属性里的 Payload Format Indicator（0x01，0/1）。
+  /// None 表示属性缺席；Some(0/1) 时编码写 0x01 + 1 字节；其它值编码时 abort。
+  payload_format_indicator : Int32?
+  /// MQTT 5.0 PUBLISH 属性里的 Content Type（0x03，UTF-8）。
+  /// None 表示属性缺席；Some 时编码写 0x03。
+  content_type : String?
+  /// MQTT 5.0 PUBLISH 属性里的 User Property（0x26，UTF-8 键值对）。
+  /// 可重复且必须保序；未带该属性时为空数组。
+  user_properties : Array[(String, String)]
 }
 
 ///|
@@ -45,6 +54,9 @@ pub fn PublishPacket::new(
     message_expiry_interval: 0U,
     response_topic: None,
     correlation_data: None,
+    payload_format_indicator: None,
+    content_type: None,
+    user_properties: [],
   }
 }
 
@@ -65,6 +77,9 @@ pub fn PublishPacket::with_packet_id(
     message_expiry_interval: pkt.message_expiry_interval,
     response_topic: pkt.response_topic,
     correlation_data: pkt.correlation_data,
+    payload_format_indicator: pkt.payload_format_indicator,
+    content_type: pkt.content_type,
+    user_properties: pkt.user_properties,
   }
 }
 
@@ -85,6 +100,9 @@ pub fn PublishPacket::with_dup(
     message_expiry_interval: pkt.message_expiry_interval,
     response_topic: pkt.response_topic,
     correlation_data: pkt.correlation_data,
+    payload_format_indicator: pkt.payload_format_indicator,
+    content_type: pkt.content_type,
+    user_properties: pkt.user_properties,
   }
 }
 
@@ -116,6 +134,42 @@ pub fn PublishPacket::with_correlation_data(
   data : Array[Int32],
 ) -> PublishPacket {
   return { ..self, correlation_data: Some(data), }
+}
+
+///|
+/// 设置 MQTT 5.0 Payload Format Indicator（0x01，0 或 1）。
+/// 3.1.1（level 4）带该属性编码时 abort；默认 None 与旧输出逐字节相同。
+pub fn PublishPacket::with_payload_format_indicator(
+  self : PublishPacket,
+  value : Int32,
+) -> PublishPacket {
+  return { ..self, payload_format_indicator: Some(value), }
+}
+
+///|
+/// 设置 MQTT 5.0 Content Type（0x03，UTF-8）。
+/// 3.1.1（level 4）带该属性编码时 abort；默认 None 与旧输出逐字节相同。
+pub fn PublishPacket::with_content_type(
+  self : PublishPacket,
+  value : String,
+) -> PublishPacket {
+  return { ..self, content_type: Some(value), }
+}
+
+///|
+/// 追加一条 MQTT 5.0 User Property（0x26，UTF-8 键值对）；多条按调用顺序编码/解码。
+/// 3.1.1（level 4）带该属性编码时 abort；默认空数组与旧输出逐字节相同。
+pub fn PublishPacket::with_user_property(
+  self : PublishPacket,
+  name : String,
+  value : String,
+) -> PublishPacket {
+  let props : Array[(String, String)] = []
+  for p in self.user_properties {
+    props.push(p)
+  }
+  props.push((name, value))
+  return { ..self, user_properties: props, }
 }
 
 ///|
@@ -153,6 +207,18 @@ pub fn encode_publish_at_level(
       Some(_) => abort("mqtt: correlation data requires MQTT 5.0 level 5")
       None => ()
     }
+    match pkt.payload_format_indicator {
+      Some(_) =>
+        abort("mqtt: payload format indicator requires MQTT 5.0 level 5")
+      None => ()
+    }
+    match pkt.content_type {
+      Some(_) => abort("mqtt: content type requires MQTT 5.0 level 5")
+      None => ()
+    }
+    if pkt.user_properties.length() > 0 {
+      abort("mqtt: user property requires MQTT 5.0 level 5")
+    }
   }
   // §3.3.2.1：topic name 不合法（空串 / 通配符 / NUL）在解码侧本来就拒；
   // PublishPacket 是公开类型，库外直接构造时编码侧也要同一道守卫，避免把 broker
@@ -166,14 +232,37 @@ pub fn encode_publish_at_level(
   if pkt.qos != QoS::AtMostOnce {
     body.push_u16(pkt.packet_id)
   }
-  // 5.0：topic（与 packet id）之后是 Properties。默认空/0/None 仍写长度 0；
-  // 按固定顺序写 0x02 Message Expiry、0x08 Response Topic、0x09 Correlation Data。
+  // 5.0：topic（与 packet id）之后是 Properties。默认空/0/None/[] 仍写长度 0；
+  // 按固定顺序写 0x01 Payload Format Indicator、0x02 Message Expiry、0x03 Content Type、
+  // 0x08 Response Topic、0x09 Correlation Data、0x26 User Property（可多条保序）。
   if level == MQTT_5_LEVEL {
     let props = ByteWriter::new()
+    match pkt.payload_format_indicator {
+      Some(v) =>
+        match encode_payload_format_indicator(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
     if pkt.message_expiry_interval != 0U {
       for b in encode_message_expiry_interval(pkt.message_expiry_interval) {
         props.push_byte(b)
       }
+    }
+    match pkt.content_type {
+      Some(t) =>
+        match encode_content_type(t) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
     }
     match pkt.response_topic {
       Some(t) =>
@@ -196,6 +285,15 @@ pub fn encode_publish_at_level(
           Err(e) => abort("mqtt: " + e)
         }
       None => ()
+    }
+    for pair in pkt.user_properties {
+      match encode_user_property(pair.0, pair.1) {
+        Ok(raw) =>
+          for b in raw {
+            props.push_byte(b)
+          }
+        Err(e) => abort("mqtt: " + e)
+      }
     }
     for b in encode_properties(props.bytes()) {
       body.push_byte(b)
@@ -311,22 +409,29 @@ pub fn decode_publish_at_level(
               for i in pos..<end {
                 payload.push(data[i])
               }
-              // M5.3：PUBLISH Properties 里 0x02 Message Expiry Interval、0x0B
-              // Subscription Identifier、0x08 Response Topic 与 0x09 Correlation
-              // Data 暴露给上层；首位不是这些已知属性时保持 M5.2 原样透传，
+              // M5.3：PUBLISH Properties 里 0x01 Payload Format Indicator、0x02
+              // Message Expiry Interval、0x03 Content Type、0x08 Response Topic、
+              // 0x09 Correlation Data、0x0B Subscription Identifier 与 0x26 User
+              // Property 暴露给上层；首位不是这些已知属性时保持 M5.2 原样透传，
               // 不破坏旧行为。
               let mut expiry : UInt32 = 0U
               let mut ids : Array[Int32] = []
               let mut response_topic : String? = None
               let mut correlation_data : Array[Int32]? = None
+              let mut pfi : Int32? = None
+              let mut content_type : String? = None
+              let mut user_properties : Array[(String, String)] = []
               if level == MQTT_5_LEVEL && props.length() > 0 {
                 match decode_publish_properties_subset(props) {
                   Err(e) => return Err(e)
-                  Ok((exp, parsed_ids, rt, cd)) => {
-                    expiry = exp
-                    ids = parsed_ids
-                    response_topic = rt
-                    correlation_data = cd
+                  Ok(subset) => {
+                    expiry = subset.message_expiry_interval
+                    ids = subset.subscription_identifiers
+                    response_topic = subset.response_topic
+                    correlation_data = subset.correlation_data
+                    pfi = subset.payload_format_indicator
+                    content_type = subset.content_type
+                    user_properties = subset.user_properties
                   }
                 }
               }
@@ -343,6 +448,9 @@ pub fn decode_publish_at_level(
                     message_expiry_interval: expiry,
                     response_topic,
                     correlation_data,
+                    payload_format_indicator: pfi,
+                    content_type,
+                    user_properties,
                   },
                   props,
                 ),
@@ -533,6 +641,9 @@ test "encode_publish qos0" {
     message_expiry_interval: 0U,
     response_topic: None,
     correlation_data: None,
+    payload_format_indicator: None,
+    content_type: None,
+    user_properties: [],
   }
   let bytes = encode_publish(pkt)
   // body: topic "a/b"(00 02 61 2F 62)=5 + payload 01 02 03=3 → rlen=8
@@ -561,6 +672,9 @@ test "encode_publish qos1 with packet id" {
     message_expiry_interval: 0U,
     response_topic: None,
     correlation_data: None,
+    payload_format_indicator: None,
+    content_type: None,
+    user_properties: [],
   }
   let bytes = encode_publish(pkt)
   // 0x32 (qos1 flag=0x02)
@@ -588,6 +702,9 @@ test "publish roundtrip" {
     message_expiry_interval: 0U,
     response_topic: None,
     correlation_data: None,
+    payload_format_indicator: None,
+    content_type: None,
+    user_properties: [],
   }
   let bytes = encode_publish(pkt)
   match decode_publish(bytes) {

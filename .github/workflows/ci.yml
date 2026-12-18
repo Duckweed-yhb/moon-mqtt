@@ -748,7 +748,17 @@ jobs:
         run: |
           set -o pipefail
           python3 scripts/check_mqtt5_flow_control.py 2>&1 | tee /tmp/mqtt5-flow-control.log
-          grep -qF -- "MQTT5_FLOW_CONTROL executed=28 passed=28 failed=0" /tmp/mqtt5-flow-control.log
+          # runner 的 apt Mosquitto 是 2.0.x：只回 0x21，不回 0x27。0x27 缺席时
+          # “超出对端上限”构造不出来，harness 记 SKIP 而不是 PASS，所以这里只接受两种
+          # 精确形状（42 项里 no-0x27 那两个计 skip），且 skip 必须带原因。
+          grep -Eq "MQTT5_FLOW_CONTROL executed=(29 passed=29 skipped=0|30 passed=28 skipped=2) failed=0" /tmp/mqtt5-flow-control.log
+          if grep -q "skipped=2 failed=0" /tmp/mqtt5-flow-control.log; then
+            grep -qF -- "SKIP connack-flow-control-observed :: peer omits 0x27" /tmp/mqtt5-flow-control.log
+            grep -qF -- "SKIP oversize-publish-rejected :: peer sends no 0x27" /tmp/mqtt5-flow-control.log
+            echo "::notice::this broker sends no 0x27 Maximum Packet Size; oversize refusal is covered by the local Mosquitto 2.1.4 evidence run (docs/evidence/2026-12-18-flow-control), not by this job"
+          else
+            grep -qF -- "passed=29 skipped=0" /tmp/mqtt5-flow-control.log
+          fi
       - name: Upload MQTT 5.0 interop logs on failure
         if: failure()
         uses: actions/upload-artifact@v4

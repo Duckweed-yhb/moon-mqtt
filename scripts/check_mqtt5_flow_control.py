@@ -17,7 +17,10 @@
    - 发布方构造超过对端 Maximum Packet Size 的 PUBLISH，确认 `plan_outgoing_publish`
      返回明确错误且 broker 日志没有看到该主题（③）；随后小 QoS0 仍能发送；
 3. 同时核对客户端输出与真实 broker 日志；打印
-   `MQTT5_FLOW_CONTROL executed=... passed=... failed=...`；任一失败退出码 1。
+   `MQTT5_FLOW_CONTROL executed=... passed=... skipped=... failed=...`；任一失败退出码 1。
+   对端能力不足的检查记 SKIP（不等于 PASS）：Mosquitto 2.0.x（Ubuntu 24.04 的 apt 包）
+   只在 CONNACK 回 0x21、不回 0x27，此时「0x27 已宣告」与「超对端上限拒发」两项
+   按缺席即不限制处理，如实记为 SKIP 并打印原因，不计入 passed。
 
 规范依据：MQTT 5.0 §3.1.2.11.3（CONNECT 0x21）、§3.1.2.11.4（CONNECT 0x27）、
 §3.2.2.3.3（CONNACK 0x21）、§3.2.2.3.6（CONNACK 0x27）、§3.3.4（超限 0x93）与
@@ -64,6 +67,7 @@ class Checker:
     def __init__(self) -> None:
         self.executed = 0
         self.passed = 0
+        self.skipped = 0
         self.failed = 0
         self.first_failure = ""
 
@@ -79,11 +83,24 @@ class Checker:
             print(f"FAIL {name}" + (f" :: {detail}" if detail else ""), flush=True)
         return condition
 
+    def skip(self, name: str, reason: str) -> None:
+        """Record a check the peer cannot make constructible.
+
+        A skipped check is neither passed nor failed: the peer (here Mosquitto)
+        does not offer the property or behaviour the check needs, so the run
+        stays green only while the reason is printed and the summary counts it
+        as skipped rather than passed.
+        """
+        self.executed += 1
+        self.skipped += 1
+        print(f"SKIP {name} :: {reason}", flush=True)
+
 
 def finish(checker: Checker) -> int:
     print(
         f"MQTT5_FLOW_CONTROL executed={checker.executed} "
-        f"passed={checker.passed} failed={checker.failed}",
+        f"passed={checker.passed} skipped={checker.skipped} "
+        f"failed={checker.failed}",
         flush=True,
     )
     if checker.failed > 0 and checker.first_failure:
@@ -143,7 +160,9 @@ def main() -> int:
             "FAIL mosquitto-not-found :: set MOON_MQTT_MOSQUITTO or install mosquitto 2.x",
             flush=True,
         )
-        print("MQTT5_FLOW_CONTROL executed=1 passed=0 failed=1", flush=True)
+        print(
+            "MQTT5_FLOW_CONTROL executed=1 passed=0 skipped=0 failed=1", flush=True
+        )
         return 1
     print(f"broker: {mosquitto}", flush=True)
     print(sandbox_summary(mosquitto), flush=True)
@@ -269,11 +288,28 @@ def main() -> int:
                     f"printed_maximum_packet_size={printed_mps}"
                 ),
             )
+        # Mosquitto 2.0.x（Ubuntu 24.04 的 apt 包）只在 CONNACK 里回 0x21，不回 0x27。
+        # 0x27 缺席按规范就是“对端不限制报文大小”，此时构造不出“超出对端上限”，
+        # 记 SKIP 并写明原因：不能算 PASS（没验证到），也不算 FAIL（对端没做错）。
+        # Receive Maximum 必须真的宣告，否则后面的配额/节流测量失去对象。
         checker.check(
-            "connack-flow-control-observed",
-            observed_rm is not None and observed_mps is not None,
-            f"broker_receive_maximum={observed_rm} broker_maximum_packet_size={observed_mps}",
+            "connack-receive-maximum-observed",
+            observed_rm is not None,
+            f"broker_receive_maximum={observed_rm}",
         )
+        if observed_mps is None:
+            checker.skip(
+                "connack-flow-control-observed",
+                f"peer omits 0x27 Maximum Packet Size "
+                f"(broker_receive_maximum={observed_rm}); absence means no peer limit",
+            )
+        else:
+            checker.check(
+                "connack-flow-control-observed",
+                True,
+                f"broker_receive_maximum={observed_rm} "
+                f"broker_maximum_packet_size={observed_mps}",
+            )
         checker.check(
             "subscriber-suback",
             "SUBSCRIBE filter=moon/mqtt5/flowcontrol/data packet_id=1 accepted=true" in out,
@@ -317,11 +353,23 @@ def main() -> int:
             "SERVER_INFLIGHT observed_max_unacked=1 limit=1 within_limit=true" in out,
         )
         # ③ 超过对端 Maximum Packet Size 的 PUBLISH 被拒发
+        # 对端没宣告 0x27 就没有可比的上限，实用程序会打 OVERSIZE_SKIPPED；此时记 SKIP
+        # 并把“客户端没发出去”这件事照常核（示例没尝试发送，broker 自然看不到该主题）。
         over = re.search(
             r"OVERSIZE_REJECT limit=(\d+) size=(\d+) rejected=true error=(.+)",
             out,
         )
-        if over is None:
+        if observed_mps is None:
+            checker.check(
+                "oversize-skipped-because-peer-limit-absent",
+                "OVERSIZE_SKIPPED broker_maximum_packet_size=absent" in out,
+                "example must print the skip marker instead of attempting the send",
+            )
+            checker.skip(
+                "oversize-publish-rejected",
+                "peer sends no 0x27, so no peer packet-size limit exists to exceed",
+            )
+        elif over is None:
             checker.check("oversize-publish-rejected", False, "missing OVERSIZE_REJECT line")
         else:
             limit = int(over.group(1))

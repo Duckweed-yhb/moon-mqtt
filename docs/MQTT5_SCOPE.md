@@ -38,7 +38,7 @@ M5.3 其余项是**待补**；永久不做项是
 「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
 M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态（2026-12-18，0.7.11）
+## 当前状态（2026-12-18，0.7.12；0.7.12 仅改 flow-control harness 的 SKIP 语义与 CI 断言，能力面同 0.7.11）
 
 - **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
   level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。

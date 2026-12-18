@@ -118,3 +118,21 @@
   Identifier、Server Keep Alive、Authentication Method / Data、AUTH、共享订阅、
   5.0 路径 QoS2、认证类属性；全量 reason code / 全量属性一次性铺开永久不做。高层
   `client/` `core/` 仍只走 3.1.1。
+
+## 0.7.12 补记（2026-12-18）
+
+本目录的 `01-flow-control-harness.log` 是 0.7.11 时的 28 项全通过记录（本机 Mosquitto
+2.1.4），保持原样不改。0.7.11 发布后 GitHub runner 的同名作业变红，原因是 runner 用 apt
+装的 Mosquitto 是 2.0.x，CONNACK 只回 0x21、不回 0x27，harness 把「对端未宣告 0x27」
+判成 FAIL。0.7.12 的处置：
+
+- `scripts/check_mqtt5_flow_control.py` 新增 SKIP 语义：`connack-flow-control-observed`
+  与 `oversize-publish-rejected` 在对端无 0x27 时记 SKIP 并打印缺席即不限制的原因；
+  `connack-receive-maximum-observed` 成为新的硬检查（0x21 必须真被宣告）。
+- 摘要行变为 `executed=… passed=… skipped=… failed=…`；本机 Mosquitto 2.1.4 重跑为
+  `executed=29 passed=29 skipped=0 failed=0`（新增的 0x21 硬检查通过，0x27=2000000 仍在）。
+- CI 只接受两种精确形状：29/29/skipped=0（对端回 0x27）或 30/28/skipped=2（对端不回 0x27），
+  且 skipped=2 时必须存在两条带原因的 SKIP 行。
+
+因此本目录的证据依旧是 Mosquitto 2.1.4 的超尺寸拒发实测；runner 上 2.0.x 的跑法是把
+该子项如实标为未验证，而不是把它算成通过。

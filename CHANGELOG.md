@@ -2,6 +2,39 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.12] - 2026-12-18
+
+**为什么发这一版**：0.7.11 的 `mqtt5-interop` 作业在 GitHub runner 上变红。原因不是库代码，
+而是 runner 用 apt 装的 Mosquitto 是 2.0.x，CONNACK 只回 `0x21` Receive Maximum、不回
+`0x27` Maximum Packet Size；harness 原来的两项断言把「对端没宣告 0x27」判成失败。0.7.11
+本机 Mosquitto 2.1.4 的 28/28 仍然成立，本轮只把「对端能力不足」与「实现出错」分开。
+
+### 变更（仅 harness、CI 与文档，库代码未改）
+
+- `scripts/check_mqtt5_flow_control.py`：`Checker` 新增 `skipped` 计数与 `skip()`，摘要行变为
+  `MQTT5_FLOW_CONTROL executed=… passed=… skipped=… failed=…`；`SKIP` 既不算 PASS 也不算 FAIL。
+- 新增硬检查 `connack-receive-maximum-observed`：`0x21` 必须真被对端宣告（后续配额与节流测量
+  的对象），缺席照旧 FAIL。
+- `connack-flow-control-observed`：对端不宣告 `0x27` 时记 SKIP 并打印
+  `peer omits 0x27 Maximum Packet Size …; absence means no peer limit`（缺席即不限制是规范语义，
+  不能算通过）。
+- 超尺寸分支：对端无 `0x27` 时改为核 `OVERSIZE_SKIPPED broker_maximum_packet_size=absent`
+  （示例确实没尝试发送），`oversize-publish-rejected` 记 SKIP 并注明
+  `peer sends no 0x27, so no peer packet-size limit exists to exceed`；有 `0x27` 时仍按原
+  `OVERSIZE_REJECT limit=… size=… rejected=true error=…` 严格核对。
+- `.github/workflows/ci.yml`：flow control step 的断言从固定 `28 passed=28` 改为只接受两种精确形状
+  ——`executed=29 passed=29 skipped=0`（对端回 0x27，本机 Mosquitto 2.1.4）或
+  `executed=30 passed=28 skipped=2`（对端不回 0x27，Ubuntu 24.04 apt 的 Mosquitto 2.0.18），
+  且 `skipped=2` 时必须存在两条带原因的 `SKIP` 行，并打一条 notice 指向本机 2.1.4 的超尺寸证据。
+
+### 实测
+
+- 本机 Mosquitto 2.1.4：`MQTT5_FLOW_CONTROL executed=29 passed=29 skipped=0 failed=0`，退出码 0
+  （新增的 `connack-receive-maximum-observed` 通过，`0x27=2000000` 仍在）。
+- 库代码、白盒测试与示例均未改动，四后端仍是 native 445 / wasm 371 / js 360 / wasm-gc 360。
+- 0.7.11 证据目录 `docs/evidence/2026-12-18-flow-control/` 保留原 28 项日志，并在 README 追加
+  一节说明 0.7.12 的 SKIP 语义与 CI broker 版本差异。
+
 ## [0.7.11] - 2026-12-18
 
 ### 新增

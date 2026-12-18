@@ -2,6 +2,86 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.11] - 2026-12-18
+
+### 新增
+
+- **MQTT 5.0 M5.3 第九段：Receive Maximum（CONNECT/CONNACK 0x21）与 Maximum Packet Size（CONNECT/CONNACK 0x27）**：
+  - 规范条款按 MQTT 5.0 OASIS Standard 原文核对（2026-12-18 取回
+    `https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html`）：
+    §3.1.2.11.3 CONNECT 0x21（Two Byte Integer，重复或 0 为 Protocol Error，
+    缺席默认 65,535，仅当前 Network Connection 有效，不限制 QoS 0）；
+    §3.1.2.11.4 CONNECT 0x27（Four Byte Integer，重复或 0 为 Protocol Error，
+    缺席不限制；报文大小是整个控制报文字节数 §2.1.4；`[MQTT-3.1.2-24]` Server 不得
+    发送超限报文、`[MQTT-3.1.2-25]` 过大报文 MUST 丢弃不发、超限用 DISCONNECT 0x95
+    Packet too large）；§3.2.2.3.3 / §3.2.2.3.6 CONNACK 同名属性（`[MQTT-3.2.2-15]`
+    Client 不得发送超限报文）；§3.3.4（`[MQTT-3.3.4-7]` / `[MQTT-3.3.4-9]` 未确认
+    QoS 1/2 不超过 Receive Maximum，`[MQTT-3.3.4-8]` / `[MQTT-3.3.4-10]` 不得因配额
+    延迟其它报文，超限用 DISCONNECT 0x93 Receive Maximum exceeded）；§4.9 Flow Control
+    （`[MQTT-4.9.0-1]` 初始配额为不超过 Receive Maximum 的非零值、`[MQTT-4.9.0-2]`
+    配额归零不得再发 QoS > 0、`[MQTT-4.9.0-3]` 继续处理其它报文；PUBACK / PUBCOMP
+    不论原因码与原因码 >= 0x80 的 PUBREC 加 1，不超过初始配额；不跨连接保留）。
+  - `protocol/flow_control.mbt`：`RECEIVE_MAXIMUM_ID = 0x21`、
+    `MAXIMUM_PACKET_SIZE_ID = 0x27`、`DEFAULT_RECEIVE_MAXIMUM = 65535`；
+    `encode_receive_maximum` / `decode_receive_maximum`（1..65535，0 非法：
+    `receive maximum out of range: 0 (expected 1..65535)`，重复/截断/未知 id 精确
+    错误文本）；`encode_maximum_packet_size` / `decode_maximum_packet_size`
+    （1..4294967295，0 非法：`maximum packet size out of range: 0 (expected 1..4294967295)`）；
+    `decode_flow_control_properties` / `decode_connect_flow_control` /
+    `decode_connack_flow_control`（混合属性段只跳过本仓已实现固定长度的
+    0x11/0x19/0x22/0x27，不猜其它 id）与四个单属性取回函数；
+    `FlowControlState`（本端 Receive Maximum / Maximum Packet Size 与对端两项分开）：
+    `plan_outgoing_publish` 按对端 Receive Maximum 限制在途 QoS 1/2 PUBLISH（超限
+    进入 FIFO 队列返回 `Queued`，不静默丢弃；QoS 0 不占配额；重复 packet id 拒绝；
+    报文超过对端 Maximum Packet Size 返回
+    `outgoing packet size N exceeds peer maximum packet size M` 且不发送、不占配额
+    不入队），`on_puback` / `on_pubcomp` / `on_pubrec_error` 释放配额后
+    `drain_ready` 按原顺序继续发送，`set_peer_limits` 更新对端上限后重新计算；
+    入站 `note_incoming_publish` 超本端 Receive Maximum 返回含 `0x93` 的明确错误，
+    `check_incoming_packet_size` 超本端 Maximum Packet Size 返回含
+    `0x95 packet too large` 的明确错误。
+  - `ConnectPacket` 增加 `receive_maximum : Int32?` 与 `maximum_packet_size : UInt32?`
+    及 `with_receive_maximum(value)` / `with_maximum_packet_size(value)`；
+    `encode_connect_at_level(…,5)` 在 0x22 之后依次写 0x21、0x27（与 0x11/0x19/0x22
+    同帧顺序 0x11→0x19→0x22→0x21→0x27），默认 None 仍 0x00 与 0.7.10 逐字节相同；
+    level 4 带该属性 abort。
+  - 白盒 9 条（`protocol/flow_control_test.mbt`）：0 值/越界/截断/重复/未知 id 精确
+    错误文本、CONNECT/CONNACK 5.0 字节与混合段解码、缺省语义、配额上限 2 时第 3 条
+    排队、QoS 0 不占配额、重复 packet id 拒绝、PUBACK/PUBCOMP/PUBREC>=0x80 释放后
+    `drain_ready` 继续、对端上限更新后重算、出站超尺寸精确边界（等于上限允许、超
+    1 字节拒绝且不入队不占状态）、入站 0x93/0x95 检查；四后端各 +9
+    （native 436→445、wasm 362→371、wasm-gc 351→360、js 351→360）。
+  - 真实 **Mosquitto 2.1.4**（`examples/live_mqtt5_flow_control` +
+    `scripts/check_mqtt5_flow_control.py`，**不使用桩 broker**）：①双方 5.0 CONNECT
+    带 0x21/0x27，CONNACK 属性段 11 字节 `22000a27001e8480210014` 解析出 0x21=20、
+    0x27=2000000，harness 独立解析 `props_hex` 与客户端打印一致；②订阅方本端
+    Receive Maximum=1 时 broker 只向订阅方发第 1 条 QoS1，第 2/3 条等 PUBACK 才发
+    （`INFLIGHT_WINDOW timeout_ms=500 frames_before_ack=1 server_exceeded=false`、
+    `SERVER_INFLIGHT observed_max_unacked=1 limit=1`，本地守卫
+    `INBOUND_GUARD ... second_rejected=true reason_has_0x93=true`）；③构造
+    `size=2000138` > `limit=2000000` 的 PUBLISH 被 `plan_outgoing_publish` 拒发，
+    broker 日志没有 `moon/mqtt5/flowcontrol/oversize` 主题，随后小 QoS0 仍可发；
+    本机摘要 `MQTT5_FLOW_CONTROL executed=28 passed=28 failed=0`，退出码 0；证据
+    `docs/evidence/2026-12-18-flow-control/`。未向真实 broker 构造超发 0x93 或超限
+    0x95 断连（合规 broker 未超发、客户端侧已拒发），已如实写明。
+  - CI `mqtt5-interop` job 增加 `Run MQTT 5.0 flow control harness against Mosquitto`
+    step，日志 `/tmp/mqtt5-flow-control.log` 进同一 artifact，断言用 `grep -qF --`，
+    无 `|| true`。
+
+### 变更
+
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Receive Maximum 与
+  Maximum Packet Size 从「未支持」改为已支持（0.7.11 第九段），`Reason String` 等
+  其余 M5.3 继续列待补；ROADMAP 台账补一行、待补清单更新；README / README_EN /
+  DELIVERY 版本锚点与测试数同步到 0.7.11。
+- 边界不变：未改 `protocol/*_at_level` 既有 3.1.1 行为；未铺 5.0 全量属性；高层
+  `client/` `core/` `browser/` `async/` 仍只走 3.1.1；不做 AUTH、共享订阅、
+  Reason String；未删证据目录。
+- **没做清单（本轮未覆盖）**：Reason String、Request Problem Information、Assigned
+  Client Identifier、Server Keep Alive、Authentication Method / Data、AUTH 报文、
+  共享订阅、5.0 路径 QoS2（3.1.1 既有 QoS2 不变）、认证类属性；全量 reason code /
+  全量属性一次性铺开永久不做。
+
 ## [0.7.10] - 2026-12-18
 
 ### 新增

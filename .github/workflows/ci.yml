@@ -628,7 +628,7 @@ jobs:
           grep -Eq "WEBSOCKET_INTEROP executed=1 ws=1" /tmp/websocket-interop.log
 
   mqtt5-interop:
-    name: MQTT 5.0 M5.1/M5.2/M5.3 negotiation, properties, fallback, session expiry, subscribe options, subscription identifier, will delay, message expiry, request/response properties, publish properties and topic alias
+    name: MQTT 5.0 M5.1/M5.2/M5.3 negotiation, properties, fallback, session expiry, subscribe options, subscription identifier, will delay, message expiry, request/response properties, publish properties, topic alias and flow control
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -673,6 +673,7 @@ jobs:
           moon build examples/live_mqtt5_request_response --target native
           moon build examples/live_mqtt5_publish_properties --target native
           moon build examples/live_mqtt5_topic_alias --target native
+          moon build examples/live_mqtt5_flow_control --target native
       # 铁律：这一步必须真跑。装不上就显式打 SKIP 并让步骤红——不许 || true 或吞错。
       - name: Install Mosquitto broker
         run: |
@@ -743,6 +744,11 @@ jobs:
           set -o pipefail
           python3 scripts/check_mqtt5_topic_alias.py 2>&1 | tee /tmp/mqtt5-topic-alias.log
           grep -Eq "MQTT5_TOPIC_ALIAS executed=[0-9]+ passed=[0-9]+ failed=0" /tmp/mqtt5-topic-alias.log
+      - name: Run MQTT 5.0 flow control harness against Mosquitto
+        run: |
+          set -o pipefail
+          python3 scripts/check_mqtt5_flow_control.py 2>&1 | tee /tmp/mqtt5-flow-control.log
+          grep -qF -- "MQTT5_FLOW_CONTROL executed=28 passed=28 failed=0" /tmp/mqtt5-flow-control.log
       - name: Upload MQTT 5.0 interop logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -759,4 +765,5 @@ jobs:
             /tmp/mqtt5-request-response.log
             /tmp/mqtt5-publish-properties.log
             /tmp/mqtt5-topic-alias.log
+            /tmp/mqtt5-flow-control.log
           if-no-files-found: warn

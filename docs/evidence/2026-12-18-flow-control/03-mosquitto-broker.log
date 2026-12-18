@@ -1,0 +1,40 @@
+# broker: C:\Program Files\mosquitto\mosquitto.exe -v (same run as 02-client.log)
+# collected_at: 2026-12-18T18:29:08+08:00
+1797589749: mosquitto version 2.1.4 starting
+1797589749: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-flowcontrol-evidence-kjvm9wyd\moon-mqtt5-flowcontrol-evidence-124812.conf.
+1797589749: Bridge support available.
+1797589749: Persistence support available.
+1797589749: TLS support available.
+1797589749: TLS-PSK support available.
+1797589749: Websockets support available.
+1797589749: Opening ipv4 listen socket on port 58033.
+1797589749: mosquitto version 2.1.4 running
+1797589749: New connection from 127.0.0.1:58042 on port 58033.
+1797589749: New client connected from 127.0.0.1:58042 as moon-mqtt5-flowcontrol-sub-1797589749842 (p5, c1, k60).
+1797589749: No will message specified.
+1797589749: Sending CONNACK to moon-mqtt5-flowcontrol-sub-1797589749842 (0, 0)
+1797589749: Received SUBSCRIBE from moon-mqtt5-flowcontrol-sub-1797589749842
+1797589749: 	moon/mqtt5/flowcontrol/data (QoS 1)
+1797589749: moon-mqtt5-flowcontrol-sub-1797589749842 1 moon/mqtt5/flowcontrol/data
+1797589749: Sending SUBACK to moon-mqtt5-flowcontrol-sub-1797589749842
+1797589749: New connection from 127.0.0.1:58043 on port 58033.
+1797589749: New client connected from 127.0.0.1:58043 as moon-mqtt5-flowcontrol-pub-1797589749842 (p5, c1, k60).
+1797589749: No will message specified.
+1797589749: Sending CONNACK to moon-mqtt5-flowcontrol-pub-1797589749842 (0, 0)
+1797589749: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589749842 (d0, q1, r0, m1, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+1797589749: Sending PUBLISH to moon-mqtt5-flowcontrol-sub-1797589749842 (d0, q1, r0, m1, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+1797589749: Sending PUBACK to moon-mqtt5-flowcontrol-pub-1797589749842 (m1, rc0)
+1797589749: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589749842 (d0, q1, r0, m2, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+1797589749: Sending PUBACK to moon-mqtt5-flowcontrol-pub-1797589749842 (m2, rc0)
+1797589749: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589749842 (d0, q1, r0, m3, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+1797589749: Sending PUBACK to moon-mqtt5-flowcontrol-pub-1797589749842 (m3, rc0)
+1797589750: Received PUBACK from moon-mqtt5-flowcontrol-sub-1797589749842 (Mid: 1, RC:0)
+1797589750: Sending PUBLISH to moon-mqtt5-flowcontrol-sub-1797589749842 (d0, q1, r0, m2, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+1797589750: Received PUBACK from moon-mqtt5-flowcontrol-sub-1797589749842 (Mid: 2, RC:0)
+1797589750: Sending PUBLISH to moon-mqtt5-flowcontrol-sub-1797589749842 (d0, q1, r0, m3, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+1797589750: Received PUBACK from moon-mqtt5-flowcontrol-sub-1797589749842 (Mid: 3, RC:0)
+1797589750: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589749842 (d0, q0, r0, m0, 'moon/mqtt5/flowcontrol/after', ... (12 bytes))
+1797589750: Received DISCONNECT from moon-mqtt5-flowcontrol-sub-1797589749842
+1797589750: Client moon-mqtt5-flowcontrol-sub-1797589749842 [127.0.0.1:58042] disconnected.
+1797589750: Received DISCONNECT from moon-mqtt5-flowcontrol-pub-1797589749842
+1797589750: Client moon-mqtt5-flowcontrol-pub-1797589749842 [127.0.0.1:58043] disconnected.

@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5_flow_control — MQTT 5.0 报文流控与尺寸协商（M5.3 第九段）探针。
+///
+/// 连真实 Mosquitto：5.0 CONNECT 带 Receive Maximum（0x21）与 Maximum Packet
+/// Size（0x27），核对 CONNACK 里服务端公布的两项；把本端 Receive Maximum 设小
+/// （1）观察服务端 QoS1 在途是否受控并在 PUBACK 后继续；再构造超过对端
+/// Maximum Packet Size 的 PUBLISH 确认被拒发、连接仍可用。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

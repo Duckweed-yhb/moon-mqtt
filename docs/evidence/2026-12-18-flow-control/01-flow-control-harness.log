@@ -1,0 +1,96 @@
+# command: python scripts/check_mqtt5_flow_control.py
+# collected_at: 2026-12-18T18:29:08+08:00
+exit_code: 0
+--- stdout ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-flowcontrol-t6pngk4f\moon-mqtt5-flowcontrol-121280.conf
+PASS broker-started :: port=58028 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-flowcontrol-sub-1797589748711 host=127.0.0.1:58028 level=5 receive_maximum=1 maximum_packet_size=65536
+CONNACK role=subscriber props_bytes=11 props_hex=22000a27001e8480210014 broker_receive_maximum=20 broker_maximum_packet_size=2000000
+FLOW_STATE role=subscriber local_receive_maximum=1 local_maximum_packet_size=65536 peer_receive_maximum=20 peer_maximum_packet_size=2000000 send_quota=20
+SUBSCRIBE filter=moon/mqtt5/flowcontrol/data packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-flowcontrol-pub-1797589748711 host=127.0.0.1:58028 level=5 receive_maximum=10 maximum_packet_size=65536
+CONNACK role=publisher props_bytes=11 props_hex=22000a27001e8480210014 broker_receive_maximum=20 broker_maximum_packet_size=2000000
+FLOW_STATE role=publisher local_receive_maximum=10 local_maximum_packet_size=65536 peer_receive_maximum=20 peer_maximum_packet_size=2000000 send_quota=20
+PUBLISH_SENT seq=1 topic=moon/mqtt5/flowcontrol/data payload=fc-1 packet_id=1
+PUBACK_RECV seq=1 packet_id=1 in_flight=0 send_quota=20
+PUBLISH_SENT seq=2 topic=moon/mqtt5/flowcontrol/data payload=fc-2 packet_id=2
+PUBACK_RECV seq=2 packet_id=2 in_flight=0 send_quota=20
+PUBLISH_SENT seq=3 topic=moon/mqtt5/flowcontrol/data payload=fc-3 packet_id=3
+PUBACK_RECV seq=3 packet_id=3 in_flight=0 send_quota=20
+RECV seq=1 topic=moon/mqtt5/flowcontrol/data payload=fc-1 packet_id=1 qos=1 unacked=1
+INBOUND_GUARD local_receive_maximum=1 unacked=1 second_rejected=true reason_has_0x93=true
+INFLIGHT_WINDOW timeout_ms=500 frames_before_ack=1 server_exceeded=false
+PUBACK_SENT seq=1 packet_id=1 unacked_after=0
+RECV seq=2 topic=moon/mqtt5/flowcontrol/data payload=fc-2 packet_id=2 qos=1 unacked=1
+PUBACK_SENT seq=2 packet_id=2 unacked_after=0
+RECV seq=3 topic=moon/mqtt5/flowcontrol/data payload=fc-3 packet_id=3 qos=1 unacked=1
+PUBACK_SENT seq=3 packet_id=3 unacked_after=0
+SERVER_INFLIGHT observed_max_unacked=1 limit=1 within_limit=true
+OVERSIZE_REJECT limit=2000000 size=2000138 rejected=true error=outgoing packet size 2000138 exceeds peer maximum packet size 2000000
+PUBLISH_AFTER_REJECT topic=moon/mqtt5/flowcontrol/after sent=true
+DISCONNECT level=5 reason=0x00
+DONE flow_control
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connect-declares-flow-control
+PASS publisher-connect-declares-flow-control
+PASS subscriber-connack-flow-control-consistent :: props_hex=22000a27001e8480210014 raw_0x21=20 raw_0x27=2000000 printed_receive_maximum=20 printed_maximum_packet_size=2000000
+PASS publisher-connack-flow-control-consistent :: props_hex=22000a27001e8480210014 raw_0x21=20 raw_0x27=2000000 printed_receive_maximum=20 printed_maximum_packet_size=2000000
+PASS connack-flow-control-observed :: broker_receive_maximum=20 broker_maximum_packet_size=2000000
+PASS subscriber-suback
+PASS publisher-sent-qos1-1
+PASS publisher-puback-1
+PASS publisher-sent-qos1-2
+PASS publisher-puback-2
+PASS publisher-sent-qos1-3
+PASS publisher-puback-3
+PASS subscriber-recv-1
+PASS subscriber-recv-2
+PASS subscriber-recv-3
+PASS inbound-receive-maximum-guard
+PASS inflight-window-server-respects-limit
+PASS server-inflight-within-limit
+PASS oversize-publish-rejected :: limit=2000000 size=2000138 error=outgoing packet size 2000138 exceeds peer maximum packet size 2000000
+PASS publish-after-reject-sent
+PASS done-line
+---- broker log (last 30 lines) ----
+broker: 1797589748: mosquitto version 2.1.4 running
+broker: 1797589748: New connection from 127.0.0.1:58029 on port 58028.
+broker: 1797589748: New client connected from 127.0.0.1:58029 as moon-mqtt5-flowcontrol-sub-1797589748711 (p5, c1, k60).
+broker: 1797589748: No will message specified.
+broker: 1797589748: Sending CONNACK to moon-mqtt5-flowcontrol-sub-1797589748711 (0, 0)
+broker: 1797589748: Received SUBSCRIBE from moon-mqtt5-flowcontrol-sub-1797589748711
+broker: 1797589748: 	moon/mqtt5/flowcontrol/data (QoS 1)
+broker: 1797589748: moon-mqtt5-flowcontrol-sub-1797589748711 1 moon/mqtt5/flowcontrol/data
+broker: 1797589748: Sending SUBACK to moon-mqtt5-flowcontrol-sub-1797589748711
+broker: 1797589748: New connection from 127.0.0.1:58030 on port 58028.
+broker: 1797589748: New client connected from 127.0.0.1:58030 as moon-mqtt5-flowcontrol-pub-1797589748711 (p5, c1, k60).
+broker: 1797589748: No will message specified.
+broker: 1797589748: Sending CONNACK to moon-mqtt5-flowcontrol-pub-1797589748711 (0, 0)
+broker: 1797589748: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589748711 (d0, q1, r0, m1, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+broker: 1797589748: Sending PUBLISH to moon-mqtt5-flowcontrol-sub-1797589748711 (d0, q1, r0, m1, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+broker: 1797589748: Sending PUBACK to moon-mqtt5-flowcontrol-pub-1797589748711 (m1, rc0)
+broker: 1797589748: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589748711 (d0, q1, r0, m2, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+broker: 1797589748: Sending PUBACK to moon-mqtt5-flowcontrol-pub-1797589748711 (m2, rc0)
+broker: 1797589748: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589748711 (d0, q1, r0, m3, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+broker: 1797589748: Sending PUBACK to moon-mqtt5-flowcontrol-pub-1797589748711 (m3, rc0)
+broker: 1797589749: Received PUBACK from moon-mqtt5-flowcontrol-sub-1797589748711 (Mid: 1, RC:0)
+broker: 1797589749: Sending PUBLISH to moon-mqtt5-flowcontrol-sub-1797589748711 (d0, q1, r0, m2, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+broker: 1797589749: Received PUBACK from moon-mqtt5-flowcontrol-sub-1797589748711 (Mid: 2, RC:0)
+broker: 1797589749: Sending PUBLISH to moon-mqtt5-flowcontrol-sub-1797589748711 (d0, q1, r0, m3, 'moon/mqtt5/flowcontrol/data', ... (4 bytes))
+broker: 1797589749: Received PUBACK from moon-mqtt5-flowcontrol-sub-1797589748711 (Mid: 3, RC:0)
+broker: 1797589749: Received PUBLISH from moon-mqtt5-flowcontrol-pub-1797589748711 (d0, q0, r0, m0, 'moon/mqtt5/flowcontrol/after', ... (12 bytes))
+broker: 1797589749: Received DISCONNECT from moon-mqtt5-flowcontrol-pub-1797589748711
+broker: 1797589749: Client moon-mqtt5-flowcontrol-pub-1797589748711 [127.0.0.1:58030] disconnected.
+broker: 1797589749: Received DISCONNECT from moon-mqtt5-flowcontrol-sub-1797589748711
+broker: 1797589749: Client moon-mqtt5-flowcontrol-sub-1797589748711 [127.0.0.1:58029] disconnected.
+PASS broker-saw-data-topic
+PASS broker-saw-three-qos1-publishes :: received_data_publishes_from_publisher=3
+PASS broker-did-not-see-oversize-topic
+PASS broker-saw-after-reject-topic
+MQTT5_FLOW_CONTROL executed=28 passed=28 failed=0

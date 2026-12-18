@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.10
+moon add Duckweed/moon-mqtt@0.7.11
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 436/436，Wasm 362/362，JavaScript 与 Wasm-GC 各 351/351。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 445/445，Wasm 371/371，JavaScript 与 Wasm-GC 各 360/360。
 
 ## 验证本地 WebSocket 链路
 
@@ -99,6 +99,14 @@ python scripts/check_mqtt5_topic_alias.py
 ```
 
 脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_topic_alias`：订阅方 5.0 CONNECT 带 Topic Alias Maximum（0x22）=5、发布方带 0x22=3，两者 CONNACK 属性段首位 `0x22 000a` = 10 被 `decode_leading_topic_alias_maximum` 读到；发布方按 client→server 映射表发送 4 条 PUBLISH（主题 A 带全名建立 alias 1 → 同主题仅别名 1 → 主题 B 带全名建立 alias 2 → 主题 A 复用 alias 1），broker 日志按完整主题名转发 request/request/other/request，订阅端还原 `restored_topics_exact=true`；同时 Mosquitto 2.1.4 向订阅方实际下发别名（`wire_alias=1/1/2/1`、`wire_topic_omitted=false/true/false/true`、`props_bytes=3`，`SERVER_TO_CLIENT_ALIAS observed=true`），即本机双向都有真实别名收发。本机摘要行 `MQTT5_TOPIC_ALIAS executed=20 passed=20 failed=0`，退出码 0，证据见 `docs/evidence/2026-12-18-topic-alias/`。规范条款按 §3.1.2.11.5（CONNECT 0x22）/ §3.2.2.3.8（CONNACK 0x22）/ §3.3.2.3.4（PUBLISH 0x23）/ §3.3.2.1（零长度主题名必须带别名）原文核对；非法别名、超上限、重复属性与 max=0 的真实 broker 拒绝未构造，由白盒 `protocol/topic_alias_test.mbt`（13 条）覆盖。
+
+## 验证 MQTT 5.0 Receive Maximum / Maximum Packet Size（M5.3 第九段）
+
+```sh
+python scripts/check_mqtt5_flow_control.py
+```
+
+脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_flow_control`：双方 5.0 CONNECT 带 Receive Maximum（0x21）与 Maximum Packet Size（0x27），CONNACK 属性段 11 字节 `22000a27001e8480210014` 解析出 0x21=20、0x27=2000000，harness 独立解析 `props_hex` 并与客户端 `decode_connack_flow_control` 打印一致；订阅方本端 Receive Maximum=1 时 broker 只向订阅方发第 1 条 QoS1，第 2/3 条等 PUBACK 才发（`INFLIGHT_WINDOW timeout_ms=500 frames_before_ack=1 server_exceeded=false`、`SERVER_INFLIGHT observed_max_unacked=1 limit=1`），本地守卫对第二条给出 0x93 拒绝（`INBOUND_GUARD local_receive_maximum=1 unacked=1 second_rejected=true reason_has_0x93=true`）；发布方构造 `size=2000138` > `limit=2000000` 的 PUBLISH 被 `plan_outgoing_publish` 拒发（`OVERSIZE_REJECT ... rejected=true`），broker `-v` 日志没有该主题，随后小 QoS0 仍可发。本机摘要行 `MQTT5_FLOW_CONTROL executed=28 passed=28 failed=0`，退出码 0，证据见 `docs/evidence/2026-12-18-flow-control/`。规范条款按 §3.1.2.11.3（CONNECT 0x21）/ §3.1.2.11.4（CONNECT 0x27）/ §3.2.2.3.3、§3.2.2.3.6（CONNACK 0x21/0x27）/ §3.3.4（0x93）/ §4.9 原文核对；未向真实 broker 构造超发 0x93 或超限 0x95 断连（合规 broker 未超发、客户端侧已拒发），由白盒 `protocol/flow_control_test.mbt`（9 条）覆盖。
 
 ## TLS 与双向 TLS 状态
 

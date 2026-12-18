@@ -19,6 +19,12 @@ pub struct ConnectPacket {
   /// MQTT 5.0 CONNECT Properties 里的 Topic Alias Maximum（0x22，客户端能接收的别名上限）。
   /// None 表示属性缺席（规范默认 0，不接受任何别名）；Some(0..65535) 时写入 0x22 + 2 字节。
   topic_alias_maximum : Int32?
+  /// MQTT 5.0 CONNECT Properties 里的 Receive Maximum（0x21，客户端愿意并发处理的
+  /// QoS 1/2 PUBLISH 上限）。None 表示缺席（规范默认 65535）；Some(1..65535) 时写 0x21。
+  receive_maximum : Int32?
+  /// MQTT 5.0 CONNECT Properties 里的 Maximum Packet Size（0x27，客户端能接受的报文
+  /// 最大字节数）。None 表示缺席（不限制）；Some(1..4294967295) 时写 0x27 + 4 字节。
+  maximum_packet_size : UInt32?
 }
 
 ///|
@@ -37,6 +43,8 @@ pub fn ConnectPacket::new(client_id : String) -> ConnectPacket {
     will_properties: WillProperties::new(),
     request_response_information: None,
     topic_alias_maximum: None,
+    receive_maximum: None,
+    maximum_packet_size: None,
   }
 }
 
@@ -119,6 +127,28 @@ pub fn ConnectPacket::with_topic_alias_maximum(
 }
 
 ///|
+/// 设置 5.0 CONNECT Properties 的 Receive Maximum（0x21，1..65535；0 非法）。
+/// 3.1.1（level 4）带该属性会在编码时 abort；默认 None（缺席默认 65535）与
+/// 旧输出逐字节相同。
+pub fn ConnectPacket::with_receive_maximum(
+  self : ConnectPacket,
+  value : Int32,
+) -> ConnectPacket {
+  { ..self, receive_maximum: Some(value), }
+}
+
+///|
+/// 设置 5.0 CONNECT Properties 的 Maximum Packet Size（0x27，1..4294967295；
+/// 0 非法）。3.1.1（level 4）带该属性会在编码时 abort；默认 None（不限制）与
+/// 旧输出逐字节相同。
+pub fn ConnectPacket::with_maximum_packet_size(
+  self : ConnectPacket,
+  value : UInt32,
+) -> ConnectPacket {
+  { ..self, maximum_packet_size: Some(value), }
+}
+
+///|
 /// 把 CONNECT 编码为完整报文（含固定头）。
 ///
 /// §3.1.3.1：client_id 为空时 clean_session 必须为 1，否则 broker 必须回
@@ -138,7 +168,9 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
 /// - 设置 `request_response_information` 时在 CONNECT Properties 写 0x19 属性
 ///   （0.7.8 M5.3 第六段）；
 /// - 设置 `topic_alias_maximum` 时在 CONNECT Properties 写 0x22 属性
-///   （0.7.10 M5.3 第八段）。
+///   （0.7.10 M5.3 第八段）；
+/// - 设置 `receive_maximum` / `maximum_packet_size` 时写 0x21 / 0x27 属性
+///   （0.7.11 M5.3 第九段，顺序接在既有属性之后）。
 ///
 /// 白名单外的属性不猜不铺开；`encode_will_properties` 只编六个白名单属性与
 /// 原样保留的 `unknown_raw`。
@@ -178,6 +210,14 @@ fn encode_connect_impl(
     }
     match pkt.topic_alias_maximum {
       Some(_) => abort("mqtt: topic alias maximum requires MQTT 5.0 level 5")
+      None => ()
+    }
+    match pkt.receive_maximum {
+      Some(_) => abort("mqtt: receive maximum requires MQTT 5.0 level 5")
+      None => ()
+    }
+    match pkt.maximum_packet_size {
+      Some(_) => abort("mqtt: maximum packet size requires MQTT 5.0 level 5")
       None => ()
     }
   }
@@ -263,6 +303,28 @@ fn encode_connect_impl(
     match pkt.topic_alias_maximum {
       Some(v) =>
         match encode_topic_alias_maximum(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    match pkt.receive_maximum {
+      Some(v) =>
+        match encode_receive_maximum(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    match pkt.maximum_packet_size {
+      Some(v) =>
+        match encode_maximum_packet_size(v) {
           Ok(raw) =>
             for b in raw {
               props.push_byte(b)
@@ -506,6 +568,8 @@ test "encode_connect with auth and will" {
     will_properties: WillProperties::new(),
     request_response_information: None,
     topic_alias_maximum: None,
+    receive_maximum: None,
+    maximum_packet_size: None,
   }
   let bytes = encode_connect(pkt)
   // 固定头 0x10 + 剩余长度 + 可变头 + 载荷
@@ -531,6 +595,8 @@ test "encode_connect will topic message qos and retain flags" {
     will_properties: WillProperties::new(),
     request_response_information: None,
     topic_alias_maximum: None,
+    receive_maximum: None,
+    maximum_packet_size: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -594,6 +660,8 @@ test "encode_connect empty will message encodes zero-length payload" {
     will_properties: WillProperties::new(),
     request_response_information: None,
     topic_alias_maximum: None,
+    receive_maximum: None,
+    maximum_packet_size: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -683,6 +751,8 @@ test "encode_connect username without password" {
     will_properties: WillProperties::new(),
     request_response_information: None,
     topic_alias_maximum: None,
+    receive_maximum: None,
+    maximum_packet_size: None,
   }
   let bytes = encode_connect(pkt)
   assert_eq(bytes[9], 0x80 | 0x02)

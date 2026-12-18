@@ -1,0 +1,30 @@
+# command: moon run examples/live_mqtt5_flow_control --target native -- 127.0.0.1 <port>
+# collected_at: 2026-12-18T18:29:08+08:00
+exit_code: 0
+--- stdout ---
+CONNECT role=subscriber client_id=moon-mqtt5-flowcontrol-sub-1797589749842 host=127.0.0.1:58033 level=5 receive_maximum=1 maximum_packet_size=65536
+CONNACK role=subscriber props_bytes=11 props_hex=22000a27001e8480210014 broker_receive_maximum=20 broker_maximum_packet_size=2000000
+FLOW_STATE role=subscriber local_receive_maximum=1 local_maximum_packet_size=65536 peer_receive_maximum=20 peer_maximum_packet_size=2000000 send_quota=20
+SUBSCRIBE filter=moon/mqtt5/flowcontrol/data packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-flowcontrol-pub-1797589749842 host=127.0.0.1:58033 level=5 receive_maximum=10 maximum_packet_size=65536
+CONNACK role=publisher props_bytes=11 props_hex=22000a27001e8480210014 broker_receive_maximum=20 broker_maximum_packet_size=2000000
+FLOW_STATE role=publisher local_receive_maximum=10 local_maximum_packet_size=65536 peer_receive_maximum=20 peer_maximum_packet_size=2000000 send_quota=20
+PUBLISH_SENT seq=1 topic=moon/mqtt5/flowcontrol/data payload=fc-1 packet_id=1
+PUBACK_RECV seq=1 packet_id=1 in_flight=0 send_quota=20
+PUBLISH_SENT seq=2 topic=moon/mqtt5/flowcontrol/data payload=fc-2 packet_id=2
+PUBACK_RECV seq=2 packet_id=2 in_flight=0 send_quota=20
+PUBLISH_SENT seq=3 topic=moon/mqtt5/flowcontrol/data payload=fc-3 packet_id=3
+PUBACK_RECV seq=3 packet_id=3 in_flight=0 send_quota=20
+RECV seq=1 topic=moon/mqtt5/flowcontrol/data payload=fc-1 packet_id=1 qos=1 unacked=1
+INBOUND_GUARD local_receive_maximum=1 unacked=1 second_rejected=true reason_has_0x93=true
+INFLIGHT_WINDOW timeout_ms=500 frames_before_ack=1 server_exceeded=false
+PUBACK_SENT seq=1 packet_id=1 unacked_after=0
+RECV seq=2 topic=moon/mqtt5/flowcontrol/data payload=fc-2 packet_id=2 qos=1 unacked=1
+PUBACK_SENT seq=2 packet_id=2 unacked_after=0
+RECV seq=3 topic=moon/mqtt5/flowcontrol/data payload=fc-3 packet_id=3 qos=1 unacked=1
+PUBACK_SENT seq=3 packet_id=3 unacked_after=0
+SERVER_INFLIGHT observed_max_unacked=1 limit=1 within_limit=true
+OVERSIZE_REJECT limit=2000000 size=2000138 rejected=true error=outgoing packet size 2000138 exceeds peer maximum packet size 2000000
+PUBLISH_AFTER_REJECT topic=moon/mqtt5/flowcontrol/after sent=true
+DISCONNECT level=5 reason=0x00
+DONE flow_control

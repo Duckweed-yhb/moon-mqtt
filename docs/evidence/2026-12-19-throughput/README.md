@@ -1,4 +1,4 @@
-# 2026-12-19 MQTT 3.1.1 真实 broker 吞吐与端到端时延基线（0.7.13 旧基线 + 0.7.14 修复与对照）
+# 2026-12-19 MQTT 3.1.1 真实 broker 吞吐与端到端时延基线（0.7.13 旧基线 + 0.7.14 修复与对照 + 0.7.15 三档对照）
 
 本目录记录 `moon-mqtt` 在**真实 Mosquitto** 上的 QoS 0/1/2 吞吐、端到端时延分位与
 在途最大未确认数基线。**不使用 stub broker**；不是与其他客户端实现的优劣结论。0.7.13
@@ -14,8 +14,10 @@
 | [`baseline-v2.json`](./baseline-v2.json) | 0.7.14 修复后 schema v2：debug/release 并列，每条 case 带 `build_mode` |
 | [`02-baseline-v2-run.log`](./02-baseline-v2-run.log) | 生成 `baseline-v2.json` 的 `--build-mode both` 命令日志 |
 | [`pre-fix-repro.json`](./pre-fix-repro.json) | 修复前用同一脚本重跑的复现读数（倒挂不复现） |
-| [`paho-qos1.json`](./paho-qos1.json) | 同机 Paho Python 2.1.0 QoS1 64 B × 10000 对照 JSON |
+| [`paho-qos1.json`](./paho-qos1.json) | 0.7.14 同机 Paho Python 2.1.0 QoS1 64 B × 10000 单档对照 JSON（历史保留） |
 | [`03-paho-qos1.log`](./03-paho-qos1.log) | 生成 `paho-qos1.json` 的命令 stdout/stderr |
+| [`paho-qos-all.json`](./paho-qos-all.json) | 0.7.15 同机 Paho Python 2.1.0 QoS 0/1/2 三档对照 JSON（schema v2，每档一条 case） |
+| [`04-paho-qos-all.log`](./04-paho-qos-all.log) | 生成 `paho-qos-all.json` 的命令 stdout/stderr |
 
 ## 环境
 
@@ -70,13 +72,32 @@ QoS 1 14413.72，倒挂不复现；修复后 debug 为 38442.64 / 31356.73 / 201
 release 121.54 / 31.49 msg/s，p95 回到亚毫秒到毫秒级；`max_unacked` 与尺寸探针不变。
 完整前后表与分项说明见 [`docs/PERFORMANCE_BASELINE.md`](../../PERFORMANCE_BASELINE.md)。
 
-## 同机 Paho 对照（不同语言与运行时，不作优劣结论）
+## 同机 Paho 对照（0.7.14 QoS1 单档历史记录）
 
 同机对照，不同语言与运行时，不作优劣结论。同一台机器、同一个真实 Mosquitto 2.1.4、
 同一个 QoS 1 64 B × 10000 窗口 16 算例，Paho Python 2.1.0 / Python 3.13.5 为
 6887.80 msg/s（p50 2.212 / p95 2.963 / p99 4.149 ms，`paho-qos1.json`）；同机另一次重复
 为 7322.71 msg/s（p50 1.966 / p95 2.625 ms）。脚本 `scripts/compare_paho_qos1.py` 自己
 起停 broker 与收尾，依赖记入 `scripts/requirements-interop.txt`。
+
+## 同机 Paho 三档对照（0.7.15，不同语言与运行时，不作优劣结论）
+
+同机对照，不同语言与运行时，不作优劣结论。`scripts/compare_paho_qos1.py --qos all`
+在同机同 Mosquitto 2.1.4 上跑 QoS 0/1/2 各 64 B × 10000、窗口 16（Paho Python 2.1.0 /
+Python 3.13.5），每档一条 case 写入 `paho-qos-all.json`（`schema`
+`moon-mqtt-external-paho-qos-v2`）：
+
+| QoS | 吞吐（msg/s） | p50 / p95 / p99（ms） | completed | acked | 完成判据 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 7362.21 | 2.019 / 3.097 / 3.713 | 10000 | null | 发送循环全部返回 + 排空全部回声 PUBLISH；QoS0 无 MQTT ack |
+| 1 | 5296.67 | 2.808 / 4.260 / 5.681 | 10000 | 10000 | 全部回声 + 全部 PUBACK |
+| 2 | 2424.60 | 5.960 / 9.598 / 16.561 | 10000 | 10000 | 全部回声 + 全部 PUBCOMP |
+
+QoS0 的 `acked` 固定为 `null`，不与 QoS1/2 的已确认条数混报。三档读数与同目录
+`baseline-v2.json` 的 MoonBit debug/release 读数并列见
+[`docs/PERFORMANCE_BASELINE.md`](../../PERFORMANCE_BASELINE.md)；Paho 在本次三档都低于同机
+MoonBit 两档，可能原因包括 Python 解释执行、Paho 纯 Python 报文编解码与回调/线程队列
+调度、GIL 切换，未调参去凑结果，也不作优劣结论。
 
 ## 读法
 
@@ -106,8 +127,8 @@ release 121.54 / 31.49 msg/s，p95 回到亚毫秒到毫秒级；`max_unacked` �
 
 这些数字是**本机、本版本、单进程单连接、回环 TCP、固定窗口**的纵向基线，用来发现回归
 和给出可重跑的量级参考：**不代表协议上限、库的理论上限或硬件上限**，也不写「优于 X」
-的结论。`baseline-v2.json` 已并列 debug/release；`paho-qos1.json` 只做同机同算例数字
-对照。不同机器、连接数、QoS 并发、broker 配置（`max_inflight_messages` /
+的结论。`baseline-v2.json` 已并列 debug/release；`paho-qos1.json`（0.7.14 单档历史）与
+`paho-qos-all.json`（0.7.15 三档）只做同机同算例数字对照。不同机器、连接数、QoS 并发、broker 配置（`max_inflight_messages` /
 `max_queued_messages` / 持久化等）都会改变数字。
 
 ## 没证明什么

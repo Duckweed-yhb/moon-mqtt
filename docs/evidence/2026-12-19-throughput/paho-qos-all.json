@@ -1,0 +1,59 @@
+{
+  "schema": "moon-mqtt-external-paho-qos-v2",
+  "broker": "mosquitto",
+  "broker_version": "2.1.4",
+  "transport": "tcp-loopback",
+  "protocol_level": 4,
+  "client": "paho-mqtt",
+  "client_version": "2.1.0",
+  "cases": [
+    {
+      "name": "qos0-small",
+      "qos": 0,
+      "payload_bytes": 64,
+      "count": 10000,
+      "completed": 10000,
+      "acked": null,
+      "window": 16,
+      "throughput_msg_per_s": 7362.21,
+      "latency_ms": {
+        "p50": 2.019,
+        "p95": 3.097,
+        "p99": 3.713
+      },
+      "completion": "publish loop returned for all messages + drain all echoed PUBLISH; QoS0 has no MQTT ack (acked=null)"
+    },
+    {
+      "name": "qos1-small",
+      "qos": 1,
+      "payload_bytes": 64,
+      "count": 10000,
+      "completed": 10000,
+      "acked": 10000,
+      "window": 16,
+      "throughput_msg_per_s": 5296.67,
+      "latency_ms": {
+        "p50": 2.808,
+        "p95": 4.26,
+        "p99": 5.681
+      },
+      "completion": "all echoed PUBLISH received + all QoS1 PUBACKs received"
+    },
+    {
+      "name": "qos2-small",
+      "qos": 2,
+      "payload_bytes": 64,
+      "count": 10000,
+      "completed": 10000,
+      "acked": 10000,
+      "window": 16,
+      "throughput_msg_per_s": 2424.6,
+      "latency_ms": {
+        "p50": 5.96,
+        "p95": 9.598,
+        "p99": 16.561
+      },
+      "completion": "all echoed PUBLISH received + all QoS2 PUBCOMPs received"
+    }
+  ]
+}

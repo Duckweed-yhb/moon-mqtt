@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.15] - 2026-12-19
+
+**为什么发这一版**：0.7.14 的同机 Paho 对照只有 QoS1 单档，QoS0/QoS2 与 MoonBit 的对应档位没有同机同算例并列；同时 0.7.13 及以前的吞吐数字仍容易被误引用。本版只扩对照脚本与文档、标注旧数字不可引用，不加协议属性、不推 M5.3、不改 12 个 CI job 断言，库代码与白盒测试数不变。
+
+### 新增与变更
+
+- **同机 Paho 对照扩到 QoS0/QoS1/QoS2**：`scripts/compare_paho_qos1.py` 增加 `--qos 0|1|2|all`（默认 1 保留 QoS1 单跑），同机同 broker Mosquitto 2.1.4、同算例 64 B × 10000、窗口 16；输出 schema `moon-mqtt-external-paho-qos-v2`，每档一条 case（吞吐、p50/p95/p99、completed、`acked`、`completion`）。QoS0 无 MQTT ack：完成判据为「发送循环全部返回 + 排空全部回声 PUBLISH」，`acked` 固定 `null`，不与 QoS1/2 的已确认条数混报；QoS1 为全部回声 + PUBACK，QoS2 为全部回声 + PUBCOMP。默认调用仍是 QoS1 单档，`--qos all` 跑三档。
+  - 本机实测（Paho Python 2.1.0 / Python 3.13.5，一次 `--qos all`）：QoS0 7362.21 msg/s（p50 2.019 / p95 3.097 / p99 3.713 ms，completed 10000，acked null），QoS1 5296.67 msg/s（2.808 / 4.260 / 5.681 ms，acked 10000），QoS2 2424.60 msg/s（5.960 / 9.598 / 16.561 ms，acked 10000）。证据 `docs/evidence/2026-12-19-throughput/paho-qos-all.json` 与 `04-paho-qos-all.log`；旧 `paho-qos1.json` / `03-paho-qos1.log` 保留。
+  - `docs/PERFORMANCE_BASELINE.md` 新增「同机 Paho 三档对照（2026-12-19，0.7.15）」小节：一张表并列 MoonBit debug/release × Paho 三档（同机对照，不同语言与运行时，不作优劣结论）。Paho 三档读数都低于同机 MoonBit 两档，如实登记；可能原因包括 Python 解释执行、Paho 纯 Python 报文编解码与回调/线程队列调度、GIL 切换等，未调参去凑结果。
+- **旧数字引用警告**：README 与 README_EN 吞吐小节各加一句：0.7.13 及以前的吞吐数字受 Nagle 影响偏低，不要在对比或引用中取用；历史值仅作为 `baseline.json` 的对照保留。`baseline.json` 与旧日志不删除。
+- 版本与文档同步到 0.7.15（README/README_EN/DELIVERY/ROADMAP/PERFORMANCE_BASELINE/证据 README）；库代码、协议属性、编码字节、白盒测试数与 0.7.14 相同（native 445 / wasm 371 / wasm-gc 360 / js 360），CI 12 个 job 的断言未改。
+
+### 边界
+
+- 没做：跨实现优劣结论（只列同机同算例数字）；不改测法参数（64 B × 10000、窗口 16 保持）；没有扩到更多载荷/连接数/高并发；没有删旧 `baseline.json` 或 `paho-qos1.json`。
+
 ## [0.7.14] - 2026-12-19
 
 **为什么发这一版**：0.7.13 真实 broker 基线里 QoS 0（4661.96 msg/s）低于 QoS 1

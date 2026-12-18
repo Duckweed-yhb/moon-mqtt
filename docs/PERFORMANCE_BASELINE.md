@@ -197,7 +197,10 @@ release 侧先执行 `moon build --release --target native` 再用 `moon run --r
 单次读数仍会被本机后台负载影响：采集时同时跑其它编译/工具进程会把 p95 抬回 15 ms 量级并
 压低吞吐，因此正式采集要求机器空闲、且用独立 broker 进程分模式跑。
 
-### 同机 Paho 对照（不同语言与运行时）
+### 同机 Paho 对照（0.7.14 QoS1 单档历史记录）
+
+> 0.7.14 首次记录的单档 QoS1 读数保留如下；0.7.15 起扩到 QoS 0/1/2 三档并加入
+> MoonBit debug/release 对照，见下一小节。
 
 同机对照，不同语言与运行时，不作优劣结论。
 
@@ -217,3 +220,37 @@ release 侧先执行 `moon build --release --target native` 再用 `moon run --r
 单次读数存在约 ±6% 波动。新装的 Python 依赖记录在 `scripts/requirements-interop.txt`
 （`paho-mqtt==2.1.0`、`cryptography`）。该表只登记同机同算例数字，不据此给任何
 「谁更快」的结论。
+
+### 同机 Paho 三档对照（2026-12-19，0.7.15）
+
+同机对照，不同语言与运行时，不作优劣结论。**0.7.13 及以前的吞吐数字受 Nagle 影响偏低，
+不要在对比或引用中取用；历史值仅作为 `baseline.json` 的对照保留**。
+
+同一台机器、同一个真实 Mosquitto 2.1.4、同一组算例（MQTT 3.1.1，QoS 0/1/2 各
+10000 条 64 B 载荷，端到端在途窗口 16，自发自收同一主题，均设置 `TCP_NODELAY`；
+Paho 侧 `max_inflight_messages_set(16)`、Paho 2.1.0 / Python 3.13.5）。MoonBit 列取自
+同目录 `baseline-v2.json` 的 debug/release 小载荷用例；Paho 列取自同次
+`python scripts/compare_paho_qos1.py --qos all` 的 `paho-qos-all.json`。
+
+| 客户端 / 构建 | QoS | 吞吐 msg/s | p50 ms | p95 ms | p99 ms | completed / acked |
+| --- | --- | --- | --- | --- | --- | --- |
+| MoonBit debug native | 0 | 38442.64 | 0.285 | 0.461 | 0.541 | 10000 / —（QoS0 无 ack） |
+| MoonBit release native | 0 | 42519.68 | 0.304 | 0.412 | 0.654 | 10000 / —（QoS0 无 ack） |
+| Paho Python 2.1.0 / Python 3.13.5 | 0 | 7362.21 | 2.019 | 3.097 | 3.713 | 10000 / null（QoS0 无 ack） |
+| MoonBit debug native | 1 | 31356.73 | 0.397 | 0.577 | 0.814 | 10000 / —（max_unacked 17） |
+| MoonBit release native | 1 | 30587.07 | 0.401 | 0.661 | 0.903 | 10000 / —（max_unacked 17） |
+| Paho Python 2.1.0 / Python 3.13.5 | 1 | 5296.67 | 2.808 | 4.260 | 5.681 | 10000 / 10000 |
+| MoonBit debug native | 2 | 20149.45 | 0.620 | 1.133 | 1.552 | 10000 / —（max_unacked 17） |
+| MoonBit release native | 2 | 18039.77 | 0.672 | 1.094 | 10.534 | 10000 / —（max_unacked 17） |
+| Paho Python 2.1.0 / Python 3.13.5 | 2 | 2424.60 | 5.960 | 9.598 | 16.561 | 10000 / 10000 |
+
+完成判据（写进 `paho-qos-all.json` 每档 case 的 `completion` 字段）：QoS0 没有 MQTT ack，
+判据是发送循环全部返回 + 等待/排空全部回声 PUBLISH，`acked` 固定为 `null`，不与 QoS1/2 的
+已确认条数混报；QoS1 是全部回声 + 全部 PUBACK；QoS2 是全部回声 + 全部 PUBCOMP。
+
+读数如实登记：本次 Paho 三档吞吐都低于同机 MoonBit debug/release 两档；不同语言与运行时，
+可能原因包括 Python 解释执行、Paho 纯 Python 报文编解码与回调/线程队列调度、GIL 切换等。
+没有调整任何参数去凑结果，也不据此写「谁更快」的结论。`scripts/compare_paho_qos1.py` 默认
+仍是 QoS1 单档（`--qos 1`），`--qos 0|1|2|all` 可选；证据、日志与依赖见
+`docs/evidence/2026-12-19-throughput/{paho-qos-all.json,04-paho-qos-all.log}` 与
+`scripts/requirements-interop.txt`。

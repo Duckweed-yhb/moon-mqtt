@@ -1,6 +1,6 @@
 name = "Duckweed/moon-mqtt"
 
-version = "0.7.14"
+version = "0.7.15"
 
 description = "moon-mqtt：MoonBit 生态的 MQTT 3.1.1 客户端库——QoS0/1/2、持久会话恢复、core/ 纯计算状态机（四后端可测）、浏览器 WebSocket 高层 API；MQTT 5.0 的 M5.1 版本协商、M5.2 Properties 框架与 M5.3 第一/二/三/四/五/六/七/八/九段（Session Expiry Interval、SUBSCRIBE 订阅选项、Subscription Identifier 与 14 条 reason code 白名单、Will Properties 六项白名单与 Will Delay、Message Expiry Interval 0x02、请求/响应属性 0x19/0x1A/0x08/0x09、PUBLISH 侧 Payload Format Indicator 0x01 / Content Type 0x03 / User Property 0x26、Topic Alias Maximum 0x22 与 Topic Alias 0x23 映射表、Receive Maximum 0x21 与 Maximum Packet Size 0x27 流控与尺寸协商）已落地，其余 M5.3 待补"
 

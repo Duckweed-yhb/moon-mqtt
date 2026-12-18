@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moon-mqtt · 浏览器 MQTT Demo</title>
+<style>
+  :root {
+    --bg: #0f1117; --panel: #161a23; --panel2: #1b202b; --line: #262d3a;
+    --fg: #e6e9ef; --muted: #8b95a7; --accent: #4ec9b0; --blue: #6cb6ff;
+    --amber: #e0af68; --red: #f7768e; --green: #55d187;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg); padding: 18px 18px 40px;
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+  h1 { font-size: 19px; margin: 0 0 3px; letter-spacing: .2px; }
+  h1 span { color: var(--accent); }
+  .sub { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .back {
+    color: var(--muted); text-decoration: none; font-size: 12.5px; white-space: nowrap;
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+  }
+  .back:hover { color: var(--fg); border-color: #3a4557; }
+
+  /* 状态行 */
+  .statusbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 14px; margin-bottom: 12px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #57606f; flex: none; }
+  .dot.busy { background: var(--amber); animation: pulse 1.1s ease-in-out infinite; }
+  .dot.ok { background: var(--green); }
+  .dot.warn { background: var(--amber); animation: pulse 1.1s ease-in-out infinite; }
+  .dot.err { background: var(--red); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+  .stat { font-weight: 600; font-size: 13.5px; }
+  .stat.busy, .stat.warn { color: var(--amber); }
+  .stat.ok { color: var(--green); }
+  .stat.err { color: var(--red); }
+  .spacer { flex: 1; }
+  .chip {
+    font: 11.5px/1 ui-monospace, Consolas, monospace; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px;
+  }
+
+  /* 说明卡 */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 15px; margin-bottom: 12px;
+  }
+  .card h2 { font-size: 12.5px; margin: 0 0 8px; color: var(--accent); letter-spacing: .04em; }
+  .card ul { margin: 0; padding-left: 18px; color: #c8cfdb; font-size: 13px; }
+  .card li { margin: 3px 0; }
+  .card .hint { margin: 9px 0 0; color: var(--muted); font-size: 12.5px; }
+  code {
+    background: #0b0e14; border: 1px solid var(--line); border-radius: 5px;
+    padding: 1px 5px; font: 12.5px/1.4 ui-monospace, Consolas, monospace; color: var(--blue);
+  }
+
+  /* 工具栏 */
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  button {
+    font: 13px/1 inherit; font-family: inherit; cursor: pointer; border-radius: 8px;
+    padding: 9px 14px; border: 1px solid #2f6fb0; background: #12507f; color: #eaf4ff;
+  }
+  button:hover { background: #17629b; }
+  button.ghost { background: transparent; border-color: var(--line); color: var(--muted); }
+  button.ghost:hover { background: var(--panel2); color: var(--fg); }
+  .toolbar .count { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+
+  /* 手动发布 */
+  .publishbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .publishbar input, .publishbar select {
+    font: 13px/1 inherit; font-family: inherit; border-radius: 8px; padding: 9px 10px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  }
+  .publishbar input.topic { min-width: 180px; }
+  .publishbar input.payload { min-width: 240px; flex: 1; }
+  .publishbar .count { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+  .publishbar + .hint { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  /* 双栏 */
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 900px) { .panes { grid-template-columns: 1fr; } }
+  .pane {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .pane > h3 {
+    margin: 0; padding: 10px 13px; font-size: 12.5px; font-weight: 600; color: var(--muted);
+    border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center;
+  }
+  .pane > h3 .num { color: var(--accent); font-family: ui-monospace, Consolas, monospace; }
+
+  ul.msgs { list-style: none; margin: 0; padding: 8px; height: 340px; overflow-y: auto; }
+  ul.msgs .empty { color: #5d6675; font-size: 12.5px; padding: 12px; }
+  ul.msgs li {
+    border: 1px solid var(--line); border-radius: 8px; background: var(--panel2);
+    padding: 8px 10px; margin-bottom: 7px; font-size: 12.5px;
+  }
+  ul.msgs .row1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  ul.msgs .topic { color: var(--blue); font-family: ui-monospace, Consolas, monospace; }
+  ul.msgs .qos {
+    font: 10.5px/1 ui-monospace, Consolas, monospace; border-radius: 4px; padding: 3px 5px;
+    background: #223047; color: var(--accent); border: 1px solid #2c3f5c;
+  }
+  ul.msgs .when { margin-left: auto; color: #5d6675; font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+  ul.msgs .payload { margin-top: 4px; color: var(--accent); font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+  ul.msgs .payload.hex { color: var(--muted); }
+  ul.msgs .size { color: #5d6675; font-size: 11px; }
+
+  #log {
+    height: 340px; overflow-y: auto; padding: 9px 12px;
+    font: 12px/1.65 ui-monospace, Consolas, "Cascadia Mono", monospace;
+    background: #0b0e14;
+  }
+  #log .line { display: flex; gap: 8px; white-space: pre-wrap; word-break: break-word; }
+  #log .t { color: #495264; flex: none; }
+  #log .m { color: #cfd6e4; }
+  #log .line.warn .m { color: var(--amber); }
+  #log .line.error .m { color: var(--red); }
+  #log .line.info .m { color: #cfd6e4; }
+  #log .line.good .m { color: var(--green); }
+
+  details { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  details summary { cursor: pointer; padding: 11px 14px; font-size: 12.5px; color: var(--muted); }
+  details .body { padding: 0 14px 14px; color: #c8cfdb; font-size: 13px; }
+  details ol { margin: 0; padding-left: 20px; }
+  details li { margin: 5px 0; }
+  footer { margin-top: 18px; color: #5d6675; font-size: 12px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1><span>moon-mqtt</span> · 浏览器 MQTT 客户端 Demo</h1>
+      <p class="sub">MoonBit 实现的 MQTT 3.1.1 客户端，编译为 JS，在浏览器里经 WebSocket（子协议 <code>mqtt</code>）连接 broker；默认公共 EMQX，可由 URL 参数 <code>host</code>/<code>port</code> 覆盖为本地 WebSocket broker。</p>
+    </div>
+    <a class="back" href="../index.html">← 返回目录</a>
+  </header>
+
+  <!-- 顶部状态行 -->
+  <div class="statusbar">
+    <span class="dot ok" id="dot"></span>
+    <span class="stat ok" id="status">已连接 · 已订阅 sensors/#（SUBACK）</span>
+    <span class="spacer"></span>
+    <span class="chip" id="reconn">重连 1/3</span>
+    <span class="chip">默认 broker.emqx.io:8084</span>
+    <span class="chip">sensors/# · QoS1</span>
+  </div>
+
+  <!-- 说明 -->
+  <div class="card">
+    <h2>这个页面在做什么</h2>
+    <ul>
+      <li>默认连接公共 broker <code>broker.emqx.io:8084</code>（WebSocket + 子协议 <code>mqtt</code>，每次刷新生成随机 client_id <code>moon-demo-xxxxxx</code>）；在 URL 上加 <code>?host=127.0.0.1&amp;port=8083</code> 可改指本地 WebSocket broker，回环地址自动走明文 <code>ws://</code>。普通打开用 <code>clean_session=false</code>，演示 broker 保留会话的情况；加 <code>?autotest=1</code> 时改用 <code>clean_session=true</code>，让重连一定能触发重订。</li>
+      <li>连上（CONNACK）后订阅 <code>sensors/#</code>，QoS1。只在首次连接时订阅一次，重连不再重复订阅。</li>
+      <li>收到 <strong>SUBACK</strong> 之后自动向 <code>sensors/hello</code> 发一条 <strong>QoS1</strong> 消息（payload <code>hi</code>，2 字节）——先订阅后发布，保证能在消息列表里看到自己收到的那条。</li>
+      <li>页面上方提供<strong>手动 publish 输入框</strong>（主题 / 载荷 / QoS 0/1/2），点「发布」或回车会经同一个 <code>@browser.publish</code> 路径发一条消息；发布到 <code>sensors/#</code> 下时，broker 会把它回投到消息列表。</li>
+      <li>连接断开后 1 秒自动重连，<b>连续失败最多 3 次</b>（成功连上后计数归零，长期在线不会耗尽配额）。重连时重发 CONNECT；若 broker 回了 <code>session_present=0</code>（会话已丢），客户端会把本地记录的订阅自动重订一遍，日志里能看到 <code>resubscribe N topic(s)</code> 和随之而来的第二次 SUBACK。</li>
+    </ul>
+    <p class="hint">点「强制断开（测试重连）」可以随时手动制造断线，看状态行从「已连接」→「重连中」→「已连接」的完整过程。公共 broker 偶尔限流或超时，刷新页面即可重试。</p>
+  </div>
+
+  <!-- 手动发布 -->
+  <div class="card">
+    <h2>手动 publish</h2>
+    <div class="publishbar">
+      <input id="pubTopic" class="topic" type="text" value="sensors/manual" aria-label="发布主题" placeholder="topic">
+      <input id="pubPayload" class="payload" type="text" value="hello from browser" aria-label="发布载荷" placeholder="payload">
+      <select id="pubQos" aria-label="QoS">
+        <option value="0">QoS 0</option>
+        <option value="1" selected="">QoS 1</option>
+        <option value="2">QoS 2</option>
+      </select>
+      <button id="btnPublish" type="button">发布</button>
+      <span class="count" id="pubCount">手动发布 1 条</span>
+    </div>
+    <p class="hint">输入主题、载荷与 QoS，点「发布」或按回车：消息经 MoonBit <code>@browser.publish</code> 发出，回投后出现在下面的消息列表。</p>
+  </div>
+
+  <!-- 工具栏 -->
+  <div class="toolbar">
+    <button id="btnDrop" type="button">强制断开（测试重连）</button>
+    <button id="btnClear" type="button" class="ghost">清空日志</button>
+    <span class="count" id="toolbarCount">收到 3 条消息</span>
+  </div>
+
+  <!-- 消息 + 日志 -->
+  <div class="panes">
+    <div class="pane">
+      <h3>消息列表 <span class="num" id="msgCount">3</span></h3>
+      <ul class="msgs" id="messages"><li><div class="row1"><span class="topic">sensors/hello</span><span class="qos">QoS1</span><span class="when">01:41:55</span></div><div class="payload">hi<span class="size">  ·  2 字节</span></div></li><li><div class="row1"><span class="topic">sensors/hello</span><span class="qos">QoS1</span><span class="when">01:41:57</span></div><div class="payload">hi<span class="size">  ·  2 字节</span></div></li><li><div class="row1"><span class="topic">sensors/manual</span><span class="qos">QoS1</span><span class="when">01:41:59</span></div><div class="payload">manual-publish-ok<span class="size">  ·  17 字节</span></div></li></ul>
+    </div>
+    <div class="pane">
+      <h3>控制台日志 <span class="num">console.log / warn / error</span></h3>
+      <div id="log"><div class="line info"><span class="t">01:41:55</span><span class="m">[demo] client_id=moon-demo-099k62</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[demo] connecting to 127.0.0.1:55046 (clean_session=true, autotest) ...</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[browser] connecting to ws://127.0.0.1:55046/mqtt</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[demo] manual publish hook ready</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[demo] running... (close browser tab to disconnect)</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[browser] session_present=0, resubscribe 0 topic(s)</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[demo] connected, subscribing sensors/# QoS1</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[browser] suback</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[demo] suback, publishing QoS1 sensors/hello</span></div><div class="line info"><span class="t">01:41:55</span><span class="m">[demo] recv topic=sensors/hello payload=2 bytes</span></div><div class="line good"><span class="t">01:41:55</span><span class="m">[autotest] step 1: connected + subscribed</span></div><div class="line good"><span class="t">01:41:56</span><span class="m">[autotest] step 2: received 1 message(s)</span></div><div class="line info"><span class="t">01:41:56</span><span class="m">[autotest] step 3: forcing disconnect to test reconnect ...</span></div><div class="line info"><span class="t">01:41:56</span><span class="m">[browser] reconnect attempt #1 in 1s</span></div><div class="line info"><span class="t">01:41:57</span><span class="m">[browser] connecting to ws://127.0.0.1:55046/mqtt</span></div><div class="line info"><span class="t">01:41:57</span><span class="m">[browser] session_present=0, resubscribe 1 topic(s)</span></div><div class="line info"><span class="t">01:41:57</span><span class="m">[demo] reconnected, rely on core auto-resubscribe</span></div><div class="line info"><span class="t">01:41:57</span><span class="m">[browser] suback</span></div><div class="line info"><span class="t">01:41:57</span><span class="m">[demo] suback, publishing QoS1 sensors/hello</span></div><div class="line info"><span class="t">01:41:57</span><span class="m">[demo] recv topic=sensors/hello payload=2 bytes</span></div><div class="line good"><span class="t">01:41:58</span><span class="m">[autotest] step 4: reconnected after disconnect</span></div><div class="line good"><span class="t">01:41:58</span><span class="m">[autotest] step 5: resubscribed after reconnect (2 suback total)</span></div><div class="line info"><span class="t">01:41:59</span><span class="m">[demo] manual publish topic=sensors/manual payload=17 bytes qos=1</span></div><div class="line info"><span class="t">01:41:59</span><span class="m">[page] 手动发布 topic=sensors/manual qos=1 (17 字节)</span></div><div class="line good"><span class="t">01:41:59</span><span class="m">[autotest] step 6: clicked manual publish (sensors/manual)</span></div><div class="line info"><span class="t">01:41:59</span><span class="m">[demo] recv topic=sensors/manual payload=17 bytes</span></div><div class="line good"><span class="t">01:41:59</span><span class="m">[autotest] step 7: received manually published message</span></div><div class="line good"><span class="t">01:42:00</span><span class="m">[autotest] finished: PASS</span></div></div>
+    </div>
+  </div>
+
+  <details>
+    <summary>怎么判断跑通了（验收要点）</summary>
+    <div class="body">
+      <ol>
+        <li>日志里依次出现：<code>[demo] client_id=…</code> → <code>[browser] connecting to …</code> → <code>[demo] connected, subscribing sensors/# QoS1</code> → <code>[demo] suback, publishing QoS1 sensors/hello</code>。</li>
+        <li>消息列表出现 <code>sensors/hello</code>，payload <code>hi</code>，2 字节（这是 broker 回投给自己订阅的那条）。</li>
+        <li>在「手动 publish」输入主题 <code>sensors/demo</code>、载荷 <code>hello</code>，点「发布」：日志出现 <code>[demo] manual publish topic=sensors/demo ...</code> 与 <code>[demo] recv topic=sensors/demo</code>，消息列表出现手动发布的那条；<code>?autotest=1</code> 也会自动点一次发布按钮并把结果记为 <code>[OK] receive manual publish</code>。</li>
+        <li>点「强制断开」后，日志出现 <code>[browser] reconnect attempt #1 in 1s</code>，状态行变「重连中」，约 1 秒后重新 CONNECT 并再次订阅。</li>
+        <li>全程不依赖任何本地构建目录：页面只加载同目录的 <code>./browser-demo.js</code>，所以 GitHub Pages 直接打开也能跑。</li>
+      </ol>
+    </div>
+  </details>
+
+  <footer>
+    源码与文档：<a href="https://github.com/Duckweed-yhb/moon-mqtt">Duckweed-yhb/moon-mqtt</a> · QoS2 / 重连细节见 <a href="ws-spike.html">ws-spike 页面</a>
+  </footer>
+
+<div style="margin-top: 14px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--green); background: rgba(85, 209, 135, 0.08);"><div style="font-size: 16px; font-weight: 700; color: var(--green); margin-bottom: 8px;">AUTOTEST: PASS</div><div style="font: 12.5px / 1.6 ui-monospace, Consolas, monospace; color: rgb(207, 214, 228);">[OK] connect + subscribe</div><div style="font: 12.5px / 1.6 ui-monospace, Consolas, monospace; color: rgb(207, 214, 228);">[OK] receive PUBLISH — 1 msg(s)</div><div style="font: 12.5px / 1.6 ui-monospace, Consolas, monospace; color: rgb(207, 214, 228);">[OK] force disconnect</div><div style="font: 12.5px / 1.6 ui-monospace, Consolas, monospace; color: rgb(207, 214, 228);">[OK] reconnect</div><div style="font: 12.5px / 1.6 ui-monospace, Consolas, monospace; color: rgb(207, 214, 228);">[OK] resubscribe after reconnect — 2 suback(s)</div><div style="font: 12.5px / 1.6 ui-monospace, Consolas, monospace; color: rgb(207, 214, 228);">[OK] manual publish input — clicked publish button</div><div style="font: 12.5px / 1.6 ui-monospace, Consolas, monospace; color: rgb(207, 214, 228);">[OK] receive manual publish — sensors/manual</div></div></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var logEl = document.getElementById("log");
+  var statusEl = document.getElementById("status");
+  var dotEl = document.getElementById("dot");
+  var msgsEl = document.getElementById("messages");
+  var msgCountEl = document.getElementById("msgCount");
+  var reconnEl = document.getElementById("reconn");
+  var toolbarCountEl = document.getElementById("toolbarCount");
+
+  var MAX_LOG = 1500;
+  var MAX_MSG = 200;
+  var recvCount = 0;
+  var pubCount = 0;
+  var firstLog = false;
+  var lastDecoded = null;
+  var pubCountEl = document.getElementById("pubCount");
+
+  function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+  function clock() {
+    var d = new Date();
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+
+  function toHex(u8) {
+    var out = [];
+    for (var i = 0; i < u8.length; i++) {
+      var h = u8[i].toString(16).toUpperCase();
+      out.push(h.length < 2 ? "0" + h : h);
+    }
+    return out.join(" ");
+  }
+
+  function fmtArg(a) {
+    if (typeof a === "string") { return a; }
+    if (a instanceof Error) { return a.stack || a.message || String(a); }
+    if (typeof a === "object" && a !== null) {
+      try {
+        var s = JSON.stringify(a);
+        if (s && s.length < 4000) { return s; }
+      } catch (e) { /* 忽略循环引用 */ }
+    }
+    return String(a);
+  }
+
+  function addLog(level, text) {
+    var line = document.createElement("div");
+    line.className = "line " + level;
+    var t = document.createElement("span");
+    t.className = "t";
+    t.textContent = clock();
+    var m = document.createElement("span");
+    m.className = "m";
+    m.textContent = text;
+    line.appendChild(t);
+    line.appendChild(m);
+    logEl.appendChild(line);
+    while (logEl.childElementCount > MAX_LOG) { logEl.removeChild(logEl.firstElementChild); }
+    logEl.scrollTop = logEl.scrollHeight;
+    firstLog = true;
+    clearTimeout(noLogTimer);
+  }
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = "stat " + kind;
+    dotEl.className = "dot " + kind;
+  }
+
+  /* 从 PUBLISH 帧里解出 topic / qos / payload，失败返回 null */
+  function decodePublish(data) {
+    var u8 = null;
+    if (data instanceof ArrayBuffer) {
+      u8 = new Uint8Array(data);
+    } else if (data && ArrayBuffer.isView(data)) {
+      u8 = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    }
+    if (!u8 || u8.length < 4) { return null; }
+    if ((u8[0] >> 4) !== 3) { return null; }          // 只处理 PUBLISH(0x30)
+    var qos = (u8[0] >> 1) & 0x03;
+    var i = 1, mult = 1, rem = 0, b = 0, guard = 0;
+    do {
+      if (i >= u8.length || ++guard > 4) { return null; }
+      b = u8[i++];
+      rem += (b & 0x7f) * mult;
+      mult *= 128;
+    } while (b & 0x80);
+    var start = i;
+    var end = Math.min(start + rem, u8.length);
+    if (start + 2 > u8.length) { return null; }
+    var tl = (u8[start] << 8) | u8[start + 1];
+    i = start + 2;
+    if (i + tl > u8.length) { return null; }
+    var topic = "";
+    try {
+      topic = new TextDecoder("utf-8").decode(u8.subarray(i, i + tl));
+    } catch (e) {
+      topic = toHex(u8.subarray(i, i + tl));
+    }
+    i += tl;
+    if (qos > 0) { i += 2; }
+    if (i > end) { return null; }
+    return { topic: topic, qos: qos, bytes: u8.subarray(i, end) };
+  }
+
+  function printable(bytes) {
+    try {
+      var text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      for (var k = 0; k < text.length; k++) {
+        var c = text.charCodeAt(k);
+        if (c < 0x20 || c === 0x7f) { return null; }
+      }
+      return text;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function pushMessage(topic, qos, bytes, knownLen) {
+    var empty = msgsEl.querySelector(".empty");
+    if (empty) { msgsEl.innerHTML = ""; }
+
+    var li = document.createElement("li");
+    var row1 = document.createElement("div");
+    row1.className = "row1";
+
+    var tp = document.createElement("span");
+    tp.className = "topic";
+    tp.textContent = topic;
+    row1.appendChild(tp);
+
+    if (typeof qos === "number") {
+      var q = document.createElement("span");
+      q.className = "qos";
+      q.textContent = "QoS" + qos;
+      row1.appendChild(q);
+    }
+
+    var when = document.createElement("span");
+    when.className = "when";
+    when.textContent = clock();
+    row1.appendChild(when);
+    li.appendChild(row1);
+
+    var pay = document.createElement("div");
+    pay.className = "payload";
+    if (bytes) {
+      var text = printable(bytes);
+      if (text !== null) {
+        pay.textContent = text === "" ? "(空 payload)" : text;
+      } else {
+        pay.appendChild(document.createTextNode(toHex(bytes)));
+        pay.className = "payload hex";
+      }
+      var size = document.createElement("span");
+      size.className = "size";
+      size.textContent = "  ·  " + bytes.length + " 字节";
+      pay.appendChild(size);
+    } else {
+      pay.textContent = typeof knownLen === "number"
+        ? "(只截获到日志，payload " + knownLen + " 字节未解析)"
+        : "(payload 未解析)";
+    }
+    li.appendChild(pay);
+
+    msgsEl.appendChild(li);
+    while (msgsEl.childElementCount > MAX_MSG) { msgsEl.removeChild(msgsEl.firstElementChild); }
+    msgsEl.scrollTop = msgsEl.scrollHeight;
+
+    recvCount += 1;
+    msgCountEl.textContent = String(recvCount);
+    toolbarCountEl.textContent = "收到 " + recvCount + " 条消息";
+  }
+
+  /* 逐条处理日志：驱动状态行 + 解析收到的事件 */
+  function onLog(level, text) {
+    addLog(level, text);
+
+    var m;
+
+    if ((m = /^\[browser\] reconnect attempt #(\d+)/.exec(text))) {
+      reconnEl.textContent = "重连 " + m[1] + "/3";
+      setStatus("重连中 · 第 " + m[1] + " 次（1 秒后重发 CONNECT）", "warn");
+    } else if (text.indexOf("[browser] connecting to") === 0) {
+      setStatus("连接中 · 正在建立 WebSocket", "busy");
+    } else if (text.indexOf("[demo] connecting to") === 0) {
+      setStatus("连接中 · WebSocket", "busy");
+    } else if (text.indexOf("[demo] connected") === 0) {
+      setStatus("已连接 · 正在订阅 sensors/#", "ok");
+    } else if (text.indexOf("[demo] suback") === 0) {
+      setStatus("已连接 · 已订阅 sensors/#（SUBACK）", "ok");
+    }
+
+    if ((m = /\[demo\] recv topic=(\S+) payload=(\d+) bytes/.exec(text))) {
+      var topic = m[1];
+      var len = parseInt(m[2], 10);
+      var dup = lastDecoded && lastDecoded.topic === topic && lastDecoded.len === len &&
+        (Date.now() - lastDecoded.at) < 2000;
+      if (!dup) { pushMessage(topic, null, null, len); }
+    }
+  }
+
+  /* 截获 console.*，输出到页面日志区（必须在加载产物 JS 之前完成） */
+  var nativeFns = {
+    log: console.log, info: console.info, warn: console.warn, error: console.error, debug: console.debug
+  };
+  function hook(name, level) {
+    var nativeFn = nativeFns[name];
+    console[name] = function () {
+      try { nativeFn.apply(console, arguments); } catch (e) { /* ignore */ }
+      var parts = [];
+      for (var i = 0; i < arguments.length; i++) { parts.push(fmtArg(arguments[i])); }
+      onLog(level, parts.join(" "));
+    };
+  }
+  hook("log", "info");
+  hook("info", "info");
+  hook("debug", "info");
+  hook("warn", "warn");
+  hook("error", "error");
+
+  window.addEventListener("error", function (ev) {
+    var msg = ev && ev.message ? ev.message : "未知错误";
+    onLog("error", "[page] " + msg);
+    setStatus("页面出错", "err");
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    onLog("error", "[page] 未处理的 Promise 拒绝: " + fmtArg(ev && ev.reason));
+  });
+
+  /* 包一层 WebSocket：记下最近的实例（强制断开 / 帧解析都要用） */
+  var NativeWS = window.WebSocket;
+  if (typeof NativeWS === "function") {
+    var Hooked = function (url, protocols) {
+      var ws = (protocols === undefined) ? new NativeWS(url) : new NativeWS(url, protocols);
+      globalThis.__moonDemoWs = ws;
+      try {
+        ws.addEventListener("message", function (ev) {
+          try {
+            var pkt = decodePublish(ev.data);
+            if (!pkt) { return; }
+            lastDecoded = { topic: pkt.topic, len: pkt.bytes.length, at: Date.now() };
+            pushMessage(pkt.topic, pkt.qos, pkt.bytes);
+          } catch (e) {
+            addLog("error", "[page] 帧解析失败: " + fmtArg(e));
+          }
+        });
+      } catch (e) { /* addEventListener 不可用时忽略 */ }
+      return ws;
+    };
+    Hooked.prototype = NativeWS.prototype;
+    Hooked.CONNECTING = 0;
+    Hooked.OPEN = 1;
+    Hooked.CLOSING = 2;
+    Hooked.CLOSED = 3;
+    window.WebSocket = Hooked;
+  }
+
+  /* 强制断开：先发 MQTT DISCONNECT 让 broker 关 TCP（Mosquitto 2.1.4 的 WS
+     服务端不主动回 WebSocket close frame，直接 ws.close() 会一直停在 CLOSING），
+     再调 WebSocket.close()；随后 onclose 走正常的 1 秒重连。 */
+  function forceMqttClose(ws) {
+    try {
+      if (ws && ws.readyState === 1) {
+        ws.send(new Uint8Array([0xE0, 0x00]).buffer);
+      }
+    } catch (e) { /* 忽略 */ }
+    if (ws) { try { ws.close(); } catch (e) { /* 忽略 */ } }
+  }
+  document.getElementById("btnDrop").addEventListener("click", function () {
+    // 只在真正「已连接」（readyState = OPEN = 1）时允许断开。
+    // connecting / closing 期间点这个按钮会把当前这次重连尝试直接打断，
+    // 而每一次被打断的尝试都算一次「连续失败」——连点三下就会耗尽
+    // 「最多 3 次」的配额，页面看起来像挂死。这是现场演示最容易踩的坑。
+    var live = globalThis.moonMQTTWs || globalThis.__moonDemoWs;
+    if (live && live.readyState !== 1) {
+      var label = ["connecting", "open", "closing", "closed"][live.readyState] || String(live.readyState);
+      addLog("info", "[page] 当前不在「已连接」状态（readyState=" + label + "），已忽略这次点击，避免消耗重连次数");
+      return;
+    }
+    if (globalThis.moonMQTTWs) {
+      addLog("warn", "[page] 强制断开：调用 globalThis.moonMQTTWs.close()，1 秒后应触发自动重连");
+      setStatus("断开中 · 等待 onclose → 自动重连", "warn");
+      try {
+        forceMqttClose(globalThis.moonMQTTWs);
+      } catch (e) {
+        addLog("error", "[page] close() 调用失败: " + fmtArg(e));
+      }
+      return;
+    }
+    var fallback = globalThis.__moonDemoWs;
+    if (fallback) {
+      addLog("warn", "[page] globalThis.moonMQTTWs 还未就绪，改用已捕获的 WebSocket 实例 close()");
+      setStatus("断开中 · 等待 onclose → 自动重连", "warn");
+      try { forceMqttClose(fallback); } catch (e) { addLog("error", "[page] close() 调用失败: " + fmtArg(e)); }
+      return;
+    }
+    addLog("warn", "[page] 当前还没有 WebSocket 连接，先等 demo 脚本跑起来再试");
+  });
+
+  /* 手动 publish */
+  function manualPublish() {
+    var topicEl = document.getElementById("pubTopic");
+    var payloadEl = document.getElementById("pubPayload");
+    var qosEl = document.getElementById("pubQos");
+    var topic = (topicEl.value || "").trim();
+    var payloadText = payloadEl.value || "";
+    var qos = parseInt(qosEl.value, 10);
+    if (isNaN(qos) || qos < 0 || qos > 2) { qos = 0; }
+    if (!topic) {
+      addLog("warn", "[page] 手动发布：主题为空，已忽略");
+      return;
+    }
+    if (typeof globalThis.moonDemoPublish !== "function") {
+      addLog("error", "[page] 手动发布入口尚未就绪（等待 demo 脚本加载）");
+      return;
+    }
+    try {
+      globalThis.moonDemoPublish(topic, payloadText, qos);
+      pubCount += 1;
+      if (pubCountEl) { pubCountEl.textContent = "手动发布 " + pubCount + " 条"; }
+      addLog("info", "[page] 手动发布 topic=" + topic + " qos=" + qos +
+        " (" + new TextEncoder().encode(payloadText).length + " 字节)");
+    } catch (e) {
+      addLog("error", "[page] 手动发布失败: " + fmtArg(e));
+    }
+  }
+  document.getElementById("btnPublish").addEventListener("click", manualPublish);
+  ["pubTopic", "pubPayload"].forEach(function (id) {
+    document.getElementById(id).addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { manualPublish(); }
+    });
+  });
+
+  /* 清空日志 */
+  document.getElementById("btnClear").addEventListener("click", function () {
+    logEl.innerHTML = "";
+  });
+
+  /* 脚本没跑起来时给一句提示（正常情况下第一行日志马上就到） */
+  var noLogTimer = setTimeout(function () {
+    if (firstLog) { return; }
+    setStatus("脚本没有输出", "err");
+    addLog("error", "[page] 6 秒内没有任何日志：确认同目录的 browser-demo.js 存在，且页面是通过 HTTP 打开的");
+  }, 6000);
+
+  setTimeout(function () {
+    if (!firstLog) { return; }
+    if (statusEl.textContent === "脚本加载中 …") { setStatus("已启动 · 等待连接", "busy"); }
+  }, 800);
+
+  /* ---------- ?autotest=1 自检模式 ----------
+   * 页面加载时检查 URL 参数；如果是 autotest，自动走
+   * 连接 → 订阅 → 收发 → 强制断开 → 重连 → 重订校验，结果输出到 DOM。
+   * 定位是「页面内自检 + 人工一眼可见」，不是完整自动化测试。
+   */
+  (function initAutotest() {
+    var params = new URLSearchParams(window.location.search);
+    if (!params.has("autotest")) { return; }
+
+    var steps = [];
+    var stepIdx = 0;
+    var autoPass = true;
+
+    function recordStep(name, ok, detail) {
+      steps.push({ name: name, ok: ok, detail: detail || "" });
+      if (!ok) { autoPass = false; }
+    }
+
+    function checkConnected() {
+      // 等到收到 suback（说明连接 + 订阅都成功）
+      var found = false;
+      var lines = logEl.querySelectorAll(".line");
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].textContent.indexOf("[demo] suback") >= 0) { found = true; break; }
+      }
+      if (found) {
+        recordStep("connect + subscribe", true);
+        addLog("good", "[autotest] step 1: connected + subscribed");
+        return true;
+      }
+      return false;
+    }
+
+    function checkReceived() {
+      // 等到收到至少一条消息
+      if (recvCount > 0) {
+        recordStep("receive PUBLISH", true, recvCount + " msg(s)");
+        addLog("good", "[autotest] step 2: received " + recvCount + " message(s)");
+        return true;
+      }
+      return false;
+    }
+
+    function autoDrop() {
+      addLog("info", "[autotest] step 3: forcing disconnect to test reconnect ...");
+      var ws = globalThis.moonMQTTWs || globalThis.__moonDemoWs;
+      if (ws && ws.readyState === 1) {
+        try { forceMqttClose(ws); } catch (e) { addLog("error", "[autotest] close() failed: " + fmtArg(e)); }
+        recordStep("force disconnect", true);
+        return true;
+      }
+      recordStep("force disconnect", false, "WebSocket not OPEN");
+      return false;
+    }
+
+    function checkReconnected() {
+      // 重连后 demo 会打印 "[demo] reconnected, rely on core auto-resubscribe"：
+      // 重连时不再手动 subscribe，重订完全交给 core。
+      var lines = logEl.querySelectorAll(".line");
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].textContent.indexOf("[demo] reconnected") >= 0) {
+          recordStep("reconnect", true);
+          addLog("good", "[autotest] step 4: reconnected after disconnect");
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function checkResubscribed() {
+      // 重连成功后，本地订阅表应被自动重订：页面会出现第二次 [demo] suback。
+      // 若 subscribe 没有登记到 core 的订阅表，重连后就不会有这第二次 suback。
+      var count = 0;
+      var lines = logEl.querySelectorAll(".line");
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].textContent.indexOf("[demo] suback") >= 0) { count++; }
+      }
+      if (count >= 2) {
+        recordStep("resubscribe after reconnect", true, count + " suback(s)");
+        addLog("good", "[autotest] step 5: resubscribed after reconnect (" + count + " suback total)");
+        return true;
+      }
+      return false;
+    }
+
+    function clickManualPublish() {
+      var topicEl = document.getElementById("pubTopic");
+      var payloadEl = document.getElementById("pubPayload");
+      var qosEl = document.getElementById("pubQos");
+      topicEl.value = "sensors/manual";
+      payloadEl.value = "manual-publish-ok";
+      qosEl.value = "1";
+      document.getElementById("btnPublish").click();
+      recordStep("manual publish input", true, "clicked publish button");
+      addLog("good", "[autotest] step 6: clicked manual publish (sensors/manual)");
+    }
+
+    function checkManualReceived() {
+      var items = msgsEl.querySelectorAll("li");
+      for (var i = 0; i < items.length; i++) {
+        var text = items[i].textContent || "";
+        if (text.indexOf("sensors/manual") >= 0 && text.indexOf("manual-publish-ok") >= 0) {
+          recordStep("receive manual publish", true, "sensors/manual");
+          addLog("good", "[autotest] step 7: received manually published message");
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function finish() {
+      var resultEl = document.createElement("div");
+      resultEl.style.cssText = "margin-top:14px;padding:14px 16px;border-radius:10px;border:1px solid " +
+        (autoPass ? "var(--green)" : "var(--red)") + ";background:" +
+        (autoPass ? "rgba(85,209,135,.08)" : "rgba(247,118,142,.08)") + ";";
+      var title = document.createElement("div");
+      title.style.cssText = "font-size:16px;font-weight:700;color:" +
+        (autoPass ? "var(--green)" : "var(--red)") + ";margin-bottom:8px;";
+      title.textContent = autoPass ? "AUTOTEST: PASS" : "AUTOTEST: FAIL";
+      resultEl.appendChild(title);
+
+      steps.forEach(function (s) {
+        var row = document.createElement("div");
+        row.style.cssText = "font:12.5px/1.6 ui-monospace,Consolas,monospace;color:#cfd6e4;";
+        row.textContent = (s.ok ? "[OK] " : "[FAIL] ") + s.name + (s.detail ? " — " + s.detail : "");
+        resultEl.appendChild(row);
+      });
+
+      document.querySelector(".wrap").appendChild(resultEl);
+      addLog(autoPass ? "good" : "error", "[autotest] finished: " + (autoPass ? "PASS" : "FAIL"));
+    }
+
+    // 轮询驱动状态机
+    var stage = 0;
+    var attempts = 0;
+    var maxAttempts = 30; // 30 * 500ms = 15 秒超时
+
+    var timer = setInterval(function () {
+      attempts++;
+      if (attempts > maxAttempts) {
+        clearInterval(timer);
+        recordStep("timeout", false, "stage " + stage + " after 15s");
+        finish();
+        return;
+      }
+
+      if (stage === 0 && checkConnected()) {
+        stage = 1; attempts = 0;
+      } else if (stage === 1 && checkReceived()) {
+        stage = 2; attempts = 0;
+        setTimeout(function () { autoDrop(); }, 500);
+      } else if (stage === 2 && checkReconnected()) {
+        stage = 3; attempts = 0;
+      } else if (stage === 3 && checkResubscribed()) {
+        stage = 4; attempts = 0;
+
+        setTimeout(clickManualPublish, 500);
+      } else if (stage === 4 && checkManualReceived()) {
+        stage = 5; attempts = 0;
+        clearInterval(timer);
+        setTimeout(finish, 500);
+      }
+    }, 500);
+  })();
+})();
+</script>
+<script src="./browser-demo.js"></script>
+<img src="/__e2e_wait__" alt="" style="display:none">
+
+
+</body></html>

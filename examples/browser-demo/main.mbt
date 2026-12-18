@@ -12,6 +12,11 @@
 // 是否已经手动订阅过：重连时不重复订阅，把重订交给 core 自己做。
 let g_subscribed : Array[Bool] = [false]
 
+// 当前客户端实例：页面手动发布输入框经 JS hook 调回 MoonBit `manual_publish`。
+
+///|
+let g_client : Array[@browser.Client?] = [None]
+
 ///|
 fn main {
   // DCE 防护
@@ -43,6 +48,14 @@ fn main {
     @browser.connect(host, port, client_id)
   } else {
     @browser.connect_persistent(host, port, client_id)
+  }
+  g_client[0] = Some(client)
+  install_manual_publish_ffi()
+  // manual_publish 只由上面的 extern "js" 字符串按名字调用，MoonBit 编译器
+  // 看不到这个引用，JS 后端会把它 DCE 掉。保留一个运行期几乎不可能成立的
+  // 分支作为 DCE 防护（不改变正常行为）。
+  if host == "__moon_demo_manual_publish_dce_guard__" {
+    manual_publish("", [], 0)
   }
 
   // 注册消息回调
@@ -76,6 +89,56 @@ fn main {
 
   println("[demo] running... (close browser tab to disconnect)")
 }
+
+///|
+/// 页面手动发布输入框调用的 MoonBit 入口：topic + payload 字节 + QoS（0/1/2）。
+pub fn manual_publish(
+  topic : String,
+  payload : Array[Int32],
+  qos_int : Int32,
+) -> Unit {
+  match g_client[0] {
+    Some(client) =>
+      match @protocol.qos_from_int(qos_int) {
+        Some(qos) => {
+          println(
+            "[demo] manual publish topic=" +
+            topic +
+            " payload=" +
+            payload.length().to_string() +
+            " bytes qos=" +
+            qos_int.to_string(),
+          )
+          @browser.publish(client, topic, payload, qos)
+        }
+        None =>
+          println(
+            "[demo] manual publish rejected: qos must be 0, 1 or 2, got " +
+            qos_int.to_string(),
+          )
+      }
+    None => println("[demo] manual publish skipped: client not ready")
+  }
+}
+
+///|
+/// 在 window 上装手动发布 hook，把页面输入转成 `manual_publish` 调用。
+extern "js" fn install_manual_publish_ffi() -> Unit =
+  #|() => {
+  #|  if (typeof globalThis === "undefined") return;
+  #|  globalThis.moonDemoPublish = function(topic, payloadText, qosInt) {
+  #|    const text = (payloadText === undefined || payloadText === null) ? "" : String(payloadText);
+  #|    const bytes = new TextEncoder().encode(text);
+  #|    const arr = [];
+  #|    for (let i = 0; i < bytes.length; i++) arr.push(bytes[i]);
+  #|    _M0FP48Duckweed11moon_2dmqtt8examples14browser_2ddemo15manual__publish(
+  #|      String(topic === undefined || topic === null ? "" : topic),
+  #|      { buf: arr, len: arr.length },
+  #|      Number(qosInt) || 0
+  #|    );
+  #|  };
+  #|  console.log("[demo] manual publish hook ready");
+  #|}
 
 ///|
 /// 读 URL 上的 ?autotest 参数：页面自检模式用 clean_session=true。

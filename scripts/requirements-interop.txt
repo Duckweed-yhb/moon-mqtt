@@ -1,0 +1,5 @@
+# Python dependencies used by local interoperability and same-machine comparison scripts.
+# CI installs the same pins explicitly (paho-mqtt in the Mosquitto interop job;
+# cryptography in the TLS jobs).
+paho-mqtt==2.1.0
+cryptography

@@ -1,0 +1,35 @@
+# command: python scripts/bench_mqtt_qos_throughput.py --build-mode both --output docs/evidence/2026-12-19-throughput/baseline-v2.json
+# collected_at: 2026-12-19T01:34:00+08:00
+exit_code: 0
+--- stdout ---
+MQTT_QOS_BENCH mode=baseline broker_version=2.1.4 cases=10 output=docs\evidence\2026-12-19-throughput\baseline-v2.json
+--- stderr ---
+mode debug: starting fresh broker run
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt-bench-qos-7mlg68oc\moon-mqtt-bench-qos-136672.conf
+broker version: 2.1.4
+probe payload=64: peer_maximum_packet_size=2000000 frame_bytes=85 rejected=False
+probe payload=262144: peer_maximum_packet_size=2000000 frame_bytes=262167 rejected=False
+probe payload=1048576: peer_maximum_packet_size=2000000 frame_bytes=1048599 rejected=False
+case qos0-small: build_mode=debug qos=0 count=10000 payload=64 window=16
+case qos1-small: build_mode=debug qos=1 count=10000 payload=64 window=16
+case qos2-small: build_mode=debug qos=2 count=10000 payload=64 window=16
+case large-256kib-qos1: build_mode=debug qos=1 count=100 payload=262144 window=8
+case large-1mib-qos1: build_mode=debug qos=1 count=50 payload=1048576 window=8
+oversize probe payload=2097152: rejected=True
+mode release: starting fresh broker run
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt-bench-qos-hdb8l6i5\moon-mqtt-bench-qos-119648.conf
+broker version: 2.1.4
+build: moon build --release --target native
+probe payload=64: peer_maximum_packet_size=2000000 frame_bytes=85 rejected=False
+probe payload=262144: peer_maximum_packet_size=2000000 frame_bytes=262167 rejected=False
+probe payload=1048576: peer_maximum_packet_size=2000000 frame_bytes=1048599 rejected=False
+case qos0-small: build_mode=release qos=0 count=10000 payload=64 window=16
+case qos1-small: build_mode=release qos=1 count=10000 payload=64 window=16
+case qos2-small: build_mode=release qos=2 count=10000 payload=64 window=16
+case large-256kib-qos1: build_mode=release qos=1 count=100 payload=262144 window=8
+case large-1mib-qos1: build_mode=release qos=1 count=50 payload=1048576 window=8
+oversize probe payload=2097152: rejected=True

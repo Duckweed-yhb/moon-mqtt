@@ -1,0 +1,22 @@
+# command: python scripts/check_browser_e2e.py (with MOON_MQTT_E2E_DUMP_DOM + MOON_MQTT_E2E_SCREENSHOT)
+# collected_at: 2026-12-19T01:42:58+08:00
+exit_code: 0
+--- stdout ---
+browser E2E: PASS (local 127.0.0.1:55046; connect, subscribe, publish, reconnect, resubscribe, manual publish input)
+--- stderr ---
+--- DOM autotest result (from autotest-dom.html) ---
+[OK] receive manual publish
+[OK] connect + subscribe
+[OK] receive PUBLISH — 1 msg(s)
+[OK] force disconnect
+[OK] reconnect
+[OK] resubscribe after reconnect — 2 suback(s)
+[OK] manual publish input — clicked publish button
+AUTOTEST: PASS
+--- page log excerpt ---
+[demo] manual publish topic=sensors/manual payload=17 bytes qos=1
+[page] 手动发布 topic=sensors/manual qos=1 (17 字节)
+[autotest] step 6: clicked manual publish (sensors/manual)
+[demo] recv topic=sensors/manual payload=17 bytes
+[autotest] step 7: received manually published message
+[autotest] finished: PASS

@@ -1,14 +1,21 @@
-# 2026-12-19 MQTT 3.1.1 真实 broker 吞吐与端到端时延基线（0.7.13）
+# 2026-12-19 MQTT 3.1.1 真实 broker 吞吐与端到端时延基线（0.7.13 旧基线 + 0.7.14 修复与对照）
 
 本目录记录 `moon-mqtt` 在**真实 Mosquitto** 上的 QoS 0/1/2 吞吐、端到端时延分位与
-在途最大未确认数基线。**不使用 stub broker**；不是与其他客户端实现的横向对比。
+在途最大未确认数基线。**不使用 stub broker**；不是与其他客户端实现的优劣结论。0.7.13
+的旧基线 `baseline.json` 原样保留；0.7.14 关闭客户端 Nagle 后的 debug/release 基线、
+同机 Paho 对照与修复前复现分别在下列新文件里。
 
 文件：
 
 | 文件 | 内容 |
 | --- | --- |
-| [`baseline.json`](./baseline.json) | 确定性 schema 的基线 JSON（固定字段与顺序，无时间戳/随机 id/主机路径） |
+| [`baseline.json`](./baseline.json) | 0.7.13 旧基线（schema v1，debug，修复前，保留不覆盖） |
 | [`01-baseline-run.log`](./01-baseline-run.log) | 生成 `baseline.json` 的那次命令的 stdout/stderr 与退出码 |
+| [`baseline-v2.json`](./baseline-v2.json) | 0.7.14 修复后 schema v2：debug/release 并列，每条 case 带 `build_mode` |
+| [`02-baseline-v2-run.log`](./02-baseline-v2-run.log) | 生成 `baseline-v2.json` 的 `--build-mode both` 命令日志 |
+| [`pre-fix-repro.json`](./pre-fix-repro.json) | 修复前用同一脚本重跑的复现读数（倒挂不复现） |
+| [`paho-qos1.json`](./paho-qos1.json) | 同机 Paho Python 2.1.0 QoS1 64 B × 10000 对照 JSON |
+| [`03-paho-qos1.log`](./03-paho-qos1.log) | 生成 `paho-qos1.json` 的命令 stdout/stderr |
 
 ## 环境
 
@@ -51,6 +58,26 @@ Mosquitto 2.1.4，依次跑：
 `peer_receive_maximum=20`、`peer_maximum_packet_size=2000000`，`peer_size_rejected=true`
 （`FlowControlState::check_outgoing_packet_size` 在客户端侧拒绝，不发送）。
 
+## 0.7.14 修复与倒挂解释
+
+旧基线里 QoS 0 4661.96 < QoS 1 6088.81 的倒挂是客户端传输层未设 `TCP_NODELAY` 时
+Nagle + Windows delayed ACK 造成的：逐条 `TcpClient::write` 小报文被扣到 ACK 到达，
+旧 p95/p99 落在约 15 ms；QoS 1 的反向 PUBACK 改变 ACK 节奏，让单次运行里停顿少于纯
+QoS 0。修复只改 `transport/tcp_stub.c` 在 connect 后 `setsockopt(TCP_NODELAY)`，不改
+协议语义与公开 API。修复前同一脚本重跑（`pre-fix-repro.json`）为 QoS 0 21881.53 >
+QoS 1 14413.72，倒挂不复现；修复后 debug 为 38442.64 / 31356.73 / 20149.45
+（QoS 0/1/2），release 为 42519.68 / 30587.07 / 18039.77，大载荷 debug 62.38 / 17.24、
+release 121.54 / 31.49 msg/s，p95 回到亚毫秒到毫秒级；`max_unacked` 与尺寸探针不变。
+完整前后表与分项说明见 [`docs/PERFORMANCE_BASELINE.md`](../../PERFORMANCE_BASELINE.md)。
+
+## 同机 Paho 对照（不同语言与运行时，不作优劣结论）
+
+同机对照，不同语言与运行时，不作优劣结论。同一台机器、同一个真实 Mosquitto 2.1.4、
+同一个 QoS 1 64 B × 10000 窗口 16 算例，Paho Python 2.1.0 / Python 3.13.5 为
+6887.80 msg/s（p50 2.212 / p95 2.963 / p99 4.149 ms，`paho-qos1.json`）；同机另一次重复
+为 7322.71 msg/s（p50 1.966 / p95 2.625 ms）。脚本 `scripts/compare_paho_qos1.py` 自己
+起停 broker 与收尾，依赖记入 `scripts/requirements-interop.txt`。
+
 ## 读法
 
 - **吞吐 `throughput_msg_per_s`** = `count` / 从首条调用 `publish` 起、到全部回声到达
@@ -77,17 +104,19 @@ Mosquitto 2.1.4，依次跑：
 
 ## 本机数字不代表上限
 
-这些数字是**本机、本版本、单进程单连接、回环 TCP、debug native 构建、固定窗口**的纵向
-基线，用来发现回归和给出可重跑的量级参考：**不代表协议上限、库的理论上限或硬件上限**，
-也没有对照组（未与 MQTT.js、Paho 等实现做可复现横向比较），因此不写「优于 X」的结论。
-不同机器、发布构建、连接数、QoS 并发、broker 配置（`max_inflight_messages` /
+这些数字是**本机、本版本、单进程单连接、回环 TCP、固定窗口**的纵向基线，用来发现回归
+和给出可重跑的量级参考：**不代表协议上限、库的理论上限或硬件上限**，也不写「优于 X」
+的结论。`baseline-v2.json` 已并列 debug/release；`paho-qos1.json` 只做同机同算例数字
+对照。不同机器、连接数、QoS 并发、broker 配置（`max_inflight_messages` /
 `max_queued_messages` / 持久化等）都会改变数字。
 
 ## 没证明什么
 
-- 没有对比 release 构建、大连接数或高并发发布者/订阅者场景；
-- 没有与其它 MQTT 客户端实现做横向性能对照；
+- 没有对比大连接数或高并发发布者/订阅者场景；
+- 没有做其它 MQTT 客户端实现的优劣结论：同机 Paho 对照只登记数字，不据此写谁更快；
+- 没有做发送端聚合写（那需要新增批量写接口，改传输层公开 API 未在本轮进行）；
 - 没有把大载荷 QoS 2 或超过 broker 2,000,000 字节的报文真正发给 broker（超限在客户端
   5.0 `FlowControlState` 侧即被拒发）；
-- 本机数字只覆盖 Mosquitto 2.1.4 on Windows 11 回环；CI 只用 2000 条 QoS 1 冒烟
-  （断言退出码 0 且吞吐 > 0），不做绝对门槛比较。
+- 本机数字只覆盖 Mosquitto 2.1.4 on Windows 11 回环；debug/release 读数会被本机后台
+  负载影响，正式采集要求机器空闲且分模式使用独立 broker 进程；CI 只用 2000 条 QoS 1
+  冒烟（断言退出码 0 且吞吐 > 0），不做绝对门槛比较。

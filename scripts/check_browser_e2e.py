@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from urllib.parse import urlencode
 
 
@@ -39,6 +40,7 @@ if str(SCRIPTS) not in sys.path:
 
 # 复用本地 WS harness 的 broker 探测 / 沙箱 / 配置落盘逻辑，避免两套实现漂移。
 import check_websocket_interop as ws  # noqa: E402
+import check_mqtt5_interop as mqtt5  # noqa: E402
 
 
 def find_chrome() -> str:
@@ -57,9 +59,52 @@ def find_chrome() -> str:
     raise SystemExit("Chrome/Chromium not found; install it or add it to PATH")
 
 
+E2E_WAIT_PATH = "/__e2e_wait__"
+GIF_1X1 = bytes.fromhex(
+    "47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b"
+)
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, _format: str, *_args: object) -> None:
         pass
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib handler API
+        path_only = self.path.split("?", 1)[0]
+        if path_only == E2E_WAIT_PATH:
+            # 用一张延迟返回的 1x1 图片把 Chrome 的 load 事件拖住：`--dump-dom` /
+            # `--screenshot` 都会等 load，而不是像 `--virtual-time-budget` 那样
+            # 把计时器快进完就退出，导致 WebSocket 的 CONNACK 来不及处理。
+            wait = float(os.environ.get("MOON_MQTT_E2E_WAIT_SECONDS", "9"))
+            if wait > 0:
+                time.sleep(wait)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/gif")
+            self.send_header("Content-Length", str(len(GIF_1X1)))
+            self.end_headers()
+            self.wfile.write(GIF_1X1)
+            return
+        if path_only == "/docs/demo/" and "autotest" in self.path:
+            index_path = pathlib.Path(self.directory) / "docs" / "demo" / "index.html"
+            content = index_path.read_text(encoding="utf-8")
+            if E2E_WAIT_PATH not in content:
+                content = content.replace(
+                    "</body>",
+                    f'<img src="{E2E_WAIT_PATH}" alt="" style="display:none">\n</body>',
+                )
+            data = content.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        super().do_GET()
+
+
+class _ThreadingServer(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
 
 def resolve_endpoint(
@@ -88,7 +133,11 @@ def resolve_endpoint(
             f"unknown MOON_MQTT_E2E_BROKER={mode!r}; use local | public"
         )
 
-    broker = ws.require("mosquitto")
+    broker = (
+        os.environ.get("MOON_MQTT_MOSQUITTO")
+        or mqtt5.find_mosquitto()
+        or ws.require("mosquitto")
+    )
     port = ws.free_port()
     work_dir = pathlib.Path(tempfile.mkdtemp(prefix="moon-mqtt-e2e-"))
     conf, conf_sudo = ws.place_config(
@@ -130,8 +179,9 @@ def main() -> int:
     handler = lambda *args, **kwargs: QuietHandler(  # noqa: E731
         *args, directory=str(ROOT), **kwargs
     )
+    completed: subprocess.CompletedProcess[str] | None = None
     try:
-        with socketserver.TCPServer(("127.0.0.1", 0), handler) as server_http:
+        with _ThreadingServer(("127.0.0.1", 0), handler) as server_http:
             http_port = server_http.server_address[1]
             thread = threading.Thread(target=server_http.serve_forever, daemon=True)
             thread.start()
@@ -144,7 +194,6 @@ def main() -> int:
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
                 "--ignore-certificate-errors",
-                "--virtual-time-budget=60000",
                 "--dump-dom",
                 url,
             ]
@@ -159,18 +208,63 @@ def main() -> int:
                     timeout=100,
                 )
             finally:
+                screenshot = os.environ.get("MOON_MQTT_E2E_SCREENSHOT", "").strip()
+                if (
+                    screenshot
+                    and completed is not None
+                    and completed.returncode == 0
+                    and ">AUTOTEST: PASS</div>" in completed.stdout
+                ):
+                    shot_path = pathlib.Path(screenshot)
+                    shot_path.parent.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(
+                        [
+                            find_chrome(),
+                            "--headless=new",
+                            "--disable-gpu",
+                            "--no-sandbox",
+                            "--disable-dev-shm-usage",
+                            "--ignore-certificate-errors",
+                            "--window-size=1280,1400",
+                            f"--screenshot={shot_path.resolve()}",
+                            url,
+                        ],
+                        cwd=ROOT,
+                        capture_output=True,
+                        timeout=100,
+                    )
                 server_http.shutdown()
                 thread.join(timeout=5)
+
+        dump_path = os.environ.get("MOON_MQTT_E2E_DUMP_DOM", "").strip()
+        if dump_path:
+            pathlib.Path(dump_path).parent.mkdir(parents=True, exist_ok=True)
+            pathlib.Path(dump_path).write_text(completed.stdout, encoding="utf-8")
 
         if completed.returncode != 0:
             print(completed.stderr[-4000:], file=sys.stderr)
             return completed.returncode
-        if "AUTOTEST: PASS" not in completed.stdout:
-            marker = "AUTOTEST: FAIL" if "AUTOTEST: FAIL" in completed.stdout else "result missing"
+        if ">AUTOTEST: PASS</div>" not in completed.stdout:
+            marker = (
+                "AUTOTEST: FAIL"
+                if ">AUTOTEST: FAIL</div>" in completed.stdout
+                else "result missing"
+            )
             print(f"browser E2E failed: {marker} (endpoint={endpoint})", file=sys.stderr)
             print(completed.stdout[-6000:], file=sys.stderr)
             return 1
-        print(f"browser E2E: PASS ({endpoint}; connect, subscribe, publish, reconnect, resubscribe)")
+        for needle in ("[OK] manual publish input", "[OK] receive manual publish"):
+            if needle not in completed.stdout:
+                print(
+                    f"browser E2E failed: manual publish step missing ({needle})",
+                    file=sys.stderr,
+                )
+                print(completed.stdout[-6000:], file=sys.stderr)
+                return 1
+        print(
+            f"browser E2E: PASS ({endpoint}; connect, subscribe, publish, reconnect, "
+            "resubscribe, manual publish input)"
+        )
         return 0
     finally:
         if server is not None:

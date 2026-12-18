@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.13
+moon add Duckweed/moon-mqtt@0.7.14
 ```
 
 ## 从源码复现
@@ -108,13 +108,31 @@ python scripts/check_mqtt5_flow_control.py
 
 脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_flow_control`：双方 5.0 CONNECT 带 Receive Maximum（0x21）与 Maximum Packet Size（0x27），CONNACK 属性段 11 字节 `22000a27001e8480210014` 解析出 0x21=20、0x27=2000000，harness 独立解析 `props_hex` 并与客户端 `decode_connack_flow_control` 打印一致；订阅方本端 Receive Maximum=1 时 broker 只向订阅方发第 1 条 QoS1，第 2/3 条等 PUBACK 才发（`INFLIGHT_WINDOW timeout_ms=500 frames_before_ack=1 server_exceeded=false`、`SERVER_INFLIGHT observed_max_unacked=1 limit=1`），本地守卫对第二条给出 0x93 拒绝（`INBOUND_GUARD local_receive_maximum=1 unacked=1 second_rejected=true reason_has_0x93=true`）；发布方构造 `size=2000138` > `limit=2000000` 的 PUBLISH 被 `plan_outgoing_publish` 拒发（`OVERSIZE_REJECT ... rejected=true`），broker `-v` 日志没有该主题，随后小 QoS0 仍可发。本机摘要行 `MQTT5_FLOW_CONTROL executed=28 passed=28 failed=0`，退出码 0，证据见 `docs/evidence/2026-12-18-flow-control/`。规范条款按 §3.1.2.11.3（CONNECT 0x21）/ §3.1.2.11.4（CONNECT 0x27）/ §3.2.2.3.3、§3.2.2.3.6（CONNACK 0x21/0x27）/ §3.3.4（0x93）/ §4.9 原文核对；未向真实 broker 构造超发 0x93 或超限 0x95 断连（合规 broker 未超发、客户端侧已拒发），由白盒 `protocol/flow_control_test.mbt`（9 条）覆盖。
 
-## 验证真实 broker 吞吐与端到端时延基线（0.7.13）
+## 验证真实 broker 吞吐与端到端时延基线（0.7.14）
 
 ```sh
-python scripts/bench_mqtt_qos_throughput.py --output docs/evidence/2026-12-19-throughput/baseline.json
+python scripts/bench_mqtt_qos_throughput.py --build-mode both --output docs/evidence/2026-12-19-throughput/baseline-v2.json
+python scripts/compare_paho_qos1.py --output docs/evidence/2026-12-19-throughput/paho-qos1.json
+python scripts/check_browser_e2e.py
 ```
 
-脚本起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/bench_mqtt_qos`（native，`@core.ClientCore` + `@transport.TcpClient`，3.1.1）：QoS 0/1/2 各 10000 条 64 B 小载荷（窗口 16），QoS 1 256 KiB × 100 与 1 MiB × 50（窗口 8），并用 5.0 CONNECT 探针核对 CONNACK `0x27` 上限与超限拒绝。本机一次实测（debug native、Windows 11 回环、Mosquitto 2.1.4）：QoS 0 4661.96 msg/s（p50 0.495 / p95 15.072 / p99 17.627 ms，max_unacked 0），QoS 1 6088.81 msg/s（0.633 / 14.641 / 20.703 ms，max_unacked 17），QoS 2 3717.12 msg/s（1.099 / 16.875 / 30.444 ms，max_unacked 17），256 KiB QoS 1 40.38 msg/s（196.266 / 229.788 / 244.951 ms，max_unacked 8），1 MiB QoS 1 11.15 msg/s（700.129 / 767.696 / 781.751 ms，max_unacked 8）；broker 宣告 `0x27=2000000`，256 KiB/1 MiB 未触发拒绝，2 MiB 探针（帧 2,097,176 B）`peer_size_rejected=true`。确定性 schema 的 JSON 见 `docs/evidence/2026-12-19-throughput/baseline.json`，环境/命令/读法/“本机数字不代表上限”的说明与运行日志见同目录 `README.md` 与 `01-baseline-run.log`。库代码、协议属性、编码字节与白盒测试数未改（Native 445/445，Wasm 371/371，JavaScript 与 Wasm-GC 各 360/360）；CI 的 `mosquitto-interop` job 增加 2000 条 QoS 1 轻量冒烟（只断言退出码 0 且吞吐 > 0，不做绝对门槛比较）。
+0.7.14 在 `transport/tcp_stub.c` 的 connect 后给 socket 设置 `TCP_NODELAY`：旧基线
+（`docs/evidence/2026-12-19-throughput/baseline.json`，0.7.13，保留）里 QoS 0 4661.96 <
+QoS 1 6088.81 的倒挂来自 Nagle + delayed ACK 约 15 ms 停顿（旧 p95 15.072/14.641 ms），
+修复前同脚本重跑 `pre-fix-repro.json` 为 21881.53 > 14413.72 不复现。修复后 schema v2
+`baseline-v2.json` debug/release 并列：debug QoS 0/1/2 38442.64 / 31356.73 / 20149.45
+msg/s（p95 0.461/0.577/1.133 ms），release 42519.68 / 30587.07 / 18039.77 msg/s；大载荷
+debug 62.38/17.24、release 121.54/31.49 msg/s；max_unacked 0/17/17 与 8/8；broker
+`0x27=2000000`，2 MiB 探针（帧 2,097,176 B）`peer_size_rejected=true`。同机同算例
+Paho Python 2.1.0 为 6887.80 msg/s（p50 2.212 / p95 2.963 ms）：同机对照，不同语言与
+运行时，不作优劣结论；依赖记入 `scripts/requirements-interop.txt`。浏览器 demo 手动
+publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里点击并断言回投，
+证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
+`autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
+`docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
+库代码、协议属性、编码字节与白盒测试数未改（Native 445/445，Wasm 371/371，
+JavaScript 与 Wasm-GC 各 360/360）；CI 的 `mosquitto-interop` job 2000 条 QoS 1 轻量
+冒烟保持（只断言退出码 0 且吞吐 > 0，不做绝对门槛比较）。
 
 ## TLS 与双向 TLS 状态
 

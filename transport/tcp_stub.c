@@ -30,6 +30,7 @@
 #else
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
@@ -88,6 +89,17 @@ int64_t mqtt_tcp_connect(moonbit_string_t host, int32_t port) {
     if (sock < 0) continue;
 #endif
     if (connect(sock, ai->ai_addr, (int)ai->ai_addrlen) == 0) {
+      /* Small MQTT control packets are written one at a time; Nagle holds the
+         small writes until the peer's ACK arrives, which shows up as delayed
+         ACK stalls (tens of ms) on Windows loopback. Disable Nagle so each
+         frame goes out immediately; MQTT does not depend on coalescing. */
+#ifdef _WIN32
+      BOOL nodelay = 1;
+      setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&nodelay, sizeof(nodelay));
+#else
+      int nodelay = 1;
+      setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+#endif
       result = (int64_t)sock;
       break;
     }

@@ -488,11 +488,11 @@ extern "js" fn open_ws_ffi(
   #|  // 上面把旧 socket 的回调全摘了，它的 onclose 不会再跑，也就不会再走自己那份
   #|  // stopKeepAlive。旧心跳定时器必须在这里显式清掉，否则每次重新 connect 都会
   #|  // 多留一个 setInterval，它们一起 tick 新会话，把 PINGREQ 提前催出来。
-  #|  stopKeepAlive();
   #|  let ws = null;
   #|  let reconnectAttempts = 0;
   #|  const MAX_RECONNECT = 3;
   #|  let keepAliveTimer = null;
+  #|  stopKeepAlive();
   #|  function stopKeepAlive() {
   #|    // 句柄同时挂在 globalThis 上：每次 connect 都是一个新的闭包，旧闭包里的
   #|    // keepAliveTimer 从外面看不见，只能通过全局句柄把它关掉。
@@ -528,8 +528,12 @@ extern "js" fn open_ws_ffi(
   #|      if (isReconnect) {
   #|        bytes = _M0FP38Duckweed11moon_2dmqtt7browser25browser__reconnect__bytes();
   #|      }
-  #|      const u8 = new Uint8Array(bytes.length);
-  #|      for (let i = 0; i < bytes.length; i++) u8[i] = bytes[i];
+  #|      // connectBytes 是 MoonBit FixedArray（JS 普通数组）；reconnect_bytes 返回
+  #|      // MoonBit Array（{buf, len}）。两种表示都归一化后写入字节。
+  #|      const len = (bytes.len === undefined) ? bytes.length : bytes.len;
+  #|      const src = (bytes.buf === undefined) ? bytes : bytes.buf;
+  #|      const u8 = new Uint8Array(len);
+  #|      for (let i = 0; i < len; i++) u8[i] = src[i];
   #|      ws.send(u8.buffer);
   #|      startKeepAlive();
   #|    };
@@ -537,7 +541,9 @@ extern "js" fn open_ws_ffi(
   #|      const u8 = new Uint8Array(ev.data);
   #|      const arr = [];
   #|      for (let j = 0; j < u8.length; j++) arr.push(u8[j]);
-  #|      _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(arr);
+  #|      // MoonBit JS 后端的 Array 是 {buf, len}，不是 JS 原生数组；
+  #|      // 直接传 [] 会让 core.feed 读 bytes.len / bytes.buf 时失败。
+  #|      _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message({ buf: arr, len: arr.length });
   #|    };
   #|    ws.onclose = function() {
   #|      stopKeepAlive();

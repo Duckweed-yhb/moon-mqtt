@@ -2,6 +2,69 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.14] - 2026-12-19
+
+**为什么发这一版**：0.7.13 真实 broker 基线里 QoS 0（4661.96 msg/s）低于 QoS 1
+（6088.81 msg/s）的倒挂需要坐实，缺同机外部对照与 release 构建基线，浏览器 demo
+的手动 publish 输入框（ROADMAP 第 193 行）还未做。本版只改传输层一个 socket 选项、
+基线脚本与文档、浏览器 demo 及其 E2E，不加新协议属性、不推 M5.3 第十段；0.7.13 的
+旧基线数字原样保留。
+
+### 修复与新增
+
+- **T1 传输层关闭 Nagle（`transport/tcp_stub.c`）**：`mqtt_tcp_connect` 在 connect
+  成功后对 socket 设置 `TCP_NODELAY`，不改 MQTT 协议语义、不改编码字节、不改公开
+  API/`TcpClient` 接口签名。旧倒挂是测量伪影：旧基线逐条 PUBLISH 调一次
+  `TcpClient::write` 小报文，未设 `TCP_NODELAY` 时 Nagle 把小写扣到 delayed ACK，
+  Windows 回环上约 15 ms 停顿（旧 p95/p99：QoS 0 15.072/17.627 ms、QoS 1
+  14.641/20.703 ms），时间落在 `pump` 读等待；QoS 1 的反向 PUBACK 改变 ACK 节奏，
+  让单次运行里停顿次数少于纯 QoS 0，协议更重路径显得更快。修复后同一脚本 debug：
+  QoS 0/1/2 = 38442.64 / 31356.73 / 20149.45 msg/s（p95 0.461/0.577/1.133 ms），
+  release = 42519.68 / 30587.07 / 18039.77 msg/s；单次读数回到 QoS0 > QoS1 > QoS2。
+  旧 `baseline.json` 保留，新 `baseline-v2.json` 并列对照；修复前同脚本重复跑
+  `pre-fix-repro.json` 得 QoS0 21881.53 > QoS1 14413.72，倒挂不复现。逐条 write 开销
+  仍在（约 13–15 µs/条），未做发送端聚合写（需新增批量写接口/改传输层公开接口，
+  按约定留待后续决定）。
+- **T2 同机 Paho 对照**：新增 `scripts/compare_paho_qos1.py`（自己起停真实 Mosquitto
+  2.1.4、QoS1 64 B × 10000、窗口 16、Paho 侧同样 `TCP_NODELAY` 与
+  `max_inflight_messages=16`，输出确定性 JSON）与 `scripts/requirements-interop.txt`
+  （`paho-mqtt==2.1.0`、`cryptography`）。同机同算例读数写入
+  `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/paho-qos1.json`：
+  Paho Python 2.1.0 / Python 3.13.5 为 6887.80 msg/s（p50 2.212 / p95 2.963 /
+  p99 4.149 ms）。固定措辞「同机对照，不同语言与运行时，不作优劣结论」，不写「快 X 倍」。
+- **T3 release 构建基线**：`scripts/bench_mqtt_qos_throughput.py` 增加
+  `--build-mode debug|release|both`（release 侧先 `moon build --release --target native`
+  再用 `moon run --release`；`both` 为两模式各起一个全新 broker 进程）；schema 升为
+  `moon-mqtt-real-broker-throughput-v2`，顶层 `build_modes`、每条 case 带 `build_mode`，
+  debug/release 并列写入 `docs/evidence/2026-12-19-throughput/baseline-v2.json`，旧
+  v1 `baseline.json` 原样保留；`--ci` 摘要行与断言不变。
+- **T4 浏览器 demo 手动 publish 输入框**：`docs/demo/index.html` 增加 topic / payload /
+  QoS 0/1/2 输入框与「发布」按钮/回车，经 `examples/browser-demo/main.mbt` 的
+  `manual_publish` 与 `globalThis.moonDemoPublish` hook 走 `@browser.publish`；更新
+  `docs/demo/browser-demo.js` 与 `.map`。同时修复真实浏览器链路：JS 胶水把
+  `Array[Int32]` 按 MoonBit `{buf, len}` 表示包装（`browser_on_message` 入参、重连
+  字节读取），修 `stopKeepAlive` 在 `let keepAliveTimer` 声明前的 TDZ；Mosquitto
+  2.1.4 的 WS listener 不回 close frame 导致 `ws.close()` 停在 CLOSING，「强制断开」
+  改为先发 MQTT DISCONNECT `[0xE0, 0x00]` 再 close。`scripts/check_browser_e2e.py`
+  改为用真实时间延迟资源等待自检完成（不再被 `--virtual-time-budget` 快进截断），
+  要求 DOM 结果块 `>AUTOTEST: PASS</div>` 与「手动发布输入」「收到手动发布回声」两个
+  `[OK]` 步骤，支持 Windows 常见 Mosquitto 路径和可选
+  `MOON_MQTT_E2E_DUMP_DOM`/`MOON_MQTT_E2E_SCREENSHOT`。真实无头 Chrome 证据
+  `docs/evidence/2026-12-19-browser-manual-publish/`（screenshot.png、
+  autotest-dom.html、01-browser-e2e.log），ROADMAP 第 193 行已勾。
+- `docs/PERFORMANCE_BASELINE.md` 新增「真实 broker 吞吐与端到端时延（2026-12-19）」：
+  改了什么/旧数字为什么低、debug/release 并列、同机 Paho 对照小节；证据目录 README、
+  `README.md` / `README_EN.md` / `DELIVERY.md` 同步版本与读数。
+
+### 边界
+
+- 未加新协议属性、未推 M5.3 第十段；3.1.1 编码字节不变；未放宽既有 CI 作业断言
+  （浏览器 E2E 收紧为真实结果块与手动发布步骤）；白盒测试数不变（native 445 /
+  wasm 371 / wasm-gc 360 / js 360）。
+- 没做：没有跨实现优劣结论（Paho 只列同机同算例数字）；未做发送端聚合写（公开接口
+  决策留给后续）；未做大连接数/高并发；大载荷 QoS 2 与超过 broker 上限的报文未发给
+  真实 broker；重连后的浏览器 demo 状态栏「重连 x/3」计数仍沿用既有显示。
+
 ## [0.7.13] - 2026-12-19
 
 ### 新增

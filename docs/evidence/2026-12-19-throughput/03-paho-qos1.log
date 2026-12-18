@@ -1,0 +1,35 @@
+# command: python scripts/compare_paho_qos1.py --output docs/evidence/2026-12-19-throughput/paho-qos1.json
+# collected_at: 2026-12-19T01:34:00+08:00
+exit_code: 0
+--- stdout ---
+{
+  "schema": "moon-mqtt-external-paho-qos1-v1",
+  "broker": "mosquitto",
+  "broker_version": "2.1.4",
+  "transport": "tcp-loopback",
+  "protocol_level": 4,
+  "client": "paho-mqtt",
+  "client_version": "2.1.0",
+  "case": {
+    "name": "qos1-small",
+    "qos": 1,
+    "payload_bytes": 64,
+    "count": 10000,
+    "completed": 10000,
+    "acked": 10000,
+    "window": 16,
+    "throughput_msg_per_s": 6887.8,
+    "latency_ms": {
+      "p50": 2.212,
+      "p95": 2.963,
+      "p99": 4.149
+    }
+  }
+}
+MQTT_PAHO_COMPARE qos=1 count=10000 completed=10000 acked=10000 throughput_msg_per_s=6887.80 p50_ms=2.212 p95_ms=2.963
+--- stderr ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt-paho-compare-ty94vemq\moon-mqtt-paho-compare-134568.conf
+broker version: 2.1.4
+case qos1-small: qos=1 count=10000 payload=64 window=16 (paho-mqtt 2.1.0)

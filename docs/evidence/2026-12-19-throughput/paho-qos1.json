@@ -1,0 +1,24 @@
+{
+  "schema": "moon-mqtt-external-paho-qos1-v1",
+  "broker": "mosquitto",
+  "broker_version": "2.1.4",
+  "transport": "tcp-loopback",
+  "protocol_level": 4,
+  "client": "paho-mqtt",
+  "client_version": "2.1.0",
+  "case": {
+    "name": "qos1-small",
+    "qos": 1,
+    "payload_bytes": 64,
+    "count": 10000,
+    "completed": 10000,
+    "acked": 10000,
+    "window": 16,
+    "throughput_msg_per_s": 6887.8,
+    "latency_ms": {
+      "p50": 2.212,
+      "p95": 2.963,
+      "p99": 4.149
+    }
+  }
+}

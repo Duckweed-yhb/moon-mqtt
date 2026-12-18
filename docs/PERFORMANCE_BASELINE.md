@@ -131,5 +131,89 @@ macOS 没有 `/proc`，该平台会输出 `note=platform-without-rss-counter`，
 - 它是同机、同工具链、同版本的**纵向**基线：改动后用同一条命令重跑，掉一个数量级
   就说明有回归。
 - 它**不是**吞吐承诺：不同 CPU、release 构建、真实网络都会给出不同数字。
-- 它**不覆盖** QoS 2、多连接、持久会话重放与真实 broker 往返；这些路径的端到端
-  数字目前没有测过，属于「未执行」，不在此处补数字。
+- 它的前两节口径（编解码、mTLS 记录层）**不覆盖**真实 broker 往返、多连接与持久会话
+  重放；真实 Mosquitto 2.1.4 上的 QoS 0/1/2 吞吐、端到端时延与 debug/release 对照见下方
+  「真实 broker 吞吐与端到端时延」一节。多连接与持久会话重放仍属「未执行」，不在此处补数字。
+
+## 真实 broker 吞吐与端到端时延（2026-12-19，0.7.14 起）
+
+本节是 `examples/bench_mqtt_qos` + `scripts/bench_mqtt_qos_throughput.py` 在真实
+**Mosquitto 2.1.4**（Windows 11 回环 `127.0.0.1`，native）上的纵向基线。0.7.13 的旧读数
+（`docs/evidence/2026-12-19-throughput/baseline.json`，schema
+`moon-mqtt-real-broker-throughput-v1`，debug）原样保留；0.7.14 修复传输层后的重测读数在
+同目录 `baseline-v2.json`（schema v2，`build_modes` 列出 debug/release，每条 case 带
+`build_mode`），旧文件没有被覆盖。
+
+### 改了什么、为什么、旧数字为什么低
+
+改动只有一处：`transport/tcp_stub.c` 的 `mqtt_tcp_connect` 在 connect 成功后对 socket
+设置 `TCP_NODELAY`（关闭 Nagle 算法）。不改变 MQTT 协议语义，不改编码字节，也不改
+`TcpClient` 的公开接口签名。
+
+旧基线里 QoS 0（4661.96 msg/s）低于 QoS 1（6088.81 msg/s）的倒挂，是客户端传输层
+Nagle 与对端 delayed ACK 造成的测量伪影，不是 QoS 1 路径更快。旧基线每条 PUBLISH 由
+`TcpClient::write` 单独发起一次小写入（64 B 载荷的 PUBLISH 帧约 72 B，10000 条 =
+10000 次 write）；socket 未设 `TCP_NODELAY` 时 Nagle 把后续小写扣到 ACK 到达，Windows
+回环上表现为约 15 ms 停顿，旧基线 p95/p99 正好落在 15.072/17.627 ms（QoS 0）与
+14.641/20.703 ms（QoS 1），时间记在 `pump` 的读等待里。临时插桩（5000 条、窗口 16）
+实测：修复前 QoS 0 的 `pump_ms` 为 487–498 ms、`write_ms` 70–73 ms、`encode_ms` 22–23 ms；
+关闭 Nagle 后同一测量 `pump_ms` 降到 62–80 ms，`write_ms`/`encode_ms` 基本不变
+（66–75 / 19–21 ms）。QoS 1 多出反向 PUBACK 流量，会改变 ACK 节奏并让那次单次运行里的
+停顿次数少于纯 QoS 0，于是协议更重的路径在旧读数里反而显得更快；旧倒挂在修复前的
+重复运行里无法复现（同一脚本重跑 `pre-fix-repro.json`：QoS 0 21881.53 > QoS 1
+14413.72 msg/s；另一轮探针 12560.38 > 8223.94），是单次采样噪声叠加 Nagle 停顿。
+
+关闭 Nagle 后，同一脚本的读数回到协议开销顺序 QoS 0 > QoS 1 > QoS 2（见下表），p95 从
+约 15 ms 降到亚毫秒到毫秒级。逐条 write 的开销仍在（约 13–15 µs/条），本轮没有做发送端
+聚合写：它需要新增批量写接口或改传输层公开接口，按约定不擅自改接口，留给后续版本决定。
+
+同一组用例的前后对照（吞吐 msg/s，括号内为 p50 / p95 / p99 ms）：
+
+| 用例 | 旧基线 debug（修复前，`baseline.json`） | 修复后 debug（`baseline-v2.json`） | 修复后 release（`baseline-v2.json`） |
+| --- | --- | --- | --- |
+| qos0-small 64 B × 10000 | 4661.96 (0.495 / 15.072 / 17.627) | 38442.64 (0.285 / 0.461 / 0.541) | 42519.68 (0.304 / 0.412 / 0.654) |
+| qos1-small 64 B × 10000 | 6088.81 (0.633 / 14.641 / 20.703) | 31356.73 (0.397 / 0.577 / 0.814) | 30587.07 (0.401 / 0.661 / 0.903) |
+| qos2-small 64 B × 10000 | 3717.12 (1.099 / 16.875 / 30.444) | 20149.45 (0.620 / 1.133 / 1.552) | 18039.77 (0.672 / 1.094 / 10.534) |
+| large-256kib-qos1 256 KiB × 100 | 40.38 (196.266 / 229.788 / 244.951) | 62.38 (128.522 / 133.064 / 135.105) | 121.54 (65.551 / 69.751 / 70.667) |
+| large-1mib-qos1 1 MiB × 50 | 11.15 (700.129 / 767.696 / 781.751) | 17.24 (454.296 / 464.835 / 470.949) | 31.49 (254.445 / 260.874 / 263.362) |
+
+`max_unacked` 与尺寸探针在两版中一致：小载荷 0 / 17 / 17，大载荷 8 / 8；2 MiB 探针帧
+2,097,176 B 超过 broker 宣告的 `0x27=2000000`，`peer_size_rejected=true`。
+
+### debug / release 并列（schema v2）
+
+重跑命令（脚本自己起停真实 Mosquitto；`both` 会为 debug 与 release 各起一个全新 broker
+进程，避免同一 broker 跨模式顺序影响）：
+
+```sh
+python scripts/bench_mqtt_qos_throughput.py --build-mode both \
+  --output docs/evidence/2026-12-19-throughput/baseline-v2.json
+```
+
+release 侧先执行 `moon build --release --target native` 再用 `moon run --release` 跑同一组
+用例。schema 从 v1 升到 `moon-mqtt-real-broker-throughput-v2`：顶层加
+`build_modes: ["debug", "release"]`，`cases[]` 每条加 `build_mode`，其余字段与固定顺序
+不变；v1 的 `baseline.json` 原样保留作旧条目，上表左右两列就是 debug/release 并列读数。
+单次读数仍会被本机后台负载影响：采集时同时跑其它编译/工具进程会把 p95 抬回 15 ms 量级并
+压低吞吐，因此正式采集要求机器空闲、且用独立 broker 进程分模式跑。
+
+### 同机 Paho 对照（不同语言与运行时）
+
+同机对照，不同语言与运行时，不作优劣结论。
+
+同一台机器、同一个真实 Mosquitto 2.1.4、同一个算例（MQTT 3.1.1，QoS 1，64 B 载荷，
+10000 条，端到端在途窗口 16，自发自收同一主题，均设置 `TCP_NODELAY`；Paho 侧
+`max_inflight_messages_set(16)`、Paho 2.1.0 / Python 3.13.5）：
+
+| 客户端 / 运行时 | 构建 | 吞吐 msg/s | p50 ms | p95 ms | p99 ms |
+| --- | --- | --- | --- | --- | --- |
+| MoonBit `@core.ClientCore` + `@transport.TcpClient` | native debug | 31356.73 | 0.397 | 0.577 | 0.814 |
+| MoonBit `@core.ClientCore` + `@transport.TcpClient` | native release | 30587.07 | 0.401 | 0.661 | 0.903 |
+| Eclipse Paho Python 2.1.0 / Python 3.13.5 | Python 解释运行 | 6887.80 | 2.212 | 2.963 | 4.149 |
+
+脚本 `scripts/compare_paho_qos1.py` 自己起停 broker、自己收尾，输出确定性 JSON
+（`docs/evidence/2026-12-19-throughput/paho-qos1.json`，运行日志
+`03-paho-qos1.log`）；同一机器同日另一次重复为 7322.71 msg/s（p50 1.966 / p95 2.625 ms），
+单次读数存在约 ±6% 波动。新装的 Python 依赖记录在 `scripts/requirements-interop.txt`
+（`paho-mqtt==2.1.0`、`cryptography`）。该表只登记同机同算例数字，不据此给任何
+「谁更快」的结论。

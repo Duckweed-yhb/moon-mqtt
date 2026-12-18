@@ -1,0 +1,38 @@
+# broker: C:\Program Files\mosquitto\mosquitto.exe
+# mosquitto version: 2.1.4
+# port: 57093 (127.0.0.1 loopback only)
+# collected_at: 2026-12-18T15:24:24+08:00
+--- broker -v log ---
+1797578665: mosquitto version 2.1.4 starting
+1797578665: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-topicalias-evidence-e4vx6eb2\moon-mqtt5-topicalias-evidence-117048.conf.
+1797578665: Bridge support available.
+1797578665: Persistence support available.
+1797578665: TLS support available.
+1797578665: TLS-PSK support available.
+1797578665: Websockets support available.
+1797578665: Opening ipv4 listen socket on port 57093.
+1797578665: mosquitto version 2.1.4 running
+1797578665: New connection from 127.0.0.1:57094 on port 57093.
+1797578665: New client connected from 127.0.0.1:57094 as moon-mqtt5-topicalias-sub-1797578665573 (p5, c1, k60).
+1797578665: No will message specified.
+1797578665: Sending CONNACK to moon-mqtt5-topicalias-sub-1797578665573 (0, 0)
+1797578665: Received SUBSCRIBE from moon-mqtt5-topicalias-sub-1797578665573
+1797578665: 	moon/mqtt5/topicalias/# (QoS 1)
+1797578665: moon-mqtt5-topicalias-sub-1797578665573 1 moon/mqtt5/topicalias/#
+1797578665: Sending SUBACK to moon-mqtt5-topicalias-sub-1797578665573
+1797578665: New connection from 127.0.0.1:57096 on port 57093.
+1797578665: New client connected from 127.0.0.1:57096 as moon-mqtt5-topicalias-pub-1797578665573 (p5, c1, k60).
+1797578665: No will message specified.
+1797578665: Sending CONNACK to moon-mqtt5-topicalias-pub-1797578665573 (0, 0)
+1797578665: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+1797578665: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+1797578665: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+1797578665: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+1797578665: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/other', ... (7 bytes))
+1797578665: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/other', ... (7 bytes))
+1797578665: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+1797578665: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578665573 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+1797578665: Received DISCONNECT from moon-mqtt5-topicalias-pub-1797578665573
+1797578665: Client moon-mqtt5-topicalias-pub-1797578665573 [127.0.0.1:57096] disconnected.
+1797578665: Received DISCONNECT from moon-mqtt5-topicalias-sub-1797578665573
+1797578665: Client moon-mqtt5-topicalias-sub-1797578665573 [127.0.0.1:57094] disconnected.

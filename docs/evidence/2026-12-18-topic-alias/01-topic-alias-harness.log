@@ -1,0 +1,74 @@
+# command: python scripts/check_mqtt5_topic_alias.py
+# collected_at: 2026-12-18T15:24:24+08:00
+exit_code: 0
+--- stdout ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-topicalias-usijau45\moon-mqtt5-topicalias-120532.conf
+PASS broker-started :: port=57090 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-topicalias-sub-1797578664991 host=127.0.0.1:57090 level=5 topic_alias_maximum=5
+CONNACK role=subscriber props_bytes=11 props_hex=22000a27001e8480210014 broker_topic_alias_maximum=10
+SUBSCRIBE filter=moon/mqtt5/topicalias/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-topicalias-pub-1797578664991 host=127.0.0.1:57090 level=5 topic_alias_maximum=3
+CONNACK role=publisher props_bytes=11 props_hex=22000a27001e8480210014 broker_topic_alias_maximum=10
+PUBLISH_SENT seq=1 topic=moon/mqtt5/topicalias/request payload=alias-1 alias=1 topic_omitted=false
+PUBLISH_SENT seq=2 topic=moon/mqtt5/topicalias/request payload=alias-2 alias=1 topic_omitted=true
+PUBLISH_SENT seq=3 topic=moon/mqtt5/topicalias/other payload=alias-3 alias=2 topic_omitted=false
+PUBLISH_SENT seq=4 topic=moon/mqtt5/topicalias/request payload=alias-4 alias=1 topic_omitted=true
+RECV seq=1 topic=moon/mqtt5/topicalias/request payload=alias-1 wire_alias=1 wire_topic_omitted=false props_bytes=3
+RECV seq=2 topic=moon/mqtt5/topicalias/request payload=alias-2 wire_alias=1 wire_topic_omitted=true props_bytes=3
+RECV seq=3 topic=moon/mqtt5/topicalias/other payload=alias-3 wire_alias=2 wire_topic_omitted=false props_bytes=3
+RECV seq=4 topic=moon/mqtt5/topicalias/request payload=alias-4 wire_alias=1 wire_topic_omitted=true props_bytes=3
+CLIENT_TO_SERVER_ALIAS_CHECK frames=4 established_aliases=2 restored_topics_exact=true
+SERVER_TO_CLIENT_ALIAS observed=true
+DISCONNECT level=5 reason=0x00
+DONE topic_alias
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connect-alias-max
+PASS publisher-connect-alias-max
+PASS publisher-connack-broker-alias-max :: CONNACK role=publisher props_bytes=11 props_hex=22000a27001e8480210014 broker_topic_alias_maximum=10
+PASS subscriber-suback
+PASS sent-establish-alias-1
+PASS sent-reuse-alias-1
+PASS sent-establish-alias-2
+PASS sent-reuse-alias-1-again
+PASS recv-1-topic-restored
+PASS recv-2-topic-restored
+PASS recv-3-topic-restored
+PASS recv-4-topic-restored
+PASS client-to-server-alias-check
+PASS server-to-client-alias-observation-consistent :: wire_alias_seen=True line=true
+PASS done-line
+---- broker log (last 25 lines) ----
+broker: 1797578664: mosquitto version 2.1.4 running
+broker: 1797578664: New connection from 127.0.0.1:57091 on port 57090.
+broker: 1797578664: New client connected from 127.0.0.1:57091 as moon-mqtt5-topicalias-sub-1797578664991 (p5, c1, k60).
+broker: 1797578664: No will message specified.
+broker: 1797578664: Sending CONNACK to moon-mqtt5-topicalias-sub-1797578664991 (0, 0)
+broker: 1797578664: Received SUBSCRIBE from moon-mqtt5-topicalias-sub-1797578664991
+broker: 1797578664: 	moon/mqtt5/topicalias/# (QoS 1)
+broker: 1797578664: moon-mqtt5-topicalias-sub-1797578664991 1 moon/mqtt5/topicalias/#
+broker: 1797578664: Sending SUBACK to moon-mqtt5-topicalias-sub-1797578664991
+broker: 1797578664: New connection from 127.0.0.1:57092 on port 57090.
+broker: 1797578664: New client connected from 127.0.0.1:57092 as moon-mqtt5-topicalias-pub-1797578664991 (p5, c1, k60).
+broker: 1797578664: No will message specified.
+broker: 1797578664: Sending CONNACK to moon-mqtt5-topicalias-pub-1797578664991 (0, 0)
+broker: 1797578664: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+broker: 1797578664: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+broker: 1797578664: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+broker: 1797578664: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+broker: 1797578664: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/other', ... (7 bytes))
+broker: 1797578664: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/other', ... (7 bytes))
+broker: 1797578664: Received PUBLISH from moon-mqtt5-topicalias-pub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+broker: 1797578664: Sending PUBLISH to moon-mqtt5-topicalias-sub-1797578664991 (d0, q0, r0, m0, 'moon/mqtt5/topicalias/request', ... (7 bytes))
+broker: 1797578664: Received DISCONNECT from moon-mqtt5-topicalias-pub-1797578664991
+broker: 1797578664: Client moon-mqtt5-topicalias-pub-1797578664991 [127.0.0.1:57092] disconnected.
+broker: 1797578664: Received DISCONNECT from moon-mqtt5-topicalias-sub-1797578664991
+broker: 1797578664: Client moon-mqtt5-topicalias-sub-1797578664991 [127.0.0.1:57091] disconnected.
+PASS broker-saw-request-topic
+PASS broker-saw-other-topic
+MQTT5_TOPIC_ALIAS executed=20 passed=20 failed=0

@@ -16,6 +16,9 @@ pub struct ConnectPacket {
   /// MQTT 5.0 CONNECT Properties 里的 Request Response Information（0x19）。
   /// None 表示属性缺席（编码时不写 0x19）；Some(0/1) 时写入 0x19 + 1 字节。
   request_response_information : Int32?
+  /// MQTT 5.0 CONNECT Properties 里的 Topic Alias Maximum（0x22，客户端能接收的别名上限）。
+  /// None 表示属性缺席（规范默认 0，不接受任何别名）；Some(0..65535) 时写入 0x22 + 2 字节。
+  topic_alias_maximum : Int32?
 }
 
 ///|
@@ -33,6 +36,7 @@ pub fn ConnectPacket::new(client_id : String) -> ConnectPacket {
     will_retain: false,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    topic_alias_maximum: None,
   }
 }
 
@@ -104,6 +108,17 @@ pub fn ConnectPacket::with_request_response_information(
 }
 
 ///|
+/// 设置 5.0 CONNECT Properties 的 Topic Alias Maximum（0x22，0..65535，0 表示
+/// 不接受任何服务端发来的别名）。3.1.1（level 4）带该属性会在编码时 abort；
+/// 默认 None 与旧输出逐字节相同。
+pub fn ConnectPacket::with_topic_alias_maximum(
+  self : ConnectPacket,
+  value : Int32,
+) -> ConnectPacket {
+  { ..self, topic_alias_maximum: Some(value), }
+}
+
+///|
 /// 把 CONNECT 编码为完整报文（含固定头）。
 ///
 /// §3.1.3.1：client_id 为空时 clean_session 必须为 1，否则 broker 必须回
@@ -121,7 +136,9 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
 /// - 带遗嘱时在遗嘱主题前插入 Will Properties Length；默认空属性仍是 0x00，
 ///   设置 `will_properties` 时写白名单属性（0.7.6 M5.3 第四段）；
 /// - 设置 `request_response_information` 时在 CONNECT Properties 写 0x19 属性
-///   （0.7.8 M5.3 第六段）。
+///   （0.7.8 M5.3 第六段）；
+/// - 设置 `topic_alias_maximum` 时在 CONNECT Properties 写 0x22 属性
+///   （0.7.10 M5.3 第八段）。
 ///
 /// 白名单外的属性不猜不铺开；`encode_will_properties` 只编六个白名单属性与
 /// 原样保留的 `unknown_raw`。
@@ -157,6 +174,10 @@ fn encode_connect_impl(
     match pkt.request_response_information {
       Some(_) =>
         abort("mqtt: request response information requires MQTT 5.0 level 5")
+      None => ()
+    }
+    match pkt.topic_alias_maximum {
+      Some(_) => abort("mqtt: topic alias maximum requires MQTT 5.0 level 5")
       None => ()
     }
   }
@@ -231,6 +252,17 @@ fn encode_connect_impl(
     match pkt.request_response_information {
       Some(v) =>
         match encode_request_response_information(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    match pkt.topic_alias_maximum {
+      Some(v) =>
+        match encode_topic_alias_maximum(v) {
           Ok(raw) =>
             for b in raw {
               props.push_byte(b)
@@ -473,6 +505,7 @@ test "encode_connect with auth and will" {
     will_retain: true,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    topic_alias_maximum: None,
   }
   let bytes = encode_connect(pkt)
   // 固定头 0x10 + 剩余长度 + 可变头 + 载荷
@@ -497,6 +530,7 @@ test "encode_connect will topic message qos and retain flags" {
     will_retain: true,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    topic_alias_maximum: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -559,6 +593,7 @@ test "encode_connect empty will message encodes zero-length payload" {
     will_retain: false,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    topic_alias_maximum: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -647,6 +682,7 @@ test "encode_connect username without password" {
     will_retain: false,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    topic_alias_maximum: None,
   }
   let bytes = encode_connect(pkt)
   assert_eq(bytes[9], 0x80 | 0x02)

@@ -1,0 +1,22 @@
+# command: moon run examples/live_mqtt5_topic_alias --target native -- 127.0.0.1 57093
+# broker: C:\Program Files\mosquitto\mosquitto.exe (Mosquitto 2.1.4)
+# collected_at: 2026-12-18T15:24:24+08:00
+exit_code: 0
+--- stdout ---
+CONNECT role=subscriber client_id=moon-mqtt5-topicalias-sub-1797578665573 host=127.0.0.1:57093 level=5 topic_alias_maximum=5
+CONNACK role=subscriber props_bytes=11 props_hex=22000a27001e8480210014 broker_topic_alias_maximum=10
+SUBSCRIBE filter=moon/mqtt5/topicalias/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-topicalias-pub-1797578665573 host=127.0.0.1:57093 level=5 topic_alias_maximum=3
+CONNACK role=publisher props_bytes=11 props_hex=22000a27001e8480210014 broker_topic_alias_maximum=10
+PUBLISH_SENT seq=1 topic=moon/mqtt5/topicalias/request payload=alias-1 alias=1 topic_omitted=false
+PUBLISH_SENT seq=2 topic=moon/mqtt5/topicalias/request payload=alias-2 alias=1 topic_omitted=true
+PUBLISH_SENT seq=3 topic=moon/mqtt5/topicalias/other payload=alias-3 alias=2 topic_omitted=false
+PUBLISH_SENT seq=4 topic=moon/mqtt5/topicalias/request payload=alias-4 alias=1 topic_omitted=true
+RECV seq=1 topic=moon/mqtt5/topicalias/request payload=alias-1 wire_alias=1 wire_topic_omitted=false props_bytes=3
+RECV seq=2 topic=moon/mqtt5/topicalias/request payload=alias-2 wire_alias=1 wire_topic_omitted=true props_bytes=3
+RECV seq=3 topic=moon/mqtt5/topicalias/other payload=alias-3 wire_alias=2 wire_topic_omitted=false props_bytes=3
+RECV seq=4 topic=moon/mqtt5/topicalias/request payload=alias-4 wire_alias=1 wire_topic_omitted=true props_bytes=3
+CLIENT_TO_SERVER_ALIAS_CHECK frames=4 established_aliases=2 restored_topics_exact=true
+SERVER_TO_CLIENT_ALIAS observed=true
+DISCONNECT level=5 reason=0x00
+DONE topic_alias

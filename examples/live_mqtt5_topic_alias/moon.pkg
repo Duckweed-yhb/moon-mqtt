@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5_topic_alias — MQTT 5.0 Topic Alias 探针。
+///
+/// 连真实 Mosquitto：客户端 5.0 CONNECT 带 Topic Alias Maximum（0x22），读取
+/// CONNACK 的 0x22（服务端能接收的上限）；发布方按客户端→服务端映射表发送
+/// 首帧带全名建立别名、后续仅别名（零长度主题名 + 0x23），订阅方验证经 broker
+/// 转发后的主题名还原正确，并记录 broker 是否在服务端→客户端方向下发别名。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

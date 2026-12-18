@@ -2,6 +2,80 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.10] - 2026-12-18
+
+### 新增
+
+- **MQTT 5.0 M5.3 第八段：Topic Alias Maximum（CONNECT/CONNACK 0x22）与 Topic Alias（PUBLISH 0x23）**：
+  - 规范条款按 MQTT 5.0 OASIS Standard 原文核对（2026-12-18 取回）：
+    §3.1.2.11.5 CONNECT 0x22（Two Byte Integer；重复是 Protocol Error；缺席默认 0；
+    `[MQTT-3.1.2-26]` Server MUST NOT 发送大于该值的别名；缺席或 0 时
+    `[MQTT-3.1.2-27]` Server MUST NOT 发送任何别名）、§3.2.2.3.8 CONNACK 0x22
+    （同样语法/重复/缺省；`[MQTT-3.2.2-17]` Client MUST NOT 发送大于该值的别名；
+    缺席或 0 时 `[MQTT-3.2.2-18]` Client MUST NOT 发送任何别名）、§3.3.2.3.4
+    PUBLISH 0x23（重复是 Protocol Error；非零主题名 + 别名建立映射、零长度主题名 +
+    已建立别名复用、同一别名 + 不同非零主题名覆盖；`[MQTT-3.3.2-7]` 仅连接内有效；
+    `[MQTT-3.3.2-8]` 别名 0 不允许；`[MQTT-3.3.2-9]`..`[MQTT-3.3.2-12]` 双侧上限
+    与接受规则；两方向映射独立）与 §3.3.2.1（零长度主题名且无 Topic Alias 是
+    Protocol Error）。
+  - `protocol/topic_alias.mbt`：`TOPIC_ALIAS_MAXIMUM_ID = 0x22`、
+    `TOPIC_ALIAS_ID = 0x23`；`encode_topic_alias_maximum` /
+    `decode_topic_alias_maximum`（0..65535，0 合法；重复/截断/未知 id 精确错误文本）；
+    `decode_leading_topic_alias_maximum`（只读混合属性段首位 0x22，不猜后续未知属性
+    长度）；`decode_connect_topic_alias_maximum` / `decode_connack_topic_alias_maximum`
+    （单属性帧整帧取回）；`encode_topic_alias` / `decode_topic_alias`（1..65535，0 非法：
+    `topic alias out of range: 0 (expected 1..65535)`，重复/截断/未知 id）；
+    `TopicAliasTable` 单方向映射表（`new(maximum)`、`plan_outgoing` 命中省略主题名 /
+    未命中带全名建立 / 超上限循环覆盖、`apply_incoming` 校验上限、首帧带名建立、后续
+    仅别名还原、新主题名覆盖旧映射、未映射与空主题无别名报错）；`TopicAliasState`
+    分开维护 `client_to_server` 与 `server_to_client` 两张表；
+    `encode_publish_with_topic_alias` / `decode_publish_with_topic_alias` 5.0 发送/接收
+    完整入口。
+  - `ConnectPacket` 增加 `topic_alias_maximum : Int32?` 与
+    `with_topic_alias_maximum(value)`；`encode_connect_at_level(…,5)` 写 0x22（与
+    0x11/0x19 同帧时顺序 0x11→0x19→0x22），默认 None 仍 0x00 与 0.7.9 逐字节相同；
+    level 4 带该属性 abort。
+  - `PublishPacket` 增加 `topic_alias : Int32?` 与 `with_topic_alias(alias_id)`，
+    `with_packet_id` / `with_dup` 保留；`encode_publish_at_level(…,5)` 按
+    0x01→0x02→0x03→0x08→0x09→0x23→0x26 写属性，5.0 带别名时允许零长度 topic name
+    （无别名仍按空主题拒绝），默认 None 仍 0x00 与 0.7.9 逐字节相同；level 4 带 0x23
+    abort、3.1.1 空主题拒绝路径不变；`decode_publish_at_level(…,5)` 属性子集扩展为
+    0x01/0x02/0x03/0x08/0x09/0x0B/0x23/0x26，暴露 `topic_alias`，零长度主题名必须
+    带 0x23。
+  - 白盒 13 条（`protocol/topic_alias_test.mbt`）：0x22/0x23 编码边界与错误文本、
+    CONNECT/CONNACK 字节与整帧解码、0 别名拒绝、超上限拒绝、首帧带名建立、后续仅
+    别名、映射覆盖、未映射别名报错、Topic Alias Maximum=0 禁止发送别名、零长度主题名
+    别名帧、双向映射表独立、stateful 编码/解码、with_packet_id/with_dup 保留；四后端
+    各 +13（native 423→436、wasm 349→362、wasm-gc 338→351、js 338→351）。
+  - 真实 **Mosquitto 2.1.4**（`examples/live_mqtt5_topic_alias` +
+    `scripts/check_mqtt5_topic_alias.py`，**不使用桩 broker**）：订阅方 CONNECT 带
+    0x22=5、发布方带 0x22=3，CONNACK 11 字节 `22000a27001e8480210014` 首位 0x22=10；
+    发布方按 client→server 映射表发送 4 条（A 带全名+alias1 → A 零长度主题名+alias1 →
+    B 带全名+alias2 → A 零长度主题名+alias1），broker 转发给订阅端时主题名还原为
+    request/request/other/request；订阅方公布 0x22=5 后 Mosquitto 2.1.4 实际在
+    server→client 方向也下发别名（`wire_alias=1/1/2/1`、
+    `wire_topic_omitted=false/true/false/true`、`props_bytes=3`），订阅端映射表还原
+    正确，`SERVER_TO_CLIENT_ALIAS observed=true`——本机双向都有真实别名收发；本机摘要
+    `MQTT5_TOPIC_ALIAS executed=20 passed=20 failed=0`，退出码 0；证据
+    `docs/evidence/2026-12-18-topic-alias/`。未向真实 broker 发送非法场景观察断连
+    （白盒覆盖）、未用 `max_topic_alias 0` broker 实例验证真实拒绝，已如实写明。
+  - CI `mqtt5-interop` job 增加 `Run MQTT 5.0 topic alias harness against Mosquitto`
+    step，日志 `/tmp/mqtt5-topic-alias.log` 进同一 artifact，无 `|| true`。
+
+### 变更
+
+- 文档：`docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 把 Topic Alias Maximum 与
+  Topic Alias 从「未支持」改为已支持（0.7.10 第八段），`Receive Maximum` 等其余
+  M5.3 继续列待补；ROADMAP 台账补一行、待补清单更新；README / README_EN / DELIVERY
+  版本锚点与测试数同步到 0.7.10。
+- 边界不变：未改 `protocol/*_at_level` 既有 3.1.1 行为；未铺 5.0 全量属性；高层
+  `client/` `core/` `browser/` `async/` 仍只走 3.1.1；不做 AUTH、共享订阅、
+  Receive Maximum；未删证据目录。
+- **没做清单（本轮未覆盖）**：Receive Maximum、Maximum Packet Size、Request Problem
+  Information、Reason String、Assigned Client Identifier、Server Keep Alive、
+  Authentication Method / Data、AUTH 报文、共享订阅、5.0 路径 QoS2（3.1.1 既有 QoS2
+  不变）、认证类属性；全量 reason code / 全量属性一次性铺开永久不做。
+
 ## [0.7.9] - 2026-12-18
 
 ### 新增

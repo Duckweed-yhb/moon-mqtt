@@ -31,6 +31,9 @@ pub struct PublishPacket {
   /// MQTT 5.0 PUBLISH 属性里的 User Property（0x26，UTF-8 键值对）。
   /// 可重复且必须保序；未带该属性时为空数组。
   user_properties : Array[(String, String)]
+  /// MQTT 5.0 PUBLISH 属性里的 Topic Alias（0x23，1..65535）。
+  /// None 表示属性缺席；Some 时编码写 0x23 + 2 字节（0 非法编码时 abort）。
+  topic_alias : Int32?
 }
 
 ///|
@@ -57,6 +60,7 @@ pub fn PublishPacket::new(
     payload_format_indicator: None,
     content_type: None,
     user_properties: [],
+    topic_alias: None,
   }
 }
 
@@ -80,6 +84,7 @@ pub fn PublishPacket::with_packet_id(
     payload_format_indicator: pkt.payload_format_indicator,
     content_type: pkt.content_type,
     user_properties: pkt.user_properties,
+    topic_alias: pkt.topic_alias,
   }
 }
 
@@ -103,6 +108,7 @@ pub fn PublishPacket::with_dup(
     payload_format_indicator: pkt.payload_format_indicator,
     content_type: pkt.content_type,
     user_properties: pkt.user_properties,
+    topic_alias: pkt.topic_alias,
   }
 }
 
@@ -173,6 +179,17 @@ pub fn PublishPacket::with_user_property(
 }
 
 ///|
+/// 设置 MQTT 5.0 Topic Alias（0x23，1..65535）。3.1.1（level 4）带该属性编码时
+/// abort；默认 None 与旧输出逐字节相同。发送/接收映射表的规划与还原见
+/// `topic_alias.mbt`。
+pub fn PublishPacket::with_topic_alias(
+  self : PublishPacket,
+  alias_id : Int32,
+) -> PublishPacket {
+  return { ..self, topic_alias: Some(alias_id), }
+}
+
+///|
 /// 编码 PUBLISH 为完整报文（含固定头）。
 ///
 /// QoS1/2 的 packet_id 不能为 0（§2.3.1）：解码侧本来就拒这种帧，编码侧也
@@ -219,13 +236,29 @@ pub fn encode_publish_at_level(
     if pkt.user_properties.length() > 0 {
       abort("mqtt: user property requires MQTT 5.0 level 5")
     }
+    match pkt.topic_alias {
+      Some(_) => abort("mqtt: topic alias requires MQTT 5.0 level 5")
+      None => ()
+    }
   }
   // §3.3.2.1：topic name 不合法（空串 / 通配符 / NUL）在解码侧本来就拒；
   // PublishPacket 是公开类型，库外直接构造时编码侧也要同一道守卫，避免把 broker
   // 必须当协议错误断连的报文编出去。上层 core / client / browser / async 已先校验过。
-  match validate_topic_name(pkt.topic) {
-    Ok(_) => ()
-    Err(e) => abort("mqtt: publish topic invalid: " + e)
+  // 例外（§3.3.2.3.4）：5.0 带 Topic Alias 时零长度 topic name 合法（别名复用帧）。
+  let empty_topic = pkt.topic == ""
+  let empty_allowed = match pkt.topic_alias {
+    Some(_) => level == MQTT_5_LEVEL
+    None => false
+  }
+  if empty_topic {
+    if !empty_allowed {
+      abort("mqtt: publish topic invalid: empty topic")
+    }
+  } else {
+    match validate_topic_name(pkt.topic) {
+      Ok(_) => ()
+      Err(e) => abort("mqtt: publish topic invalid: " + e)
+    }
   }
   let body = ByteWriter::new()
   body.push_string(pkt.topic)
@@ -234,7 +267,7 @@ pub fn encode_publish_at_level(
   }
   // 5.0：topic（与 packet id）之后是 Properties。默认空/0/None/[] 仍写长度 0；
   // 按固定顺序写 0x01 Payload Format Indicator、0x02 Message Expiry、0x03 Content Type、
-  // 0x08 Response Topic、0x09 Correlation Data、0x26 User Property（可多条保序）。
+  // 0x08 Response Topic、0x09 Correlation Data、0x23 Topic Alias、0x26 User Property（可多条保序）。
   if level == MQTT_5_LEVEL {
     let props = ByteWriter::new()
     match pkt.payload_format_indicator {
@@ -278,6 +311,17 @@ pub fn encode_publish_at_level(
     match pkt.correlation_data {
       Some(d) =>
         match encode_correlation_data(d) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    match pkt.topic_alias {
+      Some(a) =>
+        match encode_topic_alias(a) {
           Ok(raw) =>
             for b in raw {
               props.push_byte(b)
@@ -372,10 +416,15 @@ pub fn decode_publish_at_level(
             Err(e) => Err(e)
             Ok((topic, p2)) => {
               // §4.7.3：topic name 带通配符或 U+0000 属协议错误，按坏帧拒绝。
-              // 之前直接接受，等于把 broker 的违规报文原样交给应用层。
-              match validate_topic_name(topic) {
-                Ok(_) => ()
-                Err(e) => return Err("publish: " + e)
+              // 5.0 + Topic Alias 例外（§3.3.2.3.4）：零长度 topic name 在带 0x23
+              // 时合法，由 `decode_publish_with_topic_alias` 按映射表还原；无别名时
+              // 仍按 §3.3.2.1 的空主题拒绝（错误文本与旧路径一致）。
+              let empty_topic = topic == ""
+              if !empty_topic {
+                match validate_topic_name(topic) {
+                  Ok(_) => ()
+                  Err(e) => return Err("publish: " + e)
+                }
               }
               let mut pos = p2
               let mut pid = 0
@@ -411,9 +460,9 @@ pub fn decode_publish_at_level(
               }
               // M5.3：PUBLISH Properties 里 0x01 Payload Format Indicator、0x02
               // Message Expiry Interval、0x03 Content Type、0x08 Response Topic、
-              // 0x09 Correlation Data、0x0B Subscription Identifier 与 0x26 User
-              // Property 暴露给上层；首位不是这些已知属性时保持 M5.2 原样透传，
-              // 不破坏旧行为。
+              // 0x09 Correlation Data、0x0B Subscription Identifier、0x23 Topic
+              // Alias 与 0x26 User Property 暴露给上层；首位不是这些已知属性时
+              // 保持 M5.2 原样透传，不破坏旧行为。
               let mut expiry : UInt32 = 0U
               let mut ids : Array[Int32] = []
               let mut response_topic : String? = None
@@ -421,6 +470,7 @@ pub fn decode_publish_at_level(
               let mut pfi : Int32? = None
               let mut content_type : String? = None
               let mut user_properties : Array[(String, String)] = []
+              let mut topic_alias : Int32? = None
               if level == MQTT_5_LEVEL && props.length() > 0 {
                 match decode_publish_properties_subset(props) {
                   Err(e) => return Err(e)
@@ -432,7 +482,14 @@ pub fn decode_publish_at_level(
                     pfi = subset.payload_format_indicator
                     content_type = subset.content_type
                     user_properties = subset.user_properties
+                    topic_alias = subset.topic_alias
                   }
+                }
+              }
+              if empty_topic {
+                match topic_alias {
+                  Some(_) => ()
+                  None => return Err("publish: empty topic")
                 }
               }
               Ok(
@@ -451,6 +508,7 @@ pub fn decode_publish_at_level(
                     payload_format_indicator: pfi,
                     content_type,
                     user_properties,
+                    topic_alias,
                   },
                   props,
                 ),
@@ -644,6 +702,7 @@ test "encode_publish qos0" {
     payload_format_indicator: None,
     content_type: None,
     user_properties: [],
+    topic_alias: None,
   }
   let bytes = encode_publish(pkt)
   // body: topic "a/b"(00 02 61 2F 62)=5 + payload 01 02 03=3 → rlen=8
@@ -675,6 +734,7 @@ test "encode_publish qos1 with packet id" {
     payload_format_indicator: None,
     content_type: None,
     user_properties: [],
+    topic_alias: None,
   }
   let bytes = encode_publish(pkt)
   // 0x32 (qos1 flag=0x02)
@@ -705,6 +765,7 @@ test "publish roundtrip" {
     payload_format_indicator: None,
     content_type: None,
     user_properties: [],
+    topic_alias: None,
   }
   let bytes = encode_publish(pkt)
   match decode_publish(bytes) {

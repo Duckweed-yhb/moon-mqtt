@@ -228,7 +228,7 @@ pub fn decode_user_properties(
 }
 
 ///|
-/// 解码 PUBLISH Properties 子集时的内部结果（M5.3 第三、五、六、七段）。
+/// 解码 PUBLISH Properties 子集时的内部结果（M5.3 第三、五、六、七、八段）。
 priv struct PublishPropertiesSubset {
   message_expiry_interval : UInt32
   subscription_identifiers : Array[Int32]
@@ -237,6 +237,7 @@ priv struct PublishPropertiesSubset {
   payload_format_indicator : Int32?
   content_type : String?
   user_properties : Array[(String, String)]
+  topic_alias : Int32?
 }
 
 ///|
@@ -250,5 +251,6 @@ fn empty_publish_properties_subset() -> PublishPropertiesSubset {
     payload_format_indicator: None,
     content_type: None,
     user_properties: [],
+    topic_alias: None,
   }
 }

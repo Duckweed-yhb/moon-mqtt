@@ -52,6 +52,16 @@ moon add Duckweed/moon-mqtt@0.7.13
 
 ## 快速开始
 
+三种接入方式，按你要跑的地方选：
+
+| 场景 | 入口 | 依赖 | 说明 |
+|---|---|---|---|
+| 原生程序 | `@client.connect` + `poll_loop` | `client`、`protocol` | 自带 TCP、心跳、重连、会话恢复；**回调不会自己触发，必须由 `poll_loop`（或等效的轮询）泵** |
+| 浏览器 | `@client`（JS 目标） | 同左 | 走 WebSocket，共用同一套协议与会话实现，另有延迟 1 秒的自动重连 |
+| 命令行 | `moon run cmd/moon-mqtt` | 无 | `sub` / `pub` 子命令，支持 IPv4、IPv6、域名与 TLS/mTLS |
+
+对外受支持的协议版本是 **3.1.1**；5.0 只在协议层按里程碑分段开放（见下文「协议与会话范围」）。
+
 `moon add Duckweed/moon-mqtt@0.7.13` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：

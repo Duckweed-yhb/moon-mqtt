@@ -50,6 +50,16 @@ moon add Duckweed/moon-mqtt@0.7.13
 
 ## Quick start
 
+Three ways in, pick the one that matches where you run:
+
+| Scenario | Entry point | Imports | Notes |
+|---|---|---|---|
+| Native program | `@client.connect` + `poll_loop` | `client`, `protocol` | Ships TCP, keep-alive, reconnect and session resumption; **callbacks do not fire on their own — you must pump them with `poll_loop`** (or an equivalent poll) |
+| Browser | `@client` (JS target) | same | Uses WebSocket and the same protocol/session implementation, plus a 1 s auto-reconnect |
+| Command line | `moon run cmd/moon-mqtt` | none | `sub` / `pub` subcommands, IPv4 / IPv6 / hostnames, TLS and mTLS |
+
+The supported protocol version is **3.1.1**; 5.0 is exposed in the protocol layer milestone by milestone (see "Protocol and session scope" below).
+
 Start a local broker first, for example Mosquitto:
 
 ```sh

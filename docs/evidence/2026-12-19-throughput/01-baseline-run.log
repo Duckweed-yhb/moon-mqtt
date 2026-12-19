@@ -1,0 +1,19 @@
+# command: python scripts/bench_mqtt_qos_throughput.py --output docs/evidence/2026-12-19-throughput/baseline.json
+# collected_at: 2026-12-18T21:50:42+08:00
+exit_code: 0
+--- stdout ---
+MQTT_QOS_BENCH mode=baseline broker_version=2.1.4 cases=5 output=docs\evidence\2026-12-19-throughput\baseline.json
+--- stderr ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt-bench-qos-94qm61dh\moon-mqtt-bench-qos-116888.conf
+broker version: 2.1.4
+probe payload=64: peer_maximum_packet_size=2000000 frame_bytes=85 rejected=False
+probe payload=262144: peer_maximum_packet_size=2000000 frame_bytes=262167 rejected=False
+probe payload=1048576: peer_maximum_packet_size=2000000 frame_bytes=1048599 rejected=False
+case qos0-small: qos=0 count=10000 payload=64 window=16
+case qos1-small: qos=1 count=10000 payload=64 window=16
+case qos2-small: qos=2 count=10000 payload=64 window=16
+case large-256kib-qos1: qos=1 count=100 payload=262144 window=8
+case large-1mib-qos1: qos=1 count=50 payload=1048576 window=8
+oversize probe payload=2097152: rejected=True

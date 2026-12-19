@@ -1,0 +1,96 @@
+{
+  "schema": "moon-mqtt-real-broker-throughput-v1",
+  "broker": "mosquitto",
+  "broker_version": "2.1.4",
+  "transport": "tcp-loopback",
+  "protocol_level": 4,
+  "cases": [
+    {
+      "name": "qos0-small",
+      "qos": 0,
+      "payload_bytes": 64,
+      "count": 10000,
+      "completed": 10000,
+      "window": 16,
+      "throughput_msg_per_s": 4661.96,
+      "latency_ms": {
+        "p50": 0.495,
+        "p95": 15.072,
+        "p99": 17.627
+      },
+      "max_unacked": 0,
+      "peer_size_rejected": false
+    },
+    {
+      "name": "qos1-small",
+      "qos": 1,
+      "payload_bytes": 64,
+      "count": 10000,
+      "completed": 10000,
+      "window": 16,
+      "throughput_msg_per_s": 6088.81,
+      "latency_ms": {
+        "p50": 0.633,
+        "p95": 14.641,
+        "p99": 20.703
+      },
+      "max_unacked": 17,
+      "peer_size_rejected": false
+    },
+    {
+      "name": "qos2-small",
+      "qos": 2,
+      "payload_bytes": 64,
+      "count": 10000,
+      "completed": 10000,
+      "window": 16,
+      "throughput_msg_per_s": 3717.12,
+      "latency_ms": {
+        "p50": 1.099,
+        "p95": 16.875,
+        "p99": 30.444
+      },
+      "max_unacked": 17,
+      "peer_size_rejected": false
+    },
+    {
+      "name": "large-256kib-qos1",
+      "qos": 1,
+      "payload_bytes": 262144,
+      "count": 100,
+      "completed": 100,
+      "window": 8,
+      "throughput_msg_per_s": 40.38,
+      "latency_ms": {
+        "p50": 196.266,
+        "p95": 229.788,
+        "p99": 244.951
+      },
+      "max_unacked": 8,
+      "peer_size_rejected": false
+    },
+    {
+      "name": "large-1mib-qos1",
+      "qos": 1,
+      "payload_bytes": 1048576,
+      "count": 50,
+      "completed": 50,
+      "window": 8,
+      "throughput_msg_per_s": 11.15,
+      "latency_ms": {
+        "p50": 700.129,
+        "p95": 767.696,
+        "p99": 781.751
+      },
+      "max_unacked": 8,
+      "peer_size_rejected": false
+    }
+  ],
+  "oversize_probe": {
+    "payload_bytes": 2097152,
+    "frame_bytes": 2097176,
+    "peer_receive_maximum": 20,
+    "peer_maximum_packet_size": 2000000,
+    "peer_size_rejected": true
+  }
+}

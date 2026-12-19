@@ -1,0 +1,24 @@
+///|
+/// examples/bench_mqtt_qos — 真实 broker 上的 QoS 0/1/2 吞吐与端到端时延基线（native）。
+///
+/// 一个进程只测一个用例：按指定 QoS 向真实 Mosquitto 发布 N 条 PUBLISH，
+/// 同时订阅同一主题收回声；记录吞吐、端到端时延分位与在途最大未确认数。
+/// 数据来自 `@core.ClientCore` 状态机 + `@transport.TcpClient`，不模拟 broker。
+///
+/// 另提供 `probe` 模式：以 MQTT 5.0 CONNECT 读取 CONNACK 的 0x27 Maximum Packet
+/// Size，并用 `FlowControlState` 判断指定载荷的 PUBLISH 是否会被对端尺寸拒绝。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "bench_clock.c" ],
+)
+
+import {
+  "Duckweed/moon-mqtt/core",
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

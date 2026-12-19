@@ -587,6 +587,14 @@ jobs:
           python3 scripts/check_mosquitto_interop.py 2>&1 | tee /tmp/mosquitto-interop.log
           grep -Eq "MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4" /tmp/mosquitto-interop.log
 
+      # 轻量真实 broker 吞吐冒烟：2000 条 QoS1，只断言退出码 0 且吞吐 > 0，
+      # 不做绝对门槛比较（不同 runner 性能不同）。
+      - name: Run real-broker QoS throughput smoke (2000 QoS1)
+        run: |
+          set -o pipefail
+          python3 scripts/bench_mqtt_qos_throughput.py --ci 2>&1 | tee /tmp/mqtt-qos-bench.log
+          grep -qF -- "MQTT_QOS_BENCH ci=1 qos=1 count=2000 completed=2000 throughput_positive=true" /tmp/mqtt-qos-bench.log
+
       # persist 场景失败时，harness 会把 broker 前后 PID / 退出码、库文件字节数、
       # 目录清单、配置原文与两段 broker 日志落到 /tmp/moon-mqtt-interop-diag-*。
       # 这里只在 job 失败时收集，供下一轮红点直接取根因证据；不改变任何断言。

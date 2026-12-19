@@ -2,6 +2,52 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.13] - 2026-12-19
+
+### 新增
+
+- **真实 broker 上的 QoS 吞吐与端到端时延基线（只补数字，不加新协议属性）**：
+  - `scripts/bench_mqtt_qos_throughput.py`：起真实 Mosquitto（`MOON_MQTT_MOSQUITTO` >
+    PATH > 常见安装路径，回环随机端口，`allow_anonymous true` / `persistence false`，
+    **不使用桩 broker**），跑 `examples/bench_mqtt_qos` 并汇总确定性 schema 的 JSON。
+    默认覆盖：QoS 0/1/2 各 10000 条 64 B 小载荷（在途窗口 16）；QoS 1 大载荷
+    256 KiB × 100 与 1 MiB × 50（窗口 8）；另做 2 MiB 超限探针。支持 `--output`
+    写文件与 `--ci` 轻量模式（2000 条 QoS 1，只断言退出码 0 且吞吐 > 0）。
+  - `examples/bench_mqtt_qos/`（native）：`bench` 模式用 `@core.ClientCore` +
+    `@transport.TcpClient`（3.1.1，与高层客户端同一路径）订阅同一主题并发布 N 条
+    （载荷前 4 字节大端序号），收到 broker 回声记录端到端时延与吞吐，按库内
+    `SessionStore` 未确认出站在途数记录 `max_unacked`；`probe` 模式用 MQTT 5.0
+    CONNECT 读 CONNACK 0x21/0x27 并用 `FlowControlState` 判断载荷是否超过对端
+    Maximum Packet Size。附带独立单调时钟 C stub（纳秒精度）。
+  - `docs/evidence/2026-12-19-throughput/`：`baseline.json`（schema
+    `moon-mqtt-real-broker-throughput-v1`，固定字段与顺序，无时间戳/随机 id/主机路径）、
+    `01-baseline-run.log`、`README.md`（环境、命令、读法、窗口与 `max_unacked` 口径、
+    以及「本机数字不代表上限」的说明）。
+  - 本机 Mosquitto 2.1.4 实测（Windows 11 回环、debug native）：QoS 0 4661.96 msg/s
+    （p50 0.495 / p95 15.072 / p99 17.627 ms，max_unacked 0），QoS 1 6088.81 msg/s
+    （0.633 / 14.641 / 20.703 ms，max_unacked 17），QoS 2 3717.12 msg/s
+    （1.099 / 16.875 / 30.444 ms，max_unacked 17）；256 KiB QoS 1 40.38 msg/s
+    （196.266 / 229.788 / 244.951 ms，max_unacked 8），1 MiB QoS 1 11.15 msg/s
+    （700.129 / 767.696 / 781.751 ms，max_unacked 8）；CONNACK 探针 0x27=2000000，
+    256 KiB（帧 262167 B）与 1 MiB（帧 1048599 B）未触发拒绝，2 MiB 探针
+    （帧 2097176 B）`peer_size_rejected=true`。
+  - CI `mosquitto-interop` job 增加 `Run real-broker QoS throughput smoke (2000 QoS1)`
+    step：运行 `bench_mqtt_qos_throughput.py --ci`，用
+    `grep -qF -- "MQTT_QOS_BENCH ci=1 qos=1 count=2000 completed=2000 throughput_positive=true"`
+    断言退出码 0 且吞吐 > 0，不做绝对门槛比较，无 `|| true`。
+
+### 变更
+
+- `README.md` / `README_EN.md` 增加「真实 broker 吞吐基线」/「Real-broker throughput
+  baseline」一节，并在测试/CI 描述里提到 2000 条 QoS1 冒烟；`DELIVERY.md` 增加对应
+  验证小节；`ROADMAP.md` 版本与台账行同步到 0.7.13。
+- 边界不变：未加新协议属性、未推 M5.3 第十段；未改 3.1.1 编码字节与高层路径行为；
+  未放宽既有 CI 作业断言；flow control 的 SKIP 语义保持 0.7.12 原样。库代码与白盒
+  测试未改，四后端仍为 native 445 / wasm 371 / wasm-gc 360 / js 360。
+- **没做**：不写「性能优于 X」的结论性对比（没有对照数据）；未做 release 构建、
+  多连接/高并发或多实现横向对照；大载荷只测 QoS 1，超限报文在客户端 5.0
+  `FlowControlState` 侧即被拒发、未真正发给 broker。
+
 ## [0.7.12] - 2026-12-18
 
 **为什么发这一版**：0.7.11 的 `mqtt5-interop` 作业在 GitHub runner 上变红。原因不是库代码，

@@ -1,6 +1,6 @@
 # 贡献说明
 
-面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布；本轮的命令行 TLS（M6）与会话基线随 `0.6.0`（2026-12-14）发布；此后 0.7.0–0.7.16 逐版落地 MQTT 5.0 M5.1/M5.2 与 M5.3 第一至十段、性能/浏览器等改动（逐版内容见 `CHANGELOG.md`），其中 0.7.16（2026-12-31）统一 CI Python 依赖到 `scripts/requirements-interop.txt` 并落地 M5.3 第十段 Request Problem Information（CONNECT 0x17）；0.7.17（2026-12-31）补齐 MQTT 5.0 路径 QoS 2（PUBREC/PUBREL/PUBCOMP 编解码 + Qos2V5Session 状态机）；0.7.18（2026-12-31）新增 MQTT 5.0 UNSUBSCRIBE / UNSUBACK（M5.3 第十二段），并把 0.7.17 文档与证据目录的日期笔误统一更正为 2026-12-31；0.7.19（2026-12-31）为纯文档版本：新增季度报告 `docs/QUARTERLY-2026-11_2027-01.md`，补充 0.7.17 提交日期误记说明，瘦身 README/README_EN 版本状态并同步 0.7.19 锚点，不改代码、协议、测试与证据；0.7.20（2026-12-31）补齐季度 Proposal 的「同步/异步双外观」：新增 `examples/async-pubsub` 真实明文 TCP QoS1 示例、`async/async_qos2_test.mbt` 3 条 QoS2 白盒与 `scripts/check_async_pubsub.py` 真实 Mosquitto 链路。
+面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布；本轮的命令行 TLS（M6）与会话基线随 `0.6.0`（2026-12-14）发布；此后 0.7.0–0.7.16 逐版落地 MQTT 5.0 M5.1/M5.2 与 M5.3 第一至十段、性能/浏览器等改动（逐版内容见 `CHANGELOG.md`），其中 0.7.16（2026-12-31）统一 CI Python 依赖到 `scripts/requirements-interop.txt` 并落地 M5.3 第十段 Request Problem Information（CONNECT 0x17）；0.7.17（2026-12-31）补齐 MQTT 5.0 路径 QoS 2（PUBREC/PUBREL/PUBCOMP 编解码 + Qos2V5Session 状态机）；0.7.18（2026-12-31）新增 MQTT 5.0 UNSUBSCRIBE / UNSUBACK（M5.3 第十二段），并把 0.7.17 文档与证据目录的日期笔误统一更正为 2026-12-31；0.7.19（2026-12-31）为纯文档版本：新增季度报告 `docs/QUARTERLY-2026-11_2027-01.md`，补充 0.7.17 提交日期误记说明，瘦身 README/README_EN 版本状态并同步 0.7.19 锚点，不改代码、协议、测试与证据；0.7.20（2026-12-31）补齐季度 Proposal 的「同步/异步双外观」：新增 `examples/async-pubsub` 真实明文 TCP QoS1 示例、`async/async_qos2_test.mbt` 3 条 QoS2 白盒与 `scripts/check_async_pubsub.py` 真实 Mosquitto 链路；0.7.21（2026-12-31）补齐 async 真实 QoS 2 链路：新增 `examples/async-qos2` 与 `scripts/check_async_qos2.py`（真实 Mosquitto 2.1.4 出站/入站 QoS2 往返与重连 DUP 重放）。
 
 ## ① 赛前基线
 
@@ -75,6 +75,12 @@
 - 真实链路：`scripts/check_async_pubsub.py` 起真实 Mosquitto 2.1.4，核对客户端输出与 broker 日志 17 项，`ASYNC_PUBSUB executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-31-async-pubsub/`；CI `mqtt5-interop` 增加 `moon build examples/async-pubsub --target native`、运行脚本与 `grep -qF --` 摘要行 step，failure artifact 加入 `/tmp/async-pubsub.log`。
 - 边界：未改既有同步 API、公开签名、协议字节与 3.1.1 行为；async QoS2 由白盒覆盖，真实链路未单独构造 QoS2；季度文档「同步/异步双外观」据此改为已完成。
 
+### 异步真实 QoS 2 链路（examples/async-qos2，0.7.21）
+
+- 示例：`examples/async-qos2`（native）用 `moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`，连真实本机 Mosquitto 2.x：订阅方（`clean_session=true`）订阅 `moon/async/qos2/#` QoS2；发布方（`clean_session=false`）先完成正常 QoS2 往返（PUBLISH→PUBREC→PUBREL→PUBCOMP，订阅方入站 QoS2 只派发一次并回 PUBREC→PUBREL→PUBCOMP），再发一条 QoS2 PUBLISH 后不等 PUBREC 直接断 TCP，用同一 client id 重连，`CONNACK session_present=1` 时 `AsyncClient` 自动重放 `DUP=1` 的 QoS2 PUBLISH 并完成握手，订阅方收到 replay 消息；示例逐帧打印 `WIRE_READ`/`WIRE_WRITE`，末尾打印 BOUNDARY 行。
+- 真实链路：`scripts/check_async_qos2.py` 起真实 Mosquitto 2.1.4（不用桩），核对客户端输出、逐帧 WIRE 日志（含 `WIRE_WRITE role=publisher PUBLISH qos=2 dup=true packet_id=2`）与 broker 日志（`(d1, q2, ... 'moon/async/qos2/replay')`、CONNACK `(1, 0)`），43 项检查，`ASYNC_QOS2 executed=43 passed=43 failed=0`，证据 `docs/evidence/2026-12-31-async-qos2/`；CI `mqtt5-interop` 增加 build/run/grep step 与 failure artifact `/tmp/async-qos2.log`。
+- 白盒与边界：无新增 `.mbt` 单测，既有 `async/async_qos2_test.mbt` 3 条继续覆盖离线 QoS2 状态推进，四后端测试数保持 native 480 / wasm 406 / wasm-gc 395 / js 395；broker 内部 QoS2 去重表/持久会话内部状态/重传定时器不可观测（示例 BOUNDARY 行），不宣称覆盖。
+
 ## ③ 验证命令与实测数字
 
 以下数字分两处实测：云主机 Linux（Ubuntu 22.04，mosquitto 2.0.11-1ubuntu1.2，MoonBit 工具链 0.1.20261207）与本机 Windows（mosquitto 2.1.4，moonc 1.0.0-rc1+3c0520448）。命令在仓库根目录执行。
@@ -94,7 +100,7 @@ moon test --target all
 
 实测计数（**0.4.0 提交时的快照**）：native 293/293，wasm 234/234，wasm-gc 230/230，js 230/230。相比 0.3.20 的 native 292、其余三后端 230：删掉 3 条同步 TLS 骨架白盒、补 4 条 `transport/tls` 配置语义白盒，native 净 +1；wasm 因新包声明支持 wasm 而多出这 4 条。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，本机 Windows/Schannel 实测 7/7，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。**Windows 本机四后端全过**，`moon fmt --check` 与 `moon check --target js --deny-warn` 无告警。`main` 现在到 native 300 / wasm 241 / wasm-gc 230 / js 230（多出的是 `transport/mtls` 等尚未随版本发布的用例），两边数字不同不是测错，口径见 README「版本状态」表。
 
-**0.7.20 当前实测（2026-12-31 实测，本机 Windows，Mosquitto 2.1.4；0.7.19 为纯文档版本，0.7.20 四后端各加 3 条 async QoS2 白盒）**：native 480/480，wasm 406/406，wasm-gc 395/395，js 395/395（较 0.4.0 快照的增量来自 0.5.0–0.7.20 的逐版白盒：TLS/mTLS、CLI 与会话、MQTT 5.0 M5.1/M5.2、M5.3 第一至十二段、async QoS2 等，详见 `CHANGELOG.md`）。`moon fmt --check` 与 `moon check --target all --deny-warn` 通过。
+**0.7.21 当前实测（2026-12-31 实测，本机 Windows，Mosquitto 2.1.4；0.7.19 为纯文档版本，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒）**：native 480/480，wasm 406/406，wasm-gc 395/395，js 395/395（较 0.4.0 快照的增量来自 0.5.0–0.7.20 的逐版白盒：TLS/mTLS、CLI 与会话、MQTT 5.0 M5.1/M5.2、M5.3 第一至十二段、async QoS2 等；0.7.21 新增真实链路检查 43 项，详见 `CHANGELOG.md`）。`moon fmt --check` 与 `moon check --target all --deny-warn` 通过。
 
 主互操作 harness：
 
@@ -126,7 +132,7 @@ python3 scripts/check_signal_graceful_exit.py
 pwsh scripts/check-release.ps1
 ```
 
-比对 `moon.mod` version、CHANGELOG 最新段标题与 README 安装版本。该脚本依赖 PowerShell，在本地 Windows 实跑通过（0.3.19 时为 `release consistency OK: Duckweed/moon-mqtt@0.3.19 [README.md]`；0.7.17 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.17 [README.md, README_EN.md]`；0.7.18 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.18 [README.md, README_EN.md]`；0.7.19 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.19 [README.md, README_EN.md]`；0.7.20 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.20 [README.md, README_EN.md]`）；云主机 Linux 环境未安装 pwsh，此项未在 Linux 上执行。
+比对 `moon.mod` version、CHANGELOG 最新段标题与 README 安装版本。该脚本依赖 PowerShell，在本地 Windows 实跑通过（0.3.19 时为 `release consistency OK: Duckweed/moon-mqtt@0.3.19 [README.md]`；0.7.17 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.17 [README.md, README_EN.md]`；0.7.18 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.18 [README.md, README_EN.md]`；0.7.19 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.19 [README.md, README_EN.md]`；0.7.20 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.20 [README.md, README_EN.md]`；0.7.21 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.21 [README.md, README_EN.md]`）；云主机 Linux 环境未安装 pwsh，此项未在 Linux 上执行。
 
 Windows 本机补充实跑（同一提交）：
 
@@ -137,8 +143,9 @@ python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-c
 python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
 python scripts/check_browser_e2e.py              # browser E2E PASS（默认本地 Mosquitto WS 端点）
 python scripts/check_async_pubsub.py             # ASYNC_PUBSUB executed=17 passed=17 failed=0, PASS
+python scripts/check_async_qos2.py               # ASYNC_QOS2 executed=43 passed=43 failed=0, PASS
 python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
-pwsh scripts/check-release.ps1                    # release consistency OK: Duckweed/moon-mqtt@0.7.20 [README.md, README_EN.md]
+pwsh scripts/check-release.ps1                    # release consistency OK: Duckweed/moon-mqtt@0.7.21 [README.md, README_EN.md]
 ```
 
 ## ④ 未覆盖边界

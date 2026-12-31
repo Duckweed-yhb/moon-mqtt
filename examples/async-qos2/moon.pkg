@@ -1,0 +1,17 @@
+///|
+/// examples/async-qos2 — async/AsyncClient 真实明文 TCP QoS 2 端到端与重连
+/// DUP 重放示例（native）。真实本机 Mosquitto 2.x，不使用桩。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/async" @masync,
+  "Duckweed/moon-mqtt/core" @mcore,
+  "Duckweed/moon-mqtt/protocol" @mproto,
+  "moonbitlang/core/async" @aio,
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

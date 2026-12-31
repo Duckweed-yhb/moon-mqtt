@@ -46,7 +46,7 @@ broker 内部去重/状态不可观测已如实记录），5.0 UNSUBSCRIBE / UNS
 「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
 M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态（2026-12-31，0.7.20；0.7.20 补齐 async 最小示例 examples/async-pubsub 与 async QoS2 白盒 3 条，四后端 480/406/395/395，既有 5.0 能力与边界与 0.7.19/0.7.18 相同；0.7.19 为纯文档版本；0.7.18 新增 M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK，并把 0.7.17 文档与证据目录日期笔误更正为 2026-12-31）
+## 当前状态（2026-12-31，0.7.21；0.7.21 新增 async 真实 QoS2 链路 examples/async-qos2 与 scripts/check_async_qos2.py（真实 Mosquitto 2.1.4 出站/入站 QoS2 与重连 DUP 重放，ASYNC_QOS2 executed=43 passed=43 failed=0，证据 docs/evidence/2026-12-31-async-qos2/），四后端测试数不变 480/406/395/395，既有 5.0 能力与边界与 0.7.20/0.7.19/0.7.18 相同；0.7.20 补齐 async 最小示例 examples/async-pubsub 与 async QoS2 白盒 3 条；0.7.19 为纯文档版本）
 
 - **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
   level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。

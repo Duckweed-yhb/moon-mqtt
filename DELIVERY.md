@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.20
+moon add Duckweed/moon-mqtt@0.7.21
 ```
 
 ## 从源码复现
@@ -195,10 +195,35 @@ PUBACK → DISCONNECT；核对客户端输出与 broker 日志，本机摘要行
 PUBLISH→PUBREC→PUBREL→PUBCOMP、入站只派发一次并回 PUBREC/PUBCOMP、
 `session_present=1` 重连重放 DUP QoS2）由 `async/async_qos2_test.mbt` 3 条白盒
 覆盖（四后端各 +3：native 480 / wasm 406 / wasm-gc 395 / js 395）。边界如实
-记录：真实 Mosquitto 链路只验证 QoS1 回声，未单独构造 async 真实 QoS2 链路；
+记录：本示例的真实 Mosquitto 链路只验证 QoS1 回声；async 真实 QoS2 链路由 0.7.21 新增的 `examples/async-qos2` + `scripts/check_async_qos2.py` 覆盖（见下节）；
 `AsyncClient` 不持有 socket/定时器，明文 native 同步路径未改；CI
 `mqtt5-interop` 增加 `moon build examples/async-pubsub --target native`、运行
 脚本与 `grep -qF --` 摘要行 step，failure artifact 加入 `/tmp/async-pubsub.log`。
+
+## 验证异步 QoS 2 真实链路（examples/async-qos2，0.7.21）
+
+```sh
+python scripts/check_async_qos2.py
+```
+
+脚本自己起停真实 **Mosquitto 2.1.4**（回环随机端口，`allow_anonymous true` /
+`persistence false`，**不使用桩 broker**），跑 `examples/async-qos2`（native）：
+`moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`。订阅方
+（`clean_session=true`）订阅 `moon/async/qos2/#` QoS2；发布方（`clean_session=false`）
+先完成正常 QoS2 往返 PUBLISH→PUBREC→PUBREL→PUBCOMP（订阅方入站 QoS2 只派发一次并
+回 PUBREC→PUBREL→PUBCOMP）；随后发布方发 QoS2 PUBLISH 后不等 PUBREC 直接断掉 TCP，
+用同一 client id 重连，`CONNACK session_present=1` 时 `AsyncClient` 自动重放
+`DUP=1` 的 QoS2 PUBLISH 并完成握手，订阅方收到该 replay 消息。客户端逐帧打印
+`WIRE_READ`/`WIRE_WRITE`，脚本核对客户端输出与 broker 日志 43 项，摘要行
+`ASYNC_QOS2 executed=43 passed=43 failed=0`，退出码 0，证据
+`docs/evidence/2026-12-31-async-qos2/`。边界如实记录：broker 内部 QoS2 去重表/
+持久会话内部状态/重传定时器不可观测（示例打印
+`BOUNDARY broker_internal_qos2_state=not-observable`）；本链路为 3.1.1 明文 TCP，
+未验证真实 broker 对 QoS2 重传定时器/重复 PUBREL 的行为（5.0 路径另见
+`docs/evidence/2026-12-31-mqtt5-qos2/`）；四后端白盒数不变（既有
+`async/async_qos2_test.mbt` 3 条保留）。CI `mqtt5-interop` 增加
+`moon build examples/async-qos2 --target native`、运行脚本与 `grep -qF --` 摘要行
+step，failure artifact 加入 `/tmp/async-qos2.log`。
 
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
@@ -226,8 +251,8 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
-库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.20 实测 Native
-480/480，Wasm 406/406，JavaScript 与 Wasm-GC 各 395/395；0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒）；CI 的
+库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.21 实测 Native
+480/480，Wasm 406/406，JavaScript 与 Wasm-GC 各 395/395；0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

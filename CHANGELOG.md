@@ -2,6 +2,24 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.21] - 2026-12-31
+
+**为什么发这一版**：补齐 async 真实 QoS 2 链路：新增 native `examples/async-qos2` 与真实 Mosquitto 2.1.4 验收脚本，覆盖出站/入站 QoS2 往返与 `session_present=1` 重连 `DUP=1` QoS2 PUBLISH 重放；不改既有同步 API、公开签名、协议编码、3.1.1 行为、既有测试与 CI 断言。
+
+### 新增与变更
+
+- 新增 `examples/async-qos2`（native）：用 `moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`，连真实本机 Mosquitto 2.x：订阅方（`clean_session=true`）订阅 `moon/async/qos2/#` QoS2；发布方（`clean_session=false`）完成正常 QoS2 PUBLISH→PUBREC→PUBREL→PUBCOMP 与订阅方入站 QoS2 只派发一次并回 PUBREC→PUBREL→PUBCOMP；随后发布方发 QoS2 PUBLISH 后不等 PUBREC 直接断掉 TCP，用同一 client id（`clean_session=false`）重连，`CONNACK session_present=1` 时 `AsyncClient` 自动重放 `DUP=1` 的 QoS2 PUBLISH 并完成握手，订阅方在发布方 PUBREL 之后收到该 replay 消息并完成入站 QoS2。示例逐帧打印 `WIRE_READ`/`WIRE_WRITE`，末尾打印 `BOUNDARY broker_internal_qos2_state=not-observable`；不使用桩。
+- 新增 `scripts/check_async_qos2.py`：起真实 Mosquitto 2.1.4（随机回环端口、不用桩）跑 `examples/async-qos2`，核对客户端输出、逐帧 WIRE 日志（含 `WIRE_WRITE role=publisher PUBLISH qos=2 dup=true packet_id=2`）与 broker 日志（`(d1, q2, ... 'moon/async/qos2/replay')`、CONNACK `(1, 0)`），43 项检查，摘要 `ASYNC_QOS2 executed=43 passed=43 failed=0`，证据 `docs/evidence/2026-12-31-async-qos2/`。
+- CI `mqtt5-interop` 增加 `moon build examples/async-qos2 --target native`、运行脚本与 `grep -qF -- "ASYNC_QOS2 executed=43 passed=43 failed=0"` step，failure artifact 加入 `/tmp/async-qos2.log`；既有 12 个 job 断言未改。
+- 无新增 `.mbt` 单测：既有 `async/async_qos2_test.mbt` 3 条继续覆盖离线状态推进，四后端测试数保持 native 480 / wasm 406 / wasm-gc 395 / js 395；本版新增真实链路检查 43 项。
+- 文档同步：moon.mod 0.7.21、README/README_EN（版本、异步示例小节）、DELIVERY、CONTRIBUTION、ROADMAP、docs/MQTT5_SCOPE.md、docs/MQTT5_COVERAGE.md、docs/QUARTERLY-2026-11_2027-01.md（异步双外观残存边界更新为真实 QoS2 链路已覆盖；保留 broker 内部状态不可观测边界）。
+
+### 边界
+
+- 未改既有同步 API、公开签名、协议编码字节与 3.1.1 行为；未改既有测试与 CI 断言；未改申报书/参赛材料与 `moon-mqtt-季度Proposal.md` 原文；不放宽断言、未用 `|| true`、未删旧证据。
+- broker 内部 QoS2 去重表、持久会话内部状态与重传定时器不可观测（示例 BOUNDARY 行），只按线上帧、broker `-v` 日志与客户端事件核对，不宣称覆盖；未验证真实 broker 对 QoS2 重传定时器/重复 PUBREL 的行为（5.0 QoS2 路径另见 `docs/evidence/2026-12-31-mqtt5-qos2/`）。
+- M5.3 其余项（AUTH、共享订阅、认证类属性、其余属性/原因码等）仍未做。
+
 ## [0.7.20] - 2026-12-31
 
 **为什么发这一版**：补齐季度 Proposal「同步/异步双外观」的最后两块——`examples/async-pubsub` 最小真实 TCP 示例与 async 侧 QoS 2 白盒测试；不改既有同步 API、公开签名与 3.1.1 行为，不改既有 CI 断言。

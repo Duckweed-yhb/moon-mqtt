@@ -6,13 +6,13 @@
 
 ## 版本状态
 
-当前版本 **0.7.20**，Mooncakes 注册表与 git tag `v0.7.20` 指向同一提交，本文描述的就是这一版。0.7.20 补齐季度 Proposal 的「同步/异步双外观」：新增 `examples/async-pubsub` 真实明文 TCP QoS1 示例与 `async/async_qos2_test.mbt` 3 条 QoS2 白盒；`scripts/check_async_pubsub.py` 在真实 Mosquitto 2.1.4 上跑出 `ASYNC_PUBSUB executed=17 passed=17 failed=0`（证据 `docs/evidence/2026-12-31-async-pubsub/`）；不改既有同步 API、公开签名与 3.1.1 行为。
+当前版本 **0.7.21**，Mooncakes 注册表与 git tag `v0.7.21` 指向同一提交，本文描述的就是这一版。0.7.21 补齐 **async 真实 QoS 2 链路**：新增 `examples/async-qos2`（`moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`，真实 Mosquitto 2.1.4 出站/入站 QoS2 往返 + `session_present=1` 重连 `DUP=1` 重放）与 `scripts/check_async_qos2.py`（`ASYNC_QOS2 executed=43 passed=43 failed=0`，证据 `docs/evidence/2026-12-31-async-qos2/`）；不改既有同步 API、公开签名与 3.1.1 行为。
 
 近期版本要点：
 
-- **0.7.20**：补齐**同步/异步双外观**：新增 `examples/async-pubsub`（`moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`，真实 Mosquitto 明文 TCP QoS1 回声）与 `async/async_qos2_test.mbt` 3 条 QoS2 白盒（PUBLISH→PUBREC→PUBREL→PUBCOMP、入站去重与重连 DUP 重放），真实链路 `ASYNC_PUBSUB executed=17 passed=17 failed=0`（证据 `docs/evidence/2026-12-31-async-pubsub/`）；四后端测试数 480/406/395/395。
+- **0.7.21**：补齐 **async 真实 QoS 2 链路**：新增 `examples/async-qos2`（真实 Mosquitto 2.1.4 出站/入站 QoS2 往返与重连 `session_present=1` 的 `DUP=1` 重放，逐帧 WIRE 日志）与 `scripts/check_async_qos2.py`，43 项检查 `ASYNC_QOS2 executed=43 passed=43 failed=0`（证据 `docs/evidence/2026-12-31-async-qos2/`）；四后端测试数不变 480/406/395/395。
+- **0.7.20**：补齐**同步/异步双外观**：新增 `examples/async-pubsub` 真实 Mosquitto 明文 TCP QoS1 回声、`async/async_qos2_test.mbt` 3 条 QoS2 白盒与 `scripts/check_async_pubsub.py`（`ASYNC_PUBSUB executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-31-async-pubsub/`）；四后端测试数 480/406/395/395。
 - **0.7.19**：纯文档版本：季度报告 [`docs/QUARTERLY-2026-11_2027-01.md`](./docs/QUARTERLY-2026-11_2027-01.md)、0.7.17 提交日期误记说明与 README 瘦身。
-- **0.7.18**：MQTT 5.0 **M5.3 第十二段** UNSUBSCRIBE / UNSUBACK 编解码（`protocol/unsubscribe_v5.mbt`），白盒 9 条，真实 Mosquitto 2.1.4 链路 `MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0`（证据 `docs/evidence/2026-12-31-mqtt5-unsubscribe/`）。
 
 当前测试规模：Native `480/480`，Wasm `406/406`，JS 与 Wasm-GC 各 `395/395`。完整逐版变更、历史细节、各版本测试数与证据索引见 [`CHANGELOG.md`](./CHANGELOG.md)；MQTT 5.0 与 TLS 的边界声明见下文对应小节。
 
@@ -28,7 +28,7 @@
 | 命令行 TLS | `cmd/moon-mqtt` 的 `--tls` / `--mtls` 开关 | Native | 已支持（0.6.0） |
 | 浏览器应用 | WebSocket、自动重连、事件回调、在线演示 | JS | 已支持 |
 | 自定义传输 | MQTT 编解码、会话状态机、QoS 状态推进 | Native / JS / Wasm / Wasm-GC | 已支持 |
-| 异步外观 | `async/AsyncClient` 非阻塞事件接口（不持有 socket），四后端测试与 `examples/async-pubsub` 真实 TCP 示例 | Native / JS / Wasm / Wasm-GC | 已支持（0.7.20 示例与 QoS2 白盒） |
+| 异步外观 | `async/AsyncClient` 非阻塞事件接口（不持有 socket），四后端测试、`examples/async-pubsub` QoS1 示例与 `examples/async-qos2` 真实 QoS2 链路（含重连 DUP 重放） | Native / JS / Wasm / Wasm-GC | 已支持（0.7.21 起含真实 QoS2） |
 | 工程集成 | CLI、四后端测试、浏览器 E2E、Mosquitto 互操作 | CI | 已支持 |
 | MQTT 5.0 版本协商（M5.1） | CONNECT 级别可配 4/5，按 CONNACK 判版，`protocol_level_name(5)` = "MQTT 5.0" | Native / JS / Wasm / Wasm-GC | 已支持（0.7.0） |
 | MQTT 5.0 Properties 框架（M5.2） | 属性长度的变长读取 / 跳过 / 透传，不解释任何属性 | Native / JS / Wasm / Wasm-GC | 已支持（0.7.0） |
@@ -59,7 +59,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.20
+moon add Duckweed/moon-mqtt@0.7.21
 ```
 
 ## 快速开始
@@ -74,7 +74,7 @@ moon add Duckweed/moon-mqtt@0.7.20
 
 对外受支持的协议版本是 **3.1.1**；5.0 只在协议层按里程碑分段开放（见下文「协议与会话范围」）。
 
-`moon add Duckweed/moon-mqtt@0.7.20` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.7.21` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 
@@ -260,9 +260,11 @@ python scripts/check_signal_graceful_exit.py
 
 ```sh
 python scripts/check_async_pubsub.py
+python scripts/check_async_qos2.py
 ```
 
-脚本起真实 Mosquitto 2.1.4，跑 `examples/async-pubsub`（`moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`，明文 TCP QoS1 回声与 PUBACK）；摘要行 `ASYNC_PUBSUB executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-31-async-pubsub/`。async QoS2 由 `async/async_qos2_test.mbt` 3 条白盒覆盖，真实链路未单独构造 QoS2。
+两条脚本都起真实 Mosquitto 2.1.4（不用桩），用 `moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`：
+`check_async_pubsub.py` 跑 `examples/async-pubsub`（明文 TCP QoS1 回声与 PUBACK，`ASYNC_PUBSUB executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-31-async-pubsub/`）；`check_async_qos2.py` 跑 `examples/async-qos2`（出站/入站 QoS2 往返与 `session_present=1` 重连 `DUP=1` 重放，`ASYNC_QOS2 executed=43 passed=43 failed=0`，证据 `docs/evidence/2026-12-31-async-qos2/`）。既有 `async/async_qos2_test.mbt` 3 条白盒继续覆盖离线 QoS2 状态推进；broker 内部 QoS2 状态不可观测（示例打印 BOUNDARY 行）。
 
 ### 浏览器 WebSocket E2E
 
@@ -302,7 +304,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `480/480`，Wasm `406/406`，JS 与 Wasm-GC 各 `395/395`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒，0.7.3 四后端各加 10 条 Session Expiry 白盒，0.7.4 四后端各加 13 条订阅选项白盒，0.7.5 四后端各加 12 条 0x0B/reason code 白盒，0.7.6 四后端各加 16 条 Will Properties 白盒，0.7.7 四后端各加 11 条 Message Expiry 白盒，0.7.8 四后端各加 18 条请求/响应属性白盒，0.7.9 四后端各加 13 条 PUBLISH 属性白盒，0.7.10 四后端各加 13 条 Topic Alias 白盒，0.7.11 四后端各加 9 条流控白盒；0.7.16 四后端各加 6 条 Request Problem Information 白盒；0.7.17 四后端各加 17 条 QoS2 编解码与状态机白盒；0.7.18 四后端各加 9 条 UNSUBSCRIBE/UNSUBACK 白盒；0.7.19 为纯文档版本未改测试数；0.7.20 四后端各加 3 条 async QoS2 白盒）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、MQTT 5.0 互操作/降级/Session Expiry/订阅选项/Subscription Identifier/Will Delay/Message Expiry/请求响应/PUBLISH 属性/Topic Alias/流控与尺寸/Request Problem Information/QoS2/UNSUBSCRIBE（ubuntu）、真实 broker QoS 吞吐冒烟（2000 条 QoS1）、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模：Native `480/480`，Wasm `406/406`，JS 与 Wasm-GC 各 `395/395`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒，0.7.3 四后端各加 10 条 Session Expiry 白盒，0.7.4 四后端各加 13 条订阅选项白盒，0.7.5 四后端各加 12 条 0x0B/reason code 白盒，0.7.6 四后端各加 16 条 Will Properties 白盒，0.7.7 四后端各加 11 条 Message Expiry 白盒，0.7.8 四后端各加 18 条请求/响应属性白盒，0.7.9 四后端各加 13 条 PUBLISH 属性白盒，0.7.10 四后端各加 13 条 Topic Alias 白盒，0.7.11 四后端各加 9 条流控白盒；0.7.16 四后端各加 6 条 Request Problem Information 白盒；0.7.17 四后端各加 17 条 QoS2 编解码与状态机白盒；0.7.18 四后端各加 9 条 UNSUBSCRIBE/UNSUBACK 白盒；0.7.19 为纯文档版本未改测试数；0.7.20 四后端各加 3 条 async QoS2 白盒；0.7.21 无新增白盒（新增 async 真实 QoS2 链路示例与 43 项检查）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、MQTT 5.0 互操作/降级/Session Expiry/订阅选项/Subscription Identifier/Will Delay/Message Expiry/请求响应/PUBLISH 属性/Topic Alias/流控与尺寸/Request Problem Information/QoS2/UNSUBSCRIBE（ubuntu）、真实 broker QoS 吞吐冒烟（2000 条 QoS1）、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 

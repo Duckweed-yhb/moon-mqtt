@@ -56,9 +56,9 @@ pub fn AsyncClient::feed_bytes(
   }
   match self.core.feed(bytes) {
     (events, outgoing) => {
-      for b in outgoing {
-        self.pending.push(b)
-      }
+      // 先处理事件（含 session_present=1 的在途重放），再追加 core.feed 的
+      // 自动应答字节：同一次 feed 里 CONNACK 与入站 PUBLISH 粘包时，重放帧
+      // 必须排在自动 PUBACK/PUBREC 之前，与 browser 胶水层的发送顺序一致。
       for e in events {
         match e {
           @core.CoreEvent::ConnackReceived(c) =>
@@ -87,6 +87,9 @@ pub fn AsyncClient::feed_bytes(
           _ => ()
         }
         self.events_buf.push(e)
+      }
+      for b in outgoing {
+        self.pending.push(b)
       }
     }
   }

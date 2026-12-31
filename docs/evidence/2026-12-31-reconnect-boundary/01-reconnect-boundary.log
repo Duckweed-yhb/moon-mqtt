@@ -1,0 +1,33 @@
+# moon-mqtt 0.7.22 reconnect / disconnect boundary evidence
+collected_at: 2026-12-31T17:47:06+08:00
+
+=== moon fmt --check (exit=0) ===
+
+=== moon check --target all --deny-warn (exit=0) ===
+
+=== moon test --target native (exit=0) ===
+[async] publish rejected: publish topic must not contain wildcards
+[async] subscribe rejected: '#' must be the last level of a filter
+Total tests: 492, passed: 492, failed: 0.
+
+=== moon test --target wasm (exit=0) ===
+[async] publish rejected: publish topic must not contain wildcards
+[async] subscribe rejected: '#' must be the last level of a filter
+Total tests: 418, passed: 418, failed: 0.
+
+=== moon test --target wasm-gc (exit=0) ===
+[async] publish rejected: publish topic must not contain wildcards
+[async] subscribe rejected: '#' must be the last level of a filter
+Total tests: 407, passed: 407, failed: 0.
+
+=== moon test --target js (exit=0) ===
+[async] publish rejected: publish topic must not contain wildcards
+[async] subscribe rejected: '#' must be the last level of a filter
+Total tests: 409, passed: 409, failed: 0.
+
+=== python scripts/check_browser_e2e.py (exit=0) ===
+browser E2E: PASS (local 127.0.0.1:54203; connect, subscribe, publish, reconnect, resubscribe, manual publish input)
+
+=== pwsh scripts/check-release.ps1 (exit=0) ===
+release consistency OK: Duckweed/moon-mqtt@0.7.22 [README.md, README_EN.md]
+

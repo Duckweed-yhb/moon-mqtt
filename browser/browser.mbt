@@ -65,6 +65,12 @@ let g_error : Array[ErrorHandler?] = [None]
 let g_last_ping_ms : Array[Int32] = [0]
 
 ///|
+/// 自动重连配额（连续失败最多 3 次、连接成功归零、主动断开不扣配额）。
+/// 状态转移在 @core.ReconnectPolicy 里，四后端有专门的边界单测；
+/// JS 胶水层只通过 browser_ws_opened / browser_ws_closed 调用。
+let g_reconnect : Array[@core.ReconnectPolicy?] = [None]
+
+///|
 /// 客户端句柄（实际状态在 g_* 全局，extern "js" 限制）。
 pub struct Client {
   // marker
@@ -97,6 +103,8 @@ pub fn connect_opts(
   }
   let url = scheme + "://" + host + ":" + port.to_string() + "/mqtt"
   g_opts[0] = Some(opts)
+  // 手动建立新连接：重连配额重置为完整 3 次。
+  g_reconnect[0] = Some(@core.ReconnectPolicy::new())
   let core = @core.ClientCore::new(opts)
   let connect_bytes = core.start()
   g_core[0] = Some(core)
@@ -269,6 +277,7 @@ pub fn disconnect(_client : Client) -> Unit {
       g_core[0] = None
       g_opts[0] = None
       g_handler[0] = None
+      g_reconnect[0] = None
     }
     None => ()
   }
@@ -489,8 +498,6 @@ extern "js" fn open_ws_ffi(
   #|  // stopKeepAlive。旧心跳定时器必须在这里显式清掉，否则每次重新 connect 都会
   #|  // 多留一个 setInterval，它们一起 tick 新会话，把 PINGREQ 提前催出来。
   #|  let ws = null;
-  #|  let reconnectAttempts = 0;
-  #|  const MAX_RECONNECT = 3;
   #|  let keepAliveTimer = null;
   #|  stopKeepAlive();
   #|  function stopKeepAlive() {
@@ -519,11 +526,10 @@ extern "js" fn open_ws_ffi(
   #|    // 暴露给 browser_send 用
   #|    if (typeof globalThis !== "undefined") { globalThis.moonMQTTWs = ws; }
   #|    ws.onopen = function() {
-  #|      // 连上就说明这一轮恢复成功：先把「连续失败」计数归零。
-  #|      // 不归零的话，MAX_RECONNECT 会变成「整个页面生命周期总共只有 3 次」，
-  #|      // 成功重连也照扣配额，第 3 次之后再断线就永远不连了。
-  #|      const isReconnect = reconnectAttempts > 0;
-  #|      reconnectAttempts = 0;
+  #|      // 连上就说明这一轮恢复成功：MoonBit 侧 @core.ReconnectPolicy 先记下
+  #|      // 这次是否由自动重连恢复（决定发 connectBytes 还是 reconnect_bytes），
+  #|      // 再把「连续失败」计数归零。计数只在 core 里有一份，不在 JS 里另写。
+  #|      const isReconnect = _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__opened();
   #|      let bytes = connectBytes;
   #|      if (isReconnect) {
   #|        bytes = _M0FP38Duckweed11moon_2dmqtt7browser25browser__reconnect__bytes();
@@ -548,13 +554,16 @@ extern "js" fn open_ws_ffi(
   #|    ws.onclose = function() {
   #|      stopKeepAlive();
   #|      _M0FP38Duckweed11moon_2dmqtt7browser18browser__on__close();
-  #|      if (typeof globalThis !== "undefined" && globalThis.moonMqttManualClose) {
+  #|      const manual = (typeof globalThis !== "undefined" && globalThis.moonMqttManualClose);
+  #|      // 连续失败上限（3 次）与成功归零在 @core.ReconnectPolicy；主动断开
+  #|      // 返回 0 且不扣配额，达到上限后的断线也返回 0。
+  #|      const attempt = _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__closed(manual);
+  #|      if (manual) {
   #|        console.log("[browser] manual close, no reconnect");
   #|        return;
   #|      }
-  #|      if (reconnectAttempts < MAX_RECONNECT) {
-  #|        reconnectAttempts = reconnectAttempts + 1;
-  #|        console.log("[browser] reconnect attempt #" + reconnectAttempts + " in 1s");
+  #|      if (attempt > 0) {
+  #|        console.log("[browser] reconnect attempt #" + attempt + " in 1s");
   #|        // 定时器句柄挂到全局：disconnect() 要能把这个待重连取消掉。
   #|        globalThis.moonMQTTRetryTimer = setTimeout(open, 1000);
   #|      }
@@ -616,11 +625,34 @@ pub fn browser_reconnect_bytes() -> Array[Int32] {
 }
 
 ///|
-/// DCE 防护：确保 browser_on_message / browser_on_close / browser_reconnect_bytes
-/// 被 extern "js" 引用时不被 dead code elimination 干掉。
+/// 连接打开（WS onopen）：先取「这次是否由自动重连恢复」的标记，再把连续
+/// 失败计数归零。对应 @core.ReconnectPolicy::on_connected。
+pub fn browser_ws_opened() -> Bool {
+  match g_reconnect[0] {
+    Some(policy) => policy.on_connected()
+    None => false
+  }
+}
+
+///|
+/// 连接关闭（WS onclose）：返回下一次自动重连的序号（1..3），不需要重连时
+/// 返回 0。manual_close=true 表示主动断开，不消耗配额。
+pub fn browser_ws_closed(manual_close : Bool) -> Int32 {
+  match g_reconnect[0] {
+    Some(policy) => policy.on_closed(manual_close)
+    None => 0
+  }
+}
+
+///|
+/// DCE 防护：确保 browser_on_message / browser_on_close / browser_reconnect_bytes /
+/// browser_ws_opened / browser_ws_closed 被 extern "js" 引用时不被 dead code
+/// elimination 干掉。
 pub fn _browser_dce_protect() -> Unit {
   let _ = browser_on_message([])
   let _ = browser_on_close()
   let _ = browser_reconnect_bytes()
   let _ = browser_tick(0)
+  let _ = browser_ws_opened()
+  let _ = browser_ws_closed(true)
 }

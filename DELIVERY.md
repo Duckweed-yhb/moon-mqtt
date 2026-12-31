@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.21
+moon add Duckweed/moon-mqtt@0.7.22
 ```
 
 ## 从源码复现
@@ -225,6 +225,18 @@ python scripts/check_async_qos2.py
 `moon build examples/async-qos2 --target native`、运行脚本与 `grep -qF --` 摘要行
 step，failure artifact 加入 `/tmp/async-qos2.log`。
 
+## 验证重连 / 断线边界（0.7.22）
+
+```sh
+moon test --target native
+moon test --target wasm
+moon test --target wasm-gc
+moon test --target js
+python scripts/check_browser_e2e.py
+```
+
+0.7.22 把 browser 的 `MAX_RECONNECT=3` 计数语义抽到四后端可测的 `core/reconnect_policy.mbt`（连续失败最多 3 次、连接成功归零、主动断开不扣配额、达到上限后停止、手动重新连接重置），`browser/browser.mbt` JS 胶水层改调 `browser_ws_opened` / `browser_ws_closed`（`docs/demo/browser-demo.js` 同步重建）；新增 `core/reconnect_policy_test.mbt` 3 条、`core/reconnect_boundary_test.mbt` 4 条、`async/reconnect_boundary_test.mbt` 5 条与 js 专属 `browser/reconnect_wbtest.mbt` 2 条共 14 条边界测试，四后端测试数 492/418/407/409；修复 `async/async.mbt` 同批 `CONNACK(session_present=1)` + 入站 PUBLISH 时重放帧排在自动 PUBACK 之后的顺序问题（与 browser 胶水层一致）。真实无头浏览器 E2E 重建后仍 PASS（`browser E2E: PASS (local 127.0.0.1:<port>; connect, subscribe, publish, reconnect, resubscribe, manual publish input)`）。边界：真实浏览器 E2E 仍只覆盖一次重连；多次失败 / 上限 / 手动断开由 core 四后端与 browser js 白盒覆盖；未 SUBACK 的挂起订阅不在 `session_present=1` 时重放也不进入本地表。
+
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
 ```sh
@@ -251,8 +263,8 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
-库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.21 实测 Native
-480/480，Wasm 406/406，JavaScript 与 Wasm-GC 各 395/395；0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查）；CI 的
+库代码与协议属性、编码字节未改；当前 0.7.22 实测 Native
+492/492，Wasm 418/418，JavaScript 409/409，Wasm-GC 407/407（0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查，0.7.22 四后端各加 12 条 core + async 重连边界白盒、js 另加 2 条 browser 白盒）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

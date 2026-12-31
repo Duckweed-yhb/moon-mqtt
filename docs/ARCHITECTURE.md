@@ -52,6 +52,7 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
   - 收到 PUBREL → 自动追加 PUBCOMP
   - 收到 PUBACK/PUBREC/PUBCOMP → 推进内部 `SessionStore`（出站在途 QoS 握手）
 - `on_transport_close()` / `reconnect_bytes()`：断线时状态切 Disconnected、SessionStore 保留；重连时重置状态、清 framer 残留缓冲、重新编码 CONNECT
+- `reconnect_policy.mbt`：`ReconnectPolicy` 自动重连配额（连续失败最多 3 次、连接成功归零、主动断开不扣配额、达到上限后停止、手动重新连接重置），四后端可测；`browser/` 胶水层经 `browser_ws_opened` / `browser_ws_closed` 调用同一套状态转移
 - `Framer`：把 socket 推过来的字节流拆成完整 MQTT 帧，处理半包 / 粘包
 
 `core/` 不 import 任何 WebSocket / socket 依赖，同一份代码在四个后端下零改动编译。native 上 `core/` 供测试使用，`client/` 不走它；浏览器路径由 `core/` 驱动。
@@ -71,7 +72,7 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 `core/ClientCore` 之上的非阻塞外观。不持有 socket，不做任何 I/O，也不自带定时器：调用方自己管理传输（TCP / WebSocket / 事件循环），把收到的字节交给 `feed_bytes`，再取走待发字节与事件。
 
 - `AsyncClient`：持有一个 `ClientCore`
-- `feed_bytes(bytes)`：喂入入站字节
+- `feed_bytes(bytes)`：喂入入站字节；先处理事件（含 `session_present=1` 在途重放）再追加 `core.feed` 的自动应答字节，同批 `CONNACK` + 入站 PUBLISH 时重放帧排在自动 PUBACK/PUBREC 之前
 - `drain_pending()`：取走待写回传输的字节
 - `drain_events()`：取走 CoreEvent 队列
 - `subscribe` / `unsubscribe` / `publish` / `pingreq` / `disconnect` / `reconnect`：出站入口，字节进待发队列
@@ -89,7 +90,7 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 - `on_connect` / `on_suback` / `on_message`：CONNACK、SUBACK、PUBLISH 回调。`on_suback` 只在 broker 接受全部订阅项时触发；被拒的 SUBACK（含 0x80）交给 `report_error`；`async` 侧同一张决策表里 `SubackRejected` 也带返回码
 - `subscribe` / `publish` / `disconnect`
 - `publish` 支持 QoS0/1/2：QoS1/2 走 `core.publish()`，packet_id 与在途由 `core/` + `session/` 管理
-- 断线后 1 秒自动重连，最多 3 次；`session_present=1` 时把在途帧 replay 出去，`session_present=0` 时把本地订阅表里的 filter 自动打包成 SUBSCRIBE 重发
+- 断线后 1 秒自动重连，连续失败最多 3 次、连接成功归零、主动断开不扣配额、达到上限后不再重试、手动重新连接重置（计数由 `core.ReconnectPolicy` 管理，经 `browser_ws_opened` / `browser_ws_closed` 接线）；`session_present=1` 时把在途帧 replay 出去（不重订），`session_present=0` 时把本地订阅表里的 filter 自动打包成 SUBSCRIBE 重发
 - 限制：单连接全局状态，一个页面实例只支持一个 client
 
 ### `transport/`（native only）

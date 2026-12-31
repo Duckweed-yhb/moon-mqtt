@@ -6,15 +6,16 @@
 
 ## 版本状态
 
-当前版本 **0.7.21**，Mooncakes 注册表与 git tag `v0.7.21` 指向同一提交，本文描述的就是这一版。0.7.21 补齐 **async 真实 QoS 2 链路**：新增 `examples/async-qos2`（`moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`，真实 Mosquitto 2.1.4 出站/入站 QoS2 往返 + `session_present=1` 重连 `DUP=1` 重放）与 `scripts/check_async_qos2.py`（`ASYNC_QOS2 executed=43 passed=43 failed=0`，证据 `docs/evidence/2026-12-31-async-qos2/`）；不改既有同步 API、公开签名与 3.1.1 行为。
+当前版本 **0.7.22**，Mooncakes 注册表与 git tag `v0.7.22` 指向同一提交，本文描述的就是这一版。0.7.22 补齐**重连 / 断线边界验收**：新增 `core/reconnect_policy.mbt`（把 browser `MAX_RECONNECT=3` 的连续失败计数、成功归零、达到上限后停止与手动重新连接重置抽到四后端可测的纯计算状态机，browser JS 胶水层改调 `browser_ws_opened` / `browser_ws_closed`），补齐 `core/reconnect_policy_test.mbt`（3 条）、`core/reconnect_boundary_test.mbt`（4 条）、`async/reconnect_boundary_test.mbt`（5 条）与 js 专属 `browser/reconnect_wbtest.mbt`（2 条）共 14 条边界测试，并修复 async 在 `CONNACK(session_present=1)` 与入站 PUBLISH 同批到达时重放帧排在自动 PUBACK 之后的顺序问题；四后端测试数 492/418/407/409；不改既有 3.1.1 默认路径、公开签名与协议字节。
 
 近期版本要点：
 
+- **0.7.22**：补齐**重连 / 断线边界验收**：新增四后端可测的 `core.ReconnectPolicy`（连续失败最多 3 次、连接成功归零、主动断开不扣配额、达到上限后停止、手动重新连接重置）与 14 条边界测试（core 7 条 + async 5 条 + browser js 2 条）；修复 async 同批 `CONNACK(session_present=1)` + 入站 PUBLISH 时重放帧排在自动 PUBACK 之后的顺序问题；四后端测试数 492/418/407/409（js 含 2 条 browser 专属白盒）；不改既有 3.1.1 路径、公开签名与协议字节。
 - **0.7.21**：补齐 **async 真实 QoS 2 链路**：新增 `examples/async-qos2`（真实 Mosquitto 2.1.4 出站/入站 QoS2 往返与重连 `session_present=1` 的 `DUP=1` 重放，逐帧 WIRE 日志）与 `scripts/check_async_qos2.py`，43 项检查 `ASYNC_QOS2 executed=43 passed=43 failed=0`（证据 `docs/evidence/2026-12-31-async-qos2/`）；四后端测试数不变 480/406/395/395。
 - **0.7.20**：补齐**同步/异步双外观**：新增 `examples/async-pubsub` 真实 Mosquitto 明文 TCP QoS1 回声、`async/async_qos2_test.mbt` 3 条 QoS2 白盒与 `scripts/check_async_pubsub.py`（`ASYNC_PUBSUB executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-31-async-pubsub/`）；四后端测试数 480/406/395/395。
 - **0.7.19**：纯文档版本：季度报告 [`docs/QUARTERLY-2026-11_2027-01.md`](./docs/QUARTERLY-2026-11_2027-01.md)、0.7.17 提交日期误记说明与 README 瘦身。
 
-当前测试规模：Native `480/480`，Wasm `406/406`，JS 与 Wasm-GC 各 `395/395`。完整逐版变更、历史细节、各版本测试数与证据索引见 [`CHANGELOG.md`](./CHANGELOG.md)；MQTT 5.0 与 TLS 的边界声明见下文对应小节。
+当前测试规模：Native `492/492`，Wasm `418/418`，JS `409/409`，Wasm-GC `407/407`。完整逐版变更、历史细节、各版本测试数与证据索引见 [`CHANGELOG.md`](./CHANGELOG.md)；MQTT 5.0 与 TLS 的边界声明见下文对应小节。
 
 ## 能力概览
 
@@ -59,7 +60,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.21
+moon add Duckweed/moon-mqtt@0.7.22
 ```
 
 ## 快速开始
@@ -74,7 +75,7 @@ moon add Duckweed/moon-mqtt@0.7.21
 
 对外受支持的协议版本是 **3.1.1**；5.0 只在协议层按里程碑分段开放（见下文「协议与会话范围」）。
 
-`moon add Duckweed/moon-mqtt@0.7.21` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.7.22` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 
@@ -146,7 +147,7 @@ pwsh scripts/build-demo.ps1
 python -m http.server 8765
 ```
 
-打开 `http://127.0.0.1:8765/docs/demo/`。浏览器 API 提供连接、订阅、发布、断开以及消息和状态回调；断线后默认延迟 1 秒重连。
+打开 `http://127.0.0.1:8765/docs/demo/`。浏览器 API 提供连接、订阅、发布、断开以及消息和状态回调；断线后默认延迟 1 秒重连，连续失败最多 3 次、连接成功归零，主动断开不扣配额，手动重新连接重置计数（由 `core.ReconnectPolicy` 统一管理）。
 
 在线演示：<https://duckweed-yhb.github.io/moon-mqtt/docs/demo/>
 
@@ -304,7 +305,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `480/480`，Wasm `406/406`，JS 与 Wasm-GC 各 `395/395`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒，0.7.3 四后端各加 10 条 Session Expiry 白盒，0.7.4 四后端各加 13 条订阅选项白盒，0.7.5 四后端各加 12 条 0x0B/reason code 白盒，0.7.6 四后端各加 16 条 Will Properties 白盒，0.7.7 四后端各加 11 条 Message Expiry 白盒，0.7.8 四后端各加 18 条请求/响应属性白盒，0.7.9 四后端各加 13 条 PUBLISH 属性白盒，0.7.10 四后端各加 13 条 Topic Alias 白盒，0.7.11 四后端各加 9 条流控白盒；0.7.16 四后端各加 6 条 Request Problem Information 白盒；0.7.17 四后端各加 17 条 QoS2 编解码与状态机白盒；0.7.18 四后端各加 9 条 UNSUBSCRIBE/UNSUBACK 白盒；0.7.19 为纯文档版本未改测试数；0.7.20 四后端各加 3 条 async QoS2 白盒；0.7.21 无新增白盒（新增 async 真实 QoS2 链路示例与 43 项检查）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、MQTT 5.0 互操作/降级/Session Expiry/订阅选项/Subscription Identifier/Will Delay/Message Expiry/请求响应/PUBLISH 属性/Topic Alias/流控与尺寸/Request Problem Information/QoS2/UNSUBSCRIBE（ubuntu）、真实 broker QoS 吞吐冒烟（2000 条 QoS1）、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模：Native `492/492`，Wasm `418/418`，JS `409/409`，Wasm-GC `407/407`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒，0.7.3 四后端各加 10 条 Session Expiry 白盒，0.7.4 四后端各加 13 条订阅选项白盒，0.7.5 四后端各加 12 条 0x0B/reason code 白盒，0.7.6 四后端各加 16 条 Will Properties 白盒，0.7.7 四后端各加 11 条 Message Expiry 白盒，0.7.8 四后端各加 18 条请求/响应属性白盒，0.7.9 四后端各加 13 条 PUBLISH 属性白盒，0.7.10 四后端各加 13 条 Topic Alias 白盒，0.7.11 四后端各加 9 条流控白盒；0.7.16 四后端各加 6 条 Request Problem Information 白盒；0.7.17 四后端各加 17 条 QoS2 编解码与状态机白盒；0.7.18 四后端各加 9 条 UNSUBSCRIBE/UNSUBACK 白盒；0.7.19 为纯文档版本未改测试数；0.7.20 四后端各加 3 条 async QoS2 白盒；0.7.21 无新增白盒（新增 async 真实 QoS2 链路示例与 43 项检查）；0.7.22 四后端各加 12 条重连边界与重连计数白盒（core 7 条 + async 5 条），js 另加 2 条 browser 重连计数白盒，共 492/418/407/409（js 因 browser 专属白盒多 2 条）。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、MQTT 5.0 互操作/降级/Session Expiry/订阅选项/Subscription Identifier/Will Delay/Message Expiry/请求响应/PUBLISH 属性/Topic Alias/流控与尺寸/Request Problem Information/QoS2/UNSUBSCRIBE（ubuntu）、真实 broker QoS 吞吐冒烟（2000 条 QoS1）、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
@@ -320,6 +321,7 @@ pwsh scripts/check-release.ps1
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；
 - 本机独立 WebSocket broker harness 已进 CI（单列 `websocket-interop` job）；浏览器 E2E harness 默认走本地 Mosquitto WS 端点，公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关；人工打开的演示页面默认仍连公共 EMQX；
 - Windows 真实控制台 Ctrl+C 属**已知限制（环境依赖）**：2026-12-13 复测（首次 2026-12-12）用 `CREATE_NEW_CONSOLE` + `FreeConsole`/`AttachConsole` + `GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)` 在真实控制台上投递成功，但最小探针 `examples/ctrlc-probe` 15 秒内没有观察到运行时取消标记，`cmd/moon-mqtt` 因此不会自己退出（判定脚本 `scripts/check_windows_console_ctrlc.py`，摘要行 `WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s`）。触发条件：Windows + native + 真实控制台；POSIX 的 SIGTERM / SIGINT 双用例不受影响。运行时若把控制台事件接入取消掩码，该脚本会自动变成真断言；
+- 重连与断线计数边界：自动重连配额由 `core.ReconnectPolicy` 统一管理——连续失败最多 3 次、连接成功归零、主动断开不扣配额、达到上限后不再自动重试、手动重新连接重置；真实无头浏览器 E2E 仍只覆盖一次重连（`#1` + 自动重订），多次失败 / 上限 / 手动断开由 `core/reconnect_policy_test.mbt`（四后端）与 `browser/reconnect_wbtest.mbt`（js）验证。`session_present=1` 重连只重放未完成握手的 PUBLISH / PUBREL（按原始发送序）且不重订；未收到 SUBACK 的挂起订阅不会在 `session_present=1` 时重放，也不进入本地订阅表；`session_present=0` 清空旧在途 / 入站 QoS2 去重 / 挂起订阅并按本地订阅表自动重订（同批入站帧的自动 PUBACK 排在其后）；Connecting 窗口（CONNACK 前）的 subscribe / publish / unsubscribe 被忽略且不产生字节。
 - 性能基线主要用于回归检查；同机 Paho QoS1 对照只列同机同算例数字、不作优劣结论，尚未形成与 MQTT.js、Paho 的系统性能报告。
 
 ## 开源与来源

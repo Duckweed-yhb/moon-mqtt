@@ -2,6 +2,25 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.22] - 2026-12-31
+
+**为什么发这一版**：补齐 2026 年 1 月待办的两项重连 / 断线边界——重连期间订阅恢复与在途重放 / 重订的并发顺序、断线多次的计数语义；把 browser 的 `MAX_RECONNECT=3` 计数抽到四后端可测的纯计算 `core.ReconnectPolicy`，并修掉 async 胶水层在 `CONNACK(session_present=1)` 与入站 PUBLISH 同批到达时重放帧排在自动 PUBACK 之后的顺序问题。不改既有 3.1.1 默认路径、公开签名、协议字节与既有测试 / CI 断言。
+
+### 新增与修复
+
+- 新增 `core/reconnect_policy.mbt`：`ReconnectPolicy` 纯计算状态机（连续失败最多 `max_attempts()=3`；`on_connected()` 返回是否由自动重连恢复并把计数归零；`on_closed(manual_close)` 返回下一次重试序号 1..3 或 0，主动断开不扣配额；`on_manual_connect()` 重置完整配额）。`browser/browser.mbt` 的 JS 胶水层改为调用导出的 `browser_ws_opened()` / `browser_ws_closed(manual)`，不再在 JS 里另存 `reconnectAttempts` / `MAX_RECONNECT`；`docs/demo/browser-demo.js` 与 `.map` 同步重建。
+- 新增边界测试：`core/reconnect_policy_test.mbt` 3 条（连续 3 次失败到上限后停止、成功连接归零、主动断开不扣配额且手动重新连接重置）；`core/reconnect_boundary_test.mbt` 4 条（`session_present=1` 在途按原序重放不重订且新控制报文 pid 不撞号、`session_present=0` 粘包时重订帧排在自动 PUBACK 之前且后续控制报文跳过重订 pid、断线期间 `unsubscribe` 被忽略并保留重订、未 SUBACK 的挂起订阅不参与 `session_present=1` 重放）；`async/reconnect_boundary_test.mbt` 5 条（`session_present=1` 重放排在新 subscribe / unsubscribe 之前、`session_present=0` 重订排在新 subscribe / publish 之前、同批 `CONNACK(session_present=1)` + 入站 PUBLISH 重放排在自动 PUBACK 之前、Connecting 窗口的 subscribe / publish / unsubscribe 被忽略、连续两次 `reconnect()` 在途只重放一次）；`browser/reconnect_wbtest.mbt` 2 条（js 后端，验证 `browser_ws_opened` / `browser_ws_closed` 接线与无活动连接时的惰性返回）。
+- 修复 `async/async.mbt` 的 `feed_bytes` 顺序：先处理事件（含 `session_present=1` 在途重放）再追加 `core.feed` 的自动应答字节；同一次 feed 里 CONNACK 与入站 PUBLISH 粘包时，重放帧排在自动 PUBACK / PUBREC 之前，与 `browser/` 胶水层一致（回归测试 `async reconnect replay precedes auto puback from same feed`）。
+- 四后端测试数：native 492 / wasm 418 / wasm-gc 407 / js 409（较 0.7.21 的 480/406/395/395，四后端各加 12 条 core + async 白盒，js 另加 2 条 browser 专属白盒）。
+- 证据：`docs/evidence/2026-12-31-reconnect-boundary/`（`README.md` 与 `01-reconnect-boundary.log`：四后端 492/418/407/409、browser E2E PASS、check-release 一致）。
+- 文档同步：`moon.mod` 0.7.22；`CHANGELOG.md`；`README.md` / `README_EN.md`（版本状态、近期版本要点、测试规模、浏览器重连计数与重连边界）；`ROADMAP.md`；`docs/ARCHITECTURE.md`（browser 重连计数在 `core.ReconnectPolicy`）；`docs/QUARTERLY-2026-11_2027-01.md`（§五第 1、2 项勾选完成，第 3–5 项保留待办）；`DELIVERY.md` / `CONTRIBUTION.md` / `docs/MQTT5_SCOPE.md` / `docs/MQTT5_COVERAGE.md` 版本锚点与测试数同步。
+
+### 边界
+
+- 重连 / 断线计数口径：连续失败最多 3 次（每次断线后 1 秒重试）、连接成功（WS onopen）归零、主动断开不扣配额、达到上限后的断线不再自动重试、手动重新 `connect` 重置配额。真实无头浏览器 E2E 仍只覆盖一次断开 / 重连（`#1` + 自动重订）；多次失败 / 上限 / 手动断开由 `core/reconnect_policy_test.mbt`（四后端）与 `browser/reconnect_wbtest.mbt`（js）覆盖。
+- 重连会话边界：`session_present=1` 只重放未完成握手的 PUBLISH(DUP)/PUBREL（按原始发送序）而不重订；`session_present=0` 清空旧在途 / 入站 QoS2 去重 / 挂起订阅，并按本地订阅表自动重订（同批入站帧的自动 PUBACK 排在其后）；未收到 SUBACK 的挂起订阅不会在 `session_present=1` 时重放，也不进入本地订阅表；Connecting 状态下的 subscribe / publish / unsubscribe 被忽略且不产生字节（与既有文档口径一致）。
+- 未改既有 3.1.1 默认路径、公开签名（仅新增 `ReconnectPolicy` 与 `browser_ws_opened` / `browser_ws_closed` 增量 API）、协议编码字节、既有测试与 CI 断言；未改申报书 / 参赛材料与 `moon-mqtt-季度Proposal.md` 原文；不放宽断言、未用 `|| true`、未删旧证据。
+
 ## [0.7.21] - 2026-12-31
 
 **为什么发这一版**：补齐 async 真实 QoS 2 链路：新增 native `examples/async-qos2` 与真实 Mosquitto 2.1.4 验收脚本，覆盖出站/入站 QoS2 往返与 `session_present=1` 重连 `DUP=1` QoS2 PUBLISH 重放；不改既有同步 API、公开签名、协议编码、3.1.1 行为、既有测试与 CI 断言。

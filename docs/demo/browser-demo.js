@@ -22,6 +22,10 @@ function _M0TPB5ArrayGiE(param0, param1) {
   this.buf = param0;
   this.len = param1;
 }
+function _M0TPB5ArrayGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(param0, param1) {
+  this.buf = param0;
+  this.len = param1;
+}
 function _M0TPB5ArrayGbE(param0, param1) {
   this.buf = param0;
   this.len = param1;
@@ -150,6 +154,14 @@ _M0DTPB6ResultGUiiEsE2Ok.prototype.$tag = 1;
 function _M0TP38Duckweed11moon_2dmqtt8protocol10ByteReader(param0) {
   this.data = param0;
 }
+function _M0DTPB6ResultGisE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGisE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGisE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGisE2Ok.prototype.$tag = 1;
 function _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol7ConnacksE3Err(param0) {
   this._0 = param0;
 }
@@ -273,14 +285,6 @@ function _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol6SubacksE2Ok(param0) {
   this._0 = param0;
 }
 _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol6SubacksE2Ok.prototype.$tag = 1;
-function _M0DTPB6ResultGisE3Err(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGisE3Err.prototype.$tag = 0;
-function _M0DTPB6ResultGisE2Ok(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGisE2Ok.prototype.$tag = 1;
 function _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol13PublishPacketsE3Err(param0) {
   this._0 = param0;
 }
@@ -340,7 +344,7 @@ _M0DTP38Duckweed11moon_2dmqtt8protocol14IncomingPacket8Unsuback.prototype.$tag =
 function _M0DTP38Duckweed11moon_2dmqtt8protocol14IncomingPacket8PingResp() {}
 _M0DTP38Duckweed11moon_2dmqtt8protocol14IncomingPacket8PingResp.prototype.$tag = 8;
 var _M0DTP38Duckweed11moon_2dmqtt8protocol14IncomingPacket8PingResp__ = new _M0DTP38Duckweed11moon_2dmqtt8protocol14IncomingPacket8PingResp();
-function _M0TP38Duckweed11moon_2dmqtt8protocol13ConnectPacket(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13) {
+function _M0TP38Duckweed11moon_2dmqtt8protocol13ConnectPacket(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14) {
   this.client_id = param0;
   this.keep_alive = param1;
   this.clean_session = param2;
@@ -352,9 +356,10 @@ function _M0TP38Duckweed11moon_2dmqtt8protocol13ConnectPacket(param0, param1, pa
   this.will_retain = param8;
   this.will_properties = param9;
   this.request_response_information = param10;
-  this.topic_alias_maximum = param11;
-  this.receive_maximum = param12;
-  this.maximum_packet_size = param13;
+  this.request_problem_information = param11;
+  this.topic_alias_maximum = param12;
+  this.receive_maximum = param13;
+  this.maximum_packet_size = param14;
 }
 function _M0TP38Duckweed11moon_2dmqtt7session12SessionStore(param0, param1) {
   this.inflight = param0;
@@ -372,6 +377,9 @@ function _M0TP38Duckweed11moon_2dmqtt7session13InFlightEntry(param0, param1, par
 function _M0TPB5ArrayGRPB5ArrayGiEE(param0, param1) {
   this.buf = param0;
   this.len = param1;
+}
+function _M0TP38Duckweed11moon_2dmqtt4core15ReconnectPolicy(param0) {
+  this.attempts = param0;
 }
 function _M0TP38Duckweed11moon_2dmqtt4core6Framer(param0, param1) {
   this.buf = param0;
@@ -481,8 +489,6 @@ var _M0FP38Duckweed11moon_2dmqtt7browser13open__ws__ffi = (url, connectBytes) =>
   // stopKeepAlive。旧心跳定时器必须在这里显式清掉，否则每次重新 connect 都会
   // 多留一个 setInterval，它们一起 tick 新会话，把 PINGREQ 提前催出来。
   let ws = null;
-  let reconnectAttempts = 0;
-  const MAX_RECONNECT = 3;
   let keepAliveTimer = null;
   stopKeepAlive();
   function stopKeepAlive() {
@@ -511,11 +517,10 @@ var _M0FP38Duckweed11moon_2dmqtt7browser13open__ws__ffi = (url, connectBytes) =>
     // 暴露给 browser_send 用
     if (typeof globalThis !== "undefined") { globalThis.moonMQTTWs = ws; }
     ws.onopen = function() {
-      // 连上就说明这一轮恢复成功：先把「连续失败」计数归零。
-      // 不归零的话，MAX_RECONNECT 会变成「整个页面生命周期总共只有 3 次」，
-      // 成功重连也照扣配额，第 3 次之后再断线就永远不连了。
-      const isReconnect = reconnectAttempts > 0;
-      reconnectAttempts = 0;
+      // 连上就说明这一轮恢复成功：MoonBit 侧 @core.ReconnectPolicy 先记下
+      // 这次是否由自动重连恢复（决定发 connectBytes 还是 reconnect_bytes），
+      // 再把「连续失败」计数归零。计数只在 core 里有一份，不在 JS 里另写。
+      const isReconnect = _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__opened();
       let bytes = connectBytes;
       if (isReconnect) {
         bytes = _M0FP38Duckweed11moon_2dmqtt7browser25browser__reconnect__bytes();
@@ -540,13 +545,16 @@ var _M0FP38Duckweed11moon_2dmqtt7browser13open__ws__ffi = (url, connectBytes) =>
     ws.onclose = function() {
       stopKeepAlive();
       _M0FP38Duckweed11moon_2dmqtt7browser18browser__on__close();
-      if (typeof globalThis !== "undefined" && globalThis.moonMqttManualClose) {
+      const manual = (typeof globalThis !== "undefined" && globalThis.moonMqttManualClose);
+      // 连续失败上限（3 次）与成功归零在 @core.ReconnectPolicy；主动断开
+      // 返回 0 且不扣配额，达到上限后的断线也返回 0。
+      const attempt = _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__closed(manual);
+      if (manual) {
         console.log("[browser] manual close, no reconnect");
         return;
       }
-      if (reconnectAttempts < MAX_RECONNECT) {
-        reconnectAttempts = reconnectAttempts + 1;
-        console.log("[browser] reconnect attempt #" + reconnectAttempts + " in 1s");
+      if (attempt > 0) {
+        console.log("[browser] reconnect attempt #" + attempt + " in 1s");
         // 定时器句柄挂到全局：disconnect() 要能把这个待重连取消掉。
         globalThis.moonMQTTRetryTimer = setTimeout(open, 1000);
       }
@@ -609,12 +617,12 @@ var _M0FP48Duckweed11moon_2dmqtt8examples14browser_2ddemo12is__autotest = () => 
   return new URLSearchParams(location.search).has("autotest");
 };
 var _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger = { method_0: _M0IPB13StringBuilderPB6Logger13write__string, method_1: _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE, method_2: _M0IPB13StringBuilderPB6Logger11write__view, method_3: _M0IPB13StringBuilderPB6Logger11write__char, method_4: _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE, method_5: _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE };
-var _M0MPB4Iter4nextN6constrS346GRPC16string10StringViewE = 0;
 var _M0MPB4Iter4nextN6constrS347GRPC16string10StringViewE = 0;
-var _M0MPB4Iter4nextN6constrS354GcE = 0;
+var _M0MPB4Iter4nextN6constrS348GRPC16string10StringViewE = 0;
 var _M0MPB4Iter4nextN6constrS355GcE = 0;
-var _M0MPB4Iter4IterN6constrS366GRPC16string10StringViewE = 0;
-var _M0MPB4Iter4IterN6constrS372GcE = 0;
+var _M0MPB4Iter4nextN6constrS356GcE = 0;
+var _M0MPB4Iter4IterN6constrS367GRPC16string10StringViewE = 0;
+var _M0MPB4Iter4IterN6constrS373GcE = 0;
 var _M0FP38Duckweed11moon_2dmqtt4core22max__unanswered__pings = 3;
 var _M0FP38Duckweed11moon_2dmqtt4core17max__frame__bytes = 268435460;
 var _M0FP38Duckweed11moon_2dmqtt7browser7g__core = new _M0TPB5ArrayGORP38Duckweed11moon_2dmqtt4core10ClientCoreE([undefined], 1);
@@ -624,13 +632,14 @@ var _M0FP38Duckweed11moon_2dmqtt7browser10g__connect = new _M0TPB5ArrayGOWEuE([u
 var _M0FP38Duckweed11moon_2dmqtt7browser9g__suback = new _M0TPB5ArrayGOWEuE([undefined], 1);
 var _M0FP38Duckweed11moon_2dmqtt7browser8g__error = new _M0TPB5ArrayGOWsEuE([undefined], 1);
 var _M0FP38Duckweed11moon_2dmqtt7browser17g__last__ping__ms = new _M0TPB5ArrayGiE([0], 1);
+var _M0FP38Duckweed11moon_2dmqtt7browser12g__reconnect = new _M0TPB5ArrayGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE([undefined], 1);
 var _M0FP48Duckweed11moon_2dmqtt8examples14browser_2ddemo13g__subscribed = new _M0TPB5ArrayGbE([false], 1);
 var _M0FP48Duckweed11moon_2dmqtt8examples14browser_2ddemo9g__client = new _M0TPB5ArrayGORP38Duckweed11moon_2dmqtt7browser6ClientE([-1], 1);
-var _M0MPC16string10StringView4findN6constrS504 = 0;
+var _M0MPC16string10StringView4findN6constrS505 = 0;
 function _M0MPC15array5Array6bufferGUiRPB5ArrayGORP38Duckweed11moon_2dmqtt8protocol12SubscriptionEEE(self) {
   return self.buf;
 }
-function _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(self) {
+function _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(self) {
   return self.buf;
 }
 function _M0MPC15array5Array6bufferGRP38Duckweed11moon_2dmqtt8protocol10SubAckCodeE(self) {
@@ -1010,13 +1019,13 @@ function _M0MPB4Iter4nextGRPC16string10StringViewE(self) {
   const result = _func();
   const _bind = self.size_hint;
   if (result === undefined) {
-    self.size_hint = _M0MPB4Iter4nextN6constrS347GRPC16string10StringViewE;
+    self.size_hint = _M0MPB4Iter4nextN6constrS348GRPC16string10StringViewE;
   } else {
     if (_bind === undefined) {
     } else {
       const _Some = _bind;
       const _n = _Some;
-      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS346GRPC16string10StringViewE;
+      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS347GRPC16string10StringViewE;
     }
   }
   return result;
@@ -1026,13 +1035,13 @@ function _M0MPB4Iter4nextGcE(self) {
   const result = _func();
   const _bind = self.size_hint;
   if (result === -1) {
-    self.size_hint = _M0MPB4Iter4nextN6constrS355GcE;
+    self.size_hint = _M0MPB4Iter4nextN6constrS356GcE;
   } else {
     if (_bind === undefined) {
     } else {
       const _Some = _bind;
       const _n = _Some;
-      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS354GcE;
+      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS355GcE;
     }
   }
   return result;
@@ -1050,7 +1059,7 @@ function _M0MPB4Iter4IterGRPC16string10StringViewE(f, size_hint) {
   } else {
     const _Some = size_hint;
     const _n = _Some;
-    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS366GRPC16string10StringViewE;
+    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS367GRPC16string10StringViewE;
   }
   return new _M0TPB4IterGRPC16string10StringViewE(f, size_hint$2);
 }
@@ -1061,7 +1070,7 @@ function _M0MPB4Iter4IterGcE(f, size_hint) {
   } else {
     const _Some = size_hint;
     const _n = _Some;
-    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS372GcE;
+    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS373GcE;
   }
   return new _M0TPB4IterGcE(f, size_hint$2);
 }
@@ -1308,7 +1317,7 @@ function _M0MPC16string10StringView4find(self, str) {
   const pattern_len = str.end - str.start | 0;
   switch (pattern_len) {
     case 0: {
-      return _M0MPC16string10StringView4findN6constrS504;
+      return _M0MPC16string10StringView4findN6constrS505;
     }
     case 1: {
       return _M0MPC16string10StringView16find__code__unit(self, str.str.charCodeAt(str.start));
@@ -1366,7 +1375,7 @@ function _M0MPC15array5Array8capacityGiE(self) {
   return _M0MPC15array5Array6bufferGiE(self).length;
 }
 function _M0MPC15array5Array8capacityGORP38Duckweed11moon_2dmqtt8protocol12SubscriptionE(self) {
-  return _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(self).length;
+  return _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(self).length;
 }
 function _M0MPC15array5Array14resize__bufferGUiRPB5ArrayGORP38Duckweed11moon_2dmqtt8protocol12SubscriptionEEE(self, new_capacity) {
   const old_buf = self.buf;
@@ -1445,7 +1454,7 @@ function _M0MPC15array5Array4pushGiE(self, value) {
   self.len = length + 1 | 0;
 }
 function _M0MPC15array5Array4pushGORP38Duckweed11moon_2dmqtt8protocol12SubscriptionE(self, value) {
-  if (self.len === _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(self).length) {
+  if (self.len === _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(self).length) {
     _M0MPC15array5Array7reallocGORP38Duckweed11moon_2dmqtt8protocol12SubscriptionE(self, self.len + 1 | 0);
   }
   const length = self.len;
@@ -1565,9 +1574,9 @@ function _M0MPB4Iter9to__arrayGRPC16string10StringViewE(self) {
 function _M0IPC13int3IntPB4Show10to__string(self) {
   return _M0MPC13int3Int18to__string_2einner(self, 10);
 }
-function _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(self, index) {
+function _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(self, index) {
   const len = self.len;
-  return index >= 0 && index < len ? _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(self)[index] : $panic();
+  return index >= 0 && index < len ? _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(self)[index] : $panic();
 }
 function _M0MPC15array5Array2atGRP38Duckweed11moon_2dmqtt8protocol10SubAckCodeE(self, index) {
   const len = self.len;
@@ -1601,10 +1610,10 @@ function _M0MPC15array5Array28unsafe__truncate__to__lengthGiE(self, new_len) {
     return;
   }
 }
-function _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(self, index, value) {
+function _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(self, index, value) {
   const len = self.len;
   if (index >= 0 && index < len) {
-    _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(self)[index] = value;
+    _M0MPC15array5Array6bufferGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(self)[index] = value;
     return;
   } else {
     $panic();
@@ -1654,24 +1663,24 @@ function _M0MPC15array5Array3setGRP38Duckweed11moon_2dmqtt8protocol12Subscriptio
 function _M0MPC15array5Array5clearGiE(self) {
   _M0MPC15array5Array28unsafe__truncate__to__lengthGiE(self, 0);
 }
-function _M0IP38Duckweed11moon_2dmqtt8protocol14RetainHandlingPB2Eq5equal(_x_1310, _x_1311) {
-  switch (_x_1310) {
+function _M0IP38Duckweed11moon_2dmqtt8protocol14RetainHandlingPB2Eq5equal(_x_1629, _x_1630) {
+  switch (_x_1629) {
     case 0: {
-      if (_x_1311 === 0) {
+      if (_x_1630 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_1311 === 1) {
+      if (_x_1630 === 1) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_1311 === 2) {
+      if (_x_1630 === 2) {
         return true;
       } else {
         return false;
@@ -1679,24 +1688,24 @@ function _M0IP38Duckweed11moon_2dmqtt8protocol14RetainHandlingPB2Eq5equal(_x_131
     }
   }
 }
-function _M0IP38Duckweed11moon_2dmqtt8protocol3QoSPB2Eq5equal(_x_1280, _x_1281) {
-  switch (_x_1280) {
+function _M0IP38Duckweed11moon_2dmqtt8protocol3QoSPB2Eq5equal(_x_1599, _x_1600) {
+  switch (_x_1599) {
     case 0: {
-      if (_x_1281 === 0) {
+      if (_x_1600 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_1281 === 1) {
+      if (_x_1600 === 1) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_1281 === 2) {
+      if (_x_1600 === 2) {
         return true;
       } else {
         return false;
@@ -2522,17 +2531,221 @@ function _M0MP38Duckweed11moon_2dmqtt8protocol10ByteReader12read__string(self, s
 function _M0FP38Duckweed11moon_2dmqtt8protocol21is__negotiable__level(level) {
   return level === 4 || level === 5;
 }
-function _M0FP38Duckweed11moon_2dmqtt8protocol29encode__topic__alias__maximum(value) {
-  if (value < 0 || value > 65535) {
-    return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(`topic alias maximum out of range: ${_M0MPC13int3Int18to__string_2einner(value, 10)} (expected 0..65535)`);
-  }
-  return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(new _M0TPB5ArrayGiE([34, value >> 8 & 255, value & 255], 3));
-}
 function _M0FP38Duckweed11moon_2dmqtt8protocol17property__id__hex(id) {
   const digits = "0123456789abcdef";
   const hi = id >> 4 & 15;
   const lo = id & 15;
   return `${_M0MPC16string10StringView9to__owned(_M0MPC16string6String21clamped__view_2einner(digits, hi, hi + 1 | 0))}${_M0MPC16string10StringView9to__owned(_M0MPC16string6String21clamped__view_2einner(digits, lo, lo + 1 | 0))}`;
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol22encode__user__property(name, value) {
+  let e;
+  _L: {
+    _L$2: {
+      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol21validate__utf8__field(name, "user property name");
+      if (_bind.$tag === 0) {
+        const _Err = _bind;
+        const _e = _Err._0;
+        e = _e;
+        break _L$2;
+      }
+      break _L;
+    }
+    return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(e);
+  }
+  let e$2;
+  _L$2: {
+    _L$3: {
+      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol21validate__utf8__field(value, "user property value");
+      if (_bind.$tag === 0) {
+        const _Err = _bind;
+        const _e = _Err._0;
+        e$2 = _e;
+        break _L$3;
+      }
+      break _L$2;
+    }
+    return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(e$2);
+  }
+  const writer = _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter3new();
+  _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter10push__byte(writer, 38);
+  _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter12push__string(writer, name);
+  _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter12push__string(writer, value);
+  return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(_M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter5bytes(writer));
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol25encode__remaining__length(len) {
+  if (len < 0 || len > 268435455) {
+    $panic(`mqtt: remaining length out of range: ${_M0MPC13int3Int18to__string_2einner(len, 10)}`);
+  }
+  const out = new _M0TPB5ArrayGiE([], 0);
+  const value = new _M0TPB8MutLocalGiE(len);
+  const count = new _M0TPB8MutLocalGiE(0);
+  while (true) {
+    if (value.val > 0 && count.val < 4) {
+      if (128 === 0) {
+        $panic();
+      }
+      const digit0 = value.val % 128 | 0;
+      if (128 === 0) {
+        $panic();
+      }
+      value.val = value.val / 128 | 0;
+      const digit = value.val > 0 ? digit0 | 128 : digit0;
+      _M0MPC15array5Array4pushGiE(out, digit);
+      count.val = count.val + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  if (count.val === 0) {
+    _M0MPC15array5Array4pushGiE(out, 0);
+  }
+  return out;
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol26encode__properties__length(len) {
+  if (len < 0) {
+    $panic(`mqtt: properties length out of range: ${_M0MPC13int3Int18to__string_2einner(len, 10)}`);
+  }
+  return _M0FP38Duckweed11moon_2dmqtt8protocol25encode__remaining__length(len);
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol18encode__properties(raw) {
+  const out = _M0FP38Duckweed11moon_2dmqtt8protocol26encode__properties__length(_M0MPC15array5Array6lengthGiE(raw));
+  const _bind = raw.len;
+  const _bind$2 = raw.buf;
+  let _tmp = 0;
+  while (true) {
+    const _ = _tmp;
+    if (_ < _bind) {
+      const b = _bind$2[_];
+      _M0MPC15array5Array4pushGiE(out, b);
+      _tmp = _ + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return out;
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol23validate__topic__filter(filter) {
+  const n = _M0MPC15array5Array6lengthGiE(_M0FP38Duckweed11moon_2dmqtt8protocol12utf8__encode(filter));
+  if (n === 0) {
+    return new _M0DTPB6ResultGusE3Err("empty topic filter");
+  }
+  if (n > 65535) {
+    return new _M0DTPB6ResultGusE3Err("topic filter too long (>65535 UTF-8 bytes)");
+  }
+  if (_M0MPC16string6String8contains(filter, new _M0TPC16string10StringView("\u0000", 0, 1))) {
+    return new _M0DTPB6ResultGusE3Err("topic filter contains NUL");
+  }
+  const parts = _M0MPB4Iter9to__arrayGRPC16string10StringViewE(_M0MPC16string6String5split(filter, new _M0TPC16string10StringView("/", 0, 1)));
+  const _bind = 0;
+  const _bind$2 = _M0MPC15array5Array6lengthGUssEE(parts);
+  let _tmp = _bind;
+  while (true) {
+    const i = _tmp;
+    if (i < _bind$2) {
+      const seg = _M0MPC15array5Array2atGRPC16string10StringViewE(parts, i);
+      if (_M0IPC16string10StringViewPB2Eq5equal(seg, new _M0TPC16string10StringView("#", 0, 1))) {
+        if (i !== (_M0MPC15array5Array6lengthGUssEE(parts) - 1 | 0)) {
+          return new _M0DTPB6ResultGusE3Err("'#' must be the last level of a filter");
+        }
+      } else {
+        if (_M0MPC16string10StringView8contains(seg, new _M0TPC16string10StringView("#", 0, 1))) {
+          return new _M0DTPB6ResultGusE3Err("'#' must occupy an entire level");
+        }
+      }
+      if (_M0IP016_24default__implPB2Eq10not__equalGRPC16string10StringViewE(seg, new _M0TPC16string10StringView("+", 0, 1)) && _M0MPC16string10StringView8contains(seg, new _M0TPC16string10StringView("+", 0, 1))) {
+        return new _M0DTPB6ResultGusE3Err("'+' must occupy an entire level");
+      }
+      _tmp = i + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return new _M0DTPB6ResultGusE2Ok(undefined);
+}
+function _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter23push__remaining__length(self, len) {
+  const rl = _M0FP38Duckweed11moon_2dmqtt8protocol25encode__remaining__length(len);
+  const _bind = rl.len;
+  const _bind$2 = rl.buf;
+  let _tmp = 0;
+  while (true) {
+    const _ = _tmp;
+    if (_ < _bind) {
+      const b = _bind$2[_];
+      _M0MPC15array5Array4pushGiE(self.bytes, b);
+      _tmp = _ + 1 | 0;
+      continue;
+    } else {
+      return;
+    }
+  }
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol16decode__unsuback(data) {
+  if (_M0MPC15array5Array6lengthGiE(data) < 2) {
+    return new _M0DTPB6ResultGisE3Err("unsuback too short");
+  }
+  if (_M0MPC15array5Array2atGiE(data, 0) !== 176) {
+    return new _M0DTPB6ResultGisE3Err("not an unsuback");
+  }
+  let rlen;
+  let header_end;
+  _L: {
+    let e;
+    _L$2: {
+      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol25decode__remaining__length(data, 1);
+      if (_bind.$tag === 0) {
+        const _Err = _bind;
+        const _e = _Err._0;
+        e = _e;
+        break _L$2;
+      } else {
+        const _Ok = _bind;
+        const _x = _Ok._0;
+        const _rlen = _x._0;
+        const _header_end = _x._1;
+        rlen = _rlen;
+        header_end = _header_end;
+        break _L;
+      }
+    }
+    return new _M0DTPB6ResultGisE3Err(e);
+  }
+  if (rlen !== 2) {
+    return new _M0DTPB6ResultGisE3Err(`unsuback remaining length must be 2, got ${_M0MPC13int3Int18to__string_2einner(rlen, 10)}`);
+  }
+  if ((header_end + rlen | 0) !== _M0MPC15array5Array6lengthGiE(data)) {
+    return new _M0DTPB6ResultGisE3Err("unsuback length mismatch");
+  }
+  const r = _M0MP38Duckweed11moon_2dmqtt8protocol10ByteReader3new(data);
+  let pid;
+  _L$2: {
+    let e;
+    _L$3: {
+      const _bind = _M0MP38Duckweed11moon_2dmqtt8protocol10ByteReader9read__u16(r, header_end);
+      if (_bind.$tag === 0) {
+        const _Err = _bind;
+        const _e = _Err._0;
+        e = _e;
+        break _L$3;
+      } else {
+        const _Ok = _bind;
+        const _x = _Ok._0;
+        const _pid = _x._0;
+        pid = _pid;
+        break _L$2;
+      }
+    }
+    return new _M0DTPB6ResultGisE3Err(e);
+  }
+  return pid === 0 ? new _M0DTPB6ResultGisE3Err("unsuback packet id must be nonzero") : new _M0DTPB6ResultGisE2Ok(pid);
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol29encode__topic__alias__maximum(value) {
+  if (value < 0 || value > 65535) {
+    return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(`topic alias maximum out of range: ${_M0MPC13int3Int18to__string_2einner(value, 10)} (expected 0..65535)`);
+  }
+  return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(new _M0TPB5ArrayGiE([34, value >> 8 & 255, value & 255], 3));
 }
 function _M0FP38Duckweed11moon_2dmqtt8protocol23return__code__from__int(v) {
   switch (v) {
@@ -2684,60 +2897,6 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol34encode__payload__format__indicat
   }
   return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(new _M0TPB5ArrayGiE([1, value], 2));
 }
-function _M0FP38Duckweed11moon_2dmqtt8protocol25encode__remaining__length(len) {
-  if (len < 0 || len > 268435455) {
-    $panic(`mqtt: remaining length out of range: ${_M0MPC13int3Int18to__string_2einner(len, 10)}`);
-  }
-  const out = new _M0TPB5ArrayGiE([], 0);
-  const value = new _M0TPB8MutLocalGiE(len);
-  const count = new _M0TPB8MutLocalGiE(0);
-  while (true) {
-    if (value.val > 0 && count.val < 4) {
-      if (128 === 0) {
-        $panic();
-      }
-      const digit0 = value.val % 128 | 0;
-      if (128 === 0) {
-        $panic();
-      }
-      value.val = value.val / 128 | 0;
-      const digit = value.val > 0 ? digit0 | 128 : digit0;
-      _M0MPC15array5Array4pushGiE(out, digit);
-      count.val = count.val + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  if (count.val === 0) {
-    _M0MPC15array5Array4pushGiE(out, 0);
-  }
-  return out;
-}
-function _M0FP38Duckweed11moon_2dmqtt8protocol26encode__properties__length(len) {
-  if (len < 0) {
-    $panic(`mqtt: properties length out of range: ${_M0MPC13int3Int18to__string_2einner(len, 10)}`);
-  }
-  return _M0FP38Duckweed11moon_2dmqtt8protocol25encode__remaining__length(len);
-}
-function _M0FP38Duckweed11moon_2dmqtt8protocol18encode__properties(raw) {
-  const out = _M0FP38Duckweed11moon_2dmqtt8protocol26encode__properties__length(_M0MPC15array5Array6lengthGiE(raw));
-  const _bind = raw.len;
-  const _bind$2 = raw.buf;
-  let _tmp = 0;
-  while (true) {
-    const _ = _tmp;
-    if (_ < _bind) {
-      const b = _bind$2[_];
-      _M0MPC15array5Array4pushGiE(out, b);
-      _tmp = _ + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  return out;
-}
 function _M0FP38Duckweed11moon_2dmqtt8protocol23encode__response__topic(topic) {
   let e;
   _L: {
@@ -2772,41 +2931,6 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol23encode__response__topic(topic) {
   _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter12push__string(writer, topic);
   return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(_M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter5bytes(writer));
 }
-function _M0FP38Duckweed11moon_2dmqtt8protocol22encode__user__property(name, value) {
-  let e;
-  _L: {
-    _L$2: {
-      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol21validate__utf8__field(name, "user property name");
-      if (_bind.$tag === 0) {
-        const _Err = _bind;
-        const _e = _Err._0;
-        e = _e;
-        break _L$2;
-      }
-      break _L;
-    }
-    return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(e);
-  }
-  let e$2;
-  _L$2: {
-    _L$3: {
-      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol21validate__utf8__field(value, "user property value");
-      if (_bind.$tag === 0) {
-        const _Err = _bind;
-        const _e = _Err._0;
-        e$2 = _e;
-        break _L$3;
-      }
-      break _L$2;
-    }
-    return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(e$2);
-  }
-  const writer = _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter3new();
-  _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter10push__byte(writer, 38);
-  _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter12push__string(writer, name);
-  _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter12push__string(writer, value);
-  return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(_M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter5bytes(writer));
-}
 function _M0FP38Duckweed11moon_2dmqtt8protocol10qos__value(q) {
   switch (q) {
     case 0: {
@@ -2817,23 +2941,6 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol10qos__value(q) {
     }
     default: {
       return 2;
-    }
-  }
-}
-function _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter23push__remaining__length(self, len) {
-  const rl = _M0FP38Duckweed11moon_2dmqtt8protocol25encode__remaining__length(len);
-  const _bind = rl.len;
-  const _bind$2 = rl.buf;
-  let _tmp = 0;
-  while (true) {
-    const _ = _tmp;
-    if (_ < _bind) {
-      const b = _bind$2[_];
-      _M0MPC15array5Array4pushGiE(self.bytes, b);
-      _tmp = _ + 1 | 0;
-      continue;
-    } else {
-      return;
     }
   }
 }
@@ -3919,45 +4026,6 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol26decode__publish__at__level(data,
   }
   return new _M0DTPB6ResultGURP38Duckweed11moon_2dmqtt8protocol13PublishPacketRPB5ArrayGiEEsE2Ok({ _0: new _M0TP38Duckweed11moon_2dmqtt8protocol13PublishPacket(topic, payload, q, (flags & 1) !== 0, (flags & 8) !== 0, pid.val, ids.val, expiry.val, response_topic.val, correlation_data.val, pfi.val, content_type.val, user_properties.val, topic_alias.val), _1: props.val });
 }
-function _M0FP38Duckweed11moon_2dmqtt8protocol23validate__topic__filter(filter) {
-  const n = _M0MPC15array5Array6lengthGiE(_M0FP38Duckweed11moon_2dmqtt8protocol12utf8__encode(filter));
-  if (n === 0) {
-    return new _M0DTPB6ResultGusE3Err("empty topic filter");
-  }
-  if (n > 65535) {
-    return new _M0DTPB6ResultGusE3Err("topic filter too long (>65535 UTF-8 bytes)");
-  }
-  if (_M0MPC16string6String8contains(filter, new _M0TPC16string10StringView("\u0000", 0, 1))) {
-    return new _M0DTPB6ResultGusE3Err("topic filter contains NUL");
-  }
-  const parts = _M0MPB4Iter9to__arrayGRPC16string10StringViewE(_M0MPC16string6String5split(filter, new _M0TPC16string10StringView("/", 0, 1)));
-  const _bind = 0;
-  const _bind$2 = _M0MPC15array5Array6lengthGUssEE(parts);
-  let _tmp = _bind;
-  while (true) {
-    const i = _tmp;
-    if (i < _bind$2) {
-      const seg = _M0MPC15array5Array2atGRPC16string10StringViewE(parts, i);
-      if (_M0IPC16string10StringViewPB2Eq5equal(seg, new _M0TPC16string10StringView("#", 0, 1))) {
-        if (i !== (_M0MPC15array5Array6lengthGUssEE(parts) - 1 | 0)) {
-          return new _M0DTPB6ResultGusE3Err("'#' must be the last level of a filter");
-        }
-      } else {
-        if (_M0MPC16string10StringView8contains(seg, new _M0TPC16string10StringView("#", 0, 1))) {
-          return new _M0DTPB6ResultGusE3Err("'#' must occupy an entire level");
-        }
-      }
-      if (_M0IP016_24default__implPB2Eq10not__equalGRPC16string10StringViewE(seg, new _M0TPC16string10StringView("+", 0, 1)) && _M0MPC16string10StringView8contains(seg, new _M0TPC16string10StringView("+", 0, 1))) {
-        return new _M0DTPB6ResultGusE3Err("'+' must occupy an entire level");
-      }
-      _tmp = i + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  return new _M0DTPB6ResultGusE2Ok(undefined);
-}
 function _M0FP38Duckweed11moon_2dmqtt8protocol24is__valid__topic__filter(filter) {
   const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol23validate__topic__filter(filter);
   if (_bind.$tag === 1) {
@@ -4376,65 +4444,6 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol14decode__suback(data) {
   }
   return new _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol6SubacksE3Err(e);
 }
-function _M0FP38Duckweed11moon_2dmqtt8protocol16decode__unsuback(data) {
-  if (_M0MPC15array5Array6lengthGiE(data) < 2) {
-    return new _M0DTPB6ResultGisE3Err("unsuback too short");
-  }
-  if (_M0MPC15array5Array2atGiE(data, 0) !== 176) {
-    return new _M0DTPB6ResultGisE3Err("not an unsuback");
-  }
-  let rlen;
-  let header_end;
-  _L: {
-    let e;
-    _L$2: {
-      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol25decode__remaining__length(data, 1);
-      if (_bind.$tag === 0) {
-        const _Err = _bind;
-        const _e = _Err._0;
-        e = _e;
-        break _L$2;
-      } else {
-        const _Ok = _bind;
-        const _x = _Ok._0;
-        const _rlen = _x._0;
-        const _header_end = _x._1;
-        rlen = _rlen;
-        header_end = _header_end;
-        break _L;
-      }
-    }
-    return new _M0DTPB6ResultGisE3Err(e);
-  }
-  if (rlen !== 2) {
-    return new _M0DTPB6ResultGisE3Err(`unsuback remaining length must be 2, got ${_M0MPC13int3Int18to__string_2einner(rlen, 10)}`);
-  }
-  if ((header_end + rlen | 0) !== _M0MPC15array5Array6lengthGiE(data)) {
-    return new _M0DTPB6ResultGisE3Err("unsuback length mismatch");
-  }
-  const r = _M0MP38Duckweed11moon_2dmqtt8protocol10ByteReader3new(data);
-  let pid;
-  _L$2: {
-    let e;
-    _L$3: {
-      const _bind = _M0MP38Duckweed11moon_2dmqtt8protocol10ByteReader9read__u16(r, header_end);
-      if (_bind.$tag === 0) {
-        const _Err = _bind;
-        const _e = _Err._0;
-        e = _e;
-        break _L$3;
-      } else {
-        const _Ok = _bind;
-        const _x = _Ok._0;
-        const _pid = _x._0;
-        pid = _pid;
-        break _L$2;
-      }
-    }
-    return new _M0DTPB6ResultGisE3Err(e);
-  }
-  return pid === 0 ? new _M0DTPB6ResultGisE3Err("unsuback packet id must be nonzero") : new _M0DTPB6ResultGisE2Ok(pid);
-}
 function _M0FP38Duckweed11moon_2dmqtt8protocol29encode__maximum__packet__size(value) {
   if (value === 0) {
     return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err("maximum packet size out of range: 0 (expected 1..4294967295)");
@@ -4450,6 +4459,12 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol24encode__receive__maximum(value) 
     return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(`receive maximum out of range: ${_M0MPC13int3Int18to__string_2einner(value, 10)} (expected 1..65535)`);
   }
   return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(new _M0TPB5ArrayGiE([33, value >> 8 & 255, value & 255], 3));
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol37encode__request__problem__information(value) {
+  if (value < 0 || value > 1) {
+    return new _M0DTPB6ResultGRPB5ArrayGiEsE3Err(`request problem information out of range: ${_M0MPC13int3Int18to__string_2einner(value, 10)} (expected 0..1)`);
+  }
+  return new _M0DTPB6ResultGRPB5ArrayGiEsE2Ok(new _M0TPB5ArrayGiE([23, value], 2));
 }
 function _M0FP38Duckweed11moon_2dmqtt8protocol38encode__request__response__information(value) {
   if (value < 0 || value > 1) {
@@ -4467,18 +4482,23 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol21encode__connect__impl(pkt, level
     } else {
       $panic("mqtt: request response information requires MQTT 5.0 level 5");
     }
-    const _bind$2 = pkt.topic_alias_maximum;
+    const _bind$2 = pkt.request_problem_information;
     if (_bind$2 === undefined) {
+    } else {
+      $panic("mqtt: request problem information requires MQTT 5.0 level 5");
+    }
+    const _bind$3 = pkt.topic_alias_maximum;
+    if (_bind$3 === undefined) {
     } else {
       $panic("mqtt: topic alias maximum requires MQTT 5.0 level 5");
     }
-    const _bind$3 = pkt.receive_maximum;
-    if (_bind$3 === undefined) {
+    const _bind$4 = pkt.receive_maximum;
+    if (_bind$4 === undefined) {
     } else {
       $panic("mqtt: receive maximum requires MQTT 5.0 level 5");
     }
-    const _bind$4 = pkt.maximum_packet_size;
-    if (_bind$4 === undefined) {
+    const _bind$5 = pkt.maximum_packet_size;
+    if (_bind$5 === undefined) {
     } else {
       $panic("mqtt: maximum packet size requires MQTT 5.0 level 5");
     }
@@ -4781,6 +4801,56 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol21encode__connect__impl(pkt, level
         $panic(`mqtt: ${e}`);
       }
     }
+    let v$5;
+    _L$6: {
+      _L$7: {
+        const _bind$10 = pkt.request_problem_information;
+        if (_bind$10 === undefined) {
+        } else {
+          const _Some = _bind$10;
+          const _v = _Some;
+          v$5 = _v;
+          break _L$7;
+        }
+        break _L$6;
+      }
+      let e;
+      _L$8: {
+        _L$9: {
+          let raw;
+          _L$10: {
+            const _bind$10 = _M0FP38Duckweed11moon_2dmqtt8protocol37encode__request__problem__information(v$5);
+            if (_bind$10.$tag === 1) {
+              const _Ok = _bind$10;
+              const _raw = _Ok._0;
+              raw = _raw;
+              break _L$10;
+            } else {
+              const _Err = _bind$10;
+              const _e = _Err._0;
+              e = _e;
+              break _L$9;
+            }
+          }
+          const _bind$10 = raw.len;
+          const _bind$11 = raw.buf;
+          let _tmp$2 = 0;
+          while (true) {
+            const _ = _tmp$2;
+            if (_ < _bind$10) {
+              const b = _bind$11[_];
+              _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter10push__byte(props, b);
+              _tmp$2 = _ + 1 | 0;
+              continue;
+            } else {
+              break;
+            }
+          }
+          break _L$8;
+        }
+        $panic(`mqtt: ${e}`);
+      }
+    }
     const _bind$10 = _M0FP38Duckweed11moon_2dmqtt8protocol18encode__properties(_M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter5bytes(props));
     const _bind$11 = _bind$10.len;
     const _bind$12 = _bind$10.buf;
@@ -4928,44 +4998,6 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol21encode__connect__impl(pkt, level
   }
   return _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter5bytes(out);
 }
-function _M0FP38Duckweed11moon_2dmqtt8protocol4qos1() {
-  return 1;
-}
-function _M0MP38Duckweed11moon_2dmqtt8protocol13PublishPacket3new(topic, payload, qos, retain, dup, packet_id) {
-  return new _M0TP38Duckweed11moon_2dmqtt8protocol13PublishPacket(topic, payload, qos, retain, dup, packet_id, new _M0TPB5ArrayGiE([], 0), 0, undefined, undefined, undefined, undefined, new _M0TPB5ArrayGUssEE([], 0), undefined);
-}
-function _M0MP38Duckweed11moon_2dmqtt8protocol13PublishPacket16with__packet__id(pkt, packet_id) {
-  return new _M0TP38Duckweed11moon_2dmqtt8protocol13PublishPacket(pkt.topic, pkt.payload, pkt.qos, pkt.retain, pkt.dup, packet_id, pkt.subscription_identifiers, pkt.message_expiry_interval, pkt.response_topic, pkt.correlation_data, pkt.payload_format_indicator, pkt.content_type, pkt.user_properties, pkt.topic_alias);
-}
-function _M0MP38Duckweed11moon_2dmqtt8protocol13PublishPacket9with__dup(pkt, dup) {
-  return new _M0TP38Duckweed11moon_2dmqtt8protocol13PublishPacket(pkt.topic, pkt.payload, pkt.qos, pkt.retain, dup, pkt.packet_id, pkt.subscription_identifiers, pkt.message_expiry_interval, pkt.response_topic, pkt.correlation_data, pkt.payload_format_indicator, pkt.content_type, pkt.user_properties, pkt.topic_alias);
-}
-function _M0FP38Duckweed11moon_2dmqtt8protocol15encode__publish(pkt) {
-  return _M0FP38Duckweed11moon_2dmqtt8protocol26encode__publish__at__level(pkt, 4);
-}
-function _M0FP38Duckweed11moon_2dmqtt8protocol15decode__publish(data) {
-  let e;
-  _L: {
-    let packet;
-    _L$2: {
-      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol26decode__publish__at__level(data, 4);
-      if (_bind.$tag === 1) {
-        const _Ok = _bind;
-        const _x = _Ok._0;
-        const _packet = _x._0;
-        packet = _packet;
-        break _L$2;
-      } else {
-        const _Err = _bind;
-        const _e = _Err._0;
-        e = _e;
-        break _L;
-      }
-    }
-    return new _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol13PublishPacketsE2Ok(packet);
-  }
-  return new _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol13PublishPacketsE3Err(e);
-}
 function _M0FP38Duckweed11moon_2dmqtt8protocol18encode__packet__id(type_byte, packet_id) {
   if (packet_id <= 0) {
     $panic(`mqtt: control packet id must be in 1..65535, got ${_M0MPC13int3Int18to__string_2einner(packet_id, 10)}`);
@@ -4975,9 +5007,6 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol18encode__packet__id(type_byte, pa
   _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter23push__remaining__length(out, 2);
   _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter9push__u16(out, packet_id);
   return _M0MP38Duckweed11moon_2dmqtt8protocol10ByteWriter5bytes(out);
-}
-function _M0FP38Duckweed11moon_2dmqtt8protocol14encode__puback(packet_id) {
-  return _M0FP38Duckweed11moon_2dmqtt8protocol18encode__packet__id(64, packet_id);
 }
 function _M0FP38Duckweed11moon_2dmqtt8protocol14encode__pubrec(packet_id) {
   return _M0FP38Duckweed11moon_2dmqtt8protocol18encode__packet__id(80, packet_id);
@@ -5026,6 +5055,47 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol18decode__packet__id(data, type_by
     return new _M0DTPB6ResultGisE2Ok(id);
   }
   return new _M0DTPB6ResultGisE3Err(e);
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol4qos1() {
+  return 1;
+}
+function _M0MP38Duckweed11moon_2dmqtt8protocol13PublishPacket3new(topic, payload, qos, retain, dup, packet_id) {
+  return new _M0TP38Duckweed11moon_2dmqtt8protocol13PublishPacket(topic, payload, qos, retain, dup, packet_id, new _M0TPB5ArrayGiE([], 0), 0, undefined, undefined, undefined, undefined, new _M0TPB5ArrayGUssEE([], 0), undefined);
+}
+function _M0MP38Duckweed11moon_2dmqtt8protocol13PublishPacket16with__packet__id(pkt, packet_id) {
+  return new _M0TP38Duckweed11moon_2dmqtt8protocol13PublishPacket(pkt.topic, pkt.payload, pkt.qos, pkt.retain, pkt.dup, packet_id, pkt.subscription_identifiers, pkt.message_expiry_interval, pkt.response_topic, pkt.correlation_data, pkt.payload_format_indicator, pkt.content_type, pkt.user_properties, pkt.topic_alias);
+}
+function _M0MP38Duckweed11moon_2dmqtt8protocol13PublishPacket9with__dup(pkt, dup) {
+  return new _M0TP38Duckweed11moon_2dmqtt8protocol13PublishPacket(pkt.topic, pkt.payload, pkt.qos, pkt.retain, dup, pkt.packet_id, pkt.subscription_identifiers, pkt.message_expiry_interval, pkt.response_topic, pkt.correlation_data, pkt.payload_format_indicator, pkt.content_type, pkt.user_properties, pkt.topic_alias);
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol15encode__publish(pkt) {
+  return _M0FP38Duckweed11moon_2dmqtt8protocol26encode__publish__at__level(pkt, 4);
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol15decode__publish(data) {
+  let e;
+  _L: {
+    let packet;
+    _L$2: {
+      const _bind = _M0FP38Duckweed11moon_2dmqtt8protocol26decode__publish__at__level(data, 4);
+      if (_bind.$tag === 1) {
+        const _Ok = _bind;
+        const _x = _Ok._0;
+        const _packet = _x._0;
+        packet = _packet;
+        break _L$2;
+      } else {
+        const _Err = _bind;
+        const _e = _Err._0;
+        e = _e;
+        break _L;
+      }
+    }
+    return new _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol13PublishPacketsE2Ok(packet);
+  }
+  return new _M0DTPB6ResultGRP38Duckweed11moon_2dmqtt8protocol13PublishPacketsE3Err(e);
+}
+function _M0FP38Duckweed11moon_2dmqtt8protocol14encode__puback(packet_id) {
+  return _M0FP38Duckweed11moon_2dmqtt8protocol18encode__packet__id(64, packet_id);
 }
 function _M0FP38Duckweed11moon_2dmqtt8protocol15encode__pingreq() {
   return new _M0TPB5ArrayGiE([192, 0], 2);
@@ -5287,10 +5357,10 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol14decode__packet(data) {
   }
 }
 function _M0MP38Duckweed11moon_2dmqtt8protocol13ConnectPacket3new(client_id) {
-  return new _M0TP38Duckweed11moon_2dmqtt8protocol13ConnectPacket(client_id, 60, true, undefined, undefined, undefined, undefined, 0, false, _M0MP38Duckweed11moon_2dmqtt8protocol14WillProperties3new(), undefined, undefined, undefined, undefined);
+  return new _M0TP38Duckweed11moon_2dmqtt8protocol13ConnectPacket(client_id, 60, true, undefined, undefined, undefined, undefined, 0, false, _M0MP38Duckweed11moon_2dmqtt8protocol14WillProperties3new(), undefined, undefined, undefined, undefined, undefined);
 }
 function _M0MP38Duckweed11moon_2dmqtt8protocol13ConnectPacket20with__clean__session(self, v) {
-  return new _M0TP38Duckweed11moon_2dmqtt8protocol13ConnectPacket(self.client_id, self.keep_alive, v, self.username, self.password, self.will_topic, self.will_message, self.will_qos, self.will_retain, self.will_properties, self.request_response_information, self.topic_alias_maximum, self.receive_maximum, self.maximum_packet_size);
+  return new _M0TP38Duckweed11moon_2dmqtt8protocol13ConnectPacket(self.client_id, self.keep_alive, v, self.username, self.password, self.will_topic, self.will_message, self.will_qos, self.will_retain, self.will_properties, self.request_response_information, self.request_problem_information, self.topic_alias_maximum, self.receive_maximum, self.maximum_packet_size);
 }
 function _M0FP38Duckweed11moon_2dmqtt8protocol26encode__connect__at__level(pkt, level) {
   let will_raw;
@@ -5320,24 +5390,24 @@ function _M0FP38Duckweed11moon_2dmqtt8protocol26encode__connect__at__level(pkt, 
 function _M0FP38Duckweed11moon_2dmqtt8protocol15encode__connect(pkt) {
   return _M0FP38Duckweed11moon_2dmqtt8protocol26encode__connect__at__level(pkt, 4);
 }
-function _M0IP38Duckweed11moon_2dmqtt7session9SendStagePB2Eq5equal(_x_205, _x_206) {
-  switch (_x_205) {
+function _M0IP38Duckweed11moon_2dmqtt7session9SendStagePB2Eq5equal(_x_267, _x_268) {
+  switch (_x_267) {
     case 0: {
-      if (_x_206 === 0) {
+      if (_x_268 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_206 === 1) {
+      if (_x_268 === 1) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_206 === 2) {
+      if (_x_268 === 2) {
         return true;
       } else {
         return false;
@@ -5539,6 +5609,27 @@ function _M0FP38Duckweed11moon_2dmqtt7session6replay(store) {
     }
   }
   return out;
+}
+function _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy3new() {
+  return new _M0TP38Duckweed11moon_2dmqtt4core15ReconnectPolicy(0);
+}
+function _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy13max__attempts() {
+  return 3;
+}
+function _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy13on__connected(self) {
+  const was_reconnect = self.attempts > 0;
+  self.attempts = 0;
+  return was_reconnect;
+}
+function _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy10on__closed(self, manual_close) {
+  if (manual_close) {
+    return 0;
+  }
+  if (self.attempts < _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy13max__attempts()) {
+    self.attempts = self.attempts + 1 | 0;
+    return self.attempts;
+  }
+  return 0;
 }
 function _M0FP38Duckweed11moon_2dmqtt4core12next__action(now_ms, last_ping_ms, pending_pings, keep_alive_secs) {
   if (keep_alive_secs <= 0) {
@@ -5931,7 +6022,7 @@ function _M0MP38Duckweed11moon_2dmqtt4core10ClientCore26commit__pending__subscri
       let sub;
       _L: {
         _L$2: {
-          const _bind$6 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(found.val, i);
+          const _bind$6 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(found.val, i);
           if (_bind$6 === undefined) {
           } else {
             const _Some = _bind$6;
@@ -6337,13 +6428,14 @@ function _M0FP38Duckweed11moon_2dmqtt7browser8open__ws(url, connect_bytes) {
 function _M0FP38Duckweed11moon_2dmqtt7browser13connect__opts(host, port, opts) {
   const scheme = host === "127.0.0.1" || host === "localhost" ? "ws" : "wss";
   const url = `${scheme}://${host}:${_M0MPC13int3Int18to__string_2einner(port, 10)}/mqtt`;
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__opts, 0, opts);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__opts, 0, opts);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser12g__reconnect, 0, _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy3new());
   const core = _M0MP38Duckweed11moon_2dmqtt4core10ClientCore3new(opts);
   const connect_bytes = _M0MP38Duckweed11moon_2dmqtt4core10ClientCore5start(core);
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser10g__handler, 0, undefined);
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser10g__connect, 0, undefined);
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser9g__suback, 0, undefined);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser10g__handler, 0, undefined);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser10g__connect, 0, undefined);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser9g__suback, 0, undefined);
   _M0FP38Duckweed11moon_2dmqtt7browser8open__ws(url, connect_bytes);
   _M0MP38Duckweed11moon_2dmqtt7browser6Client3new();
 }
@@ -6354,19 +6446,19 @@ function _M0FP38Duckweed11moon_2dmqtt7browser19connect__persistent(host, port, c
   _M0FP38Duckweed11moon_2dmqtt7browser13connect__opts(host, port, _M0MP38Duckweed11moon_2dmqtt8protocol13ConnectPacket20with__clean__session(_M0MP38Duckweed11moon_2dmqtt8protocol13ConnectPacket3new(client_id), false));
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser11on__message(_client, handler) {
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser10g__handler, 0, handler);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser10g__handler, 0, handler);
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser11on__connect(_client, handler) {
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser10g__connect, 0, handler);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser10g__connect, 0, handler);
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser10on__suback(_client, handler) {
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser9g__suback, 0, handler);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser9g__suback, 0, handler);
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser13report__error(msg) {
   _M0FPB7printlnGsE(`[browser] ${msg}`);
   let h;
   _L: {
-    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser8g__error, 0);
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser8g__error, 0);
     if (_bind === undefined) {
       return;
     } else {
@@ -6384,7 +6476,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser13browser__send(bytes) {
 function _M0FP38Duckweed11moon_2dmqtt7browser9subscribe(_client, topic, qos) {
   let core;
   _L: {
-    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
     if (_bind === undefined) {
       return;
     } else {
@@ -6411,21 +6503,21 @@ function _M0FP38Duckweed11moon_2dmqtt7browser9subscribe(_client, topic, qos) {
     return undefined;
   }
   const pid = _M0MP38Duckweed11moon_2dmqtt4core10ClientCore29allocate__control__packet__id(core);
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
   if (pid === 0) {
     _M0FPB7printlnGsE("[browser] subscribe: out of packet ids");
     return undefined;
   }
   const sub = _M0MP38Duckweed11moon_2dmqtt8protocol12Subscription3new(topic, qos);
   _M0MP38Duckweed11moon_2dmqtt4core10ClientCore27record__outbound__subscribe(core, pid, new _M0TPB5ArrayGRP38Duckweed11moon_2dmqtt8protocol12SubscriptionE([sub], 1));
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
   const pkt = _M0MP38Duckweed11moon_2dmqtt8protocol15SubscribePacket3new(pid, new _M0TPB5ArrayGRP38Duckweed11moon_2dmqtt8protocol12SubscriptionE([sub], 1));
   _M0FP38Duckweed11moon_2dmqtt7browser13browser__send(_M0FP38Duckweed11moon_2dmqtt8protocol17encode__subscribe(pkt));
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser7publish(_client, topic, payload, qos) {
   let core;
   _L: {
-    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
     if (_bind === undefined) {
       return;
     } else {
@@ -6468,13 +6560,13 @@ function _M0FP38Duckweed11moon_2dmqtt7browser7publish(_client, topic, payload, q
     return undefined;
   }
   const bytes = _M0MP38Duckweed11moon_2dmqtt4core10ClientCore7publish(core, topic, payload, qos);
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
   _M0FP38Duckweed11moon_2dmqtt7browser13browser__send(bytes);
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(bytes) {
   let core;
   _L: {
-    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
     if (_bind === undefined) {
       return;
     } else {
@@ -6553,7 +6645,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(bytes) {
                                   let h;
                                   _L$15: {
                                     _L$16: {
-                                      const _bind$4 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser9g__suback, 0);
+                                      const _bind$4 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser9g__suback, 0);
                                       if (_bind$4 === undefined) {
                                       } else {
                                         const _Some = _bind$4;
@@ -6607,7 +6699,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(bytes) {
                             let h;
                             _L$15: {
                               _L$16: {
-                                const _bind$3 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser10g__connect, 0);
+                                const _bind$3 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser10g__connect, 0);
                                 if (_bind$3 === undefined) {
                                 } else {
                                   const _Some = _bind$3;
@@ -6622,7 +6714,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(bytes) {
                           }
                           break _L$11;
                         }
-                        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+                        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
                         _M0FP38Duckweed11moon_2dmqtt7browser13report__error(`CONNACK refused: ${_M0FP38Duckweed11moon_2dmqtt4core18return__code__name(code)} (${_M0MPC13int3Int18to__string_2einner(_M0FP38Duckweed11moon_2dmqtt4core18return__code__byte(code), 10)})`);
                         _M0FP38Duckweed11moon_2dmqtt7browser24mark__manual__close__ffi();
                         _M0FP38Duckweed11moon_2dmqtt7browser14close__ws__ffi();
@@ -6630,7 +6722,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(bytes) {
                       }
                       break _L$9;
                     }
-                    _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+                    _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
                     _M0FP38Duckweed11moon_2dmqtt7browser13report__error(`fatal framing error: ${msg}`);
                     _M0FP38Duckweed11moon_2dmqtt7browser14close__ws__ffi();
                     return undefined;
@@ -6640,7 +6732,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(bytes) {
                 let h;
                 _L$9: {
                   _L$10: {
-                    const _bind$3 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser10g__handler, 0);
+                    const _bind$3 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser10g__handler, 0);
                     if (_bind$3 === undefined) {
                     } else {
                       const _Some = _bind$3;
@@ -6684,12 +6776,12 @@ function _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(bytes) {
   if (_M0MPC15array5Array6lengthGiE(outgoing) > 0) {
     _M0FP38Duckweed11moon_2dmqtt7browser13browser__send(outgoing);
   }
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser18browser__on__close() {
   let core;
   _L: {
-    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
     if (_bind === undefined) {
       return;
     } else {
@@ -6700,12 +6792,12 @@ function _M0FP38Duckweed11moon_2dmqtt7browser18browser__on__close() {
     }
   }
   _M0MP38Duckweed11moon_2dmqtt4core10ClientCore20on__transport__close(core);
-  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+  _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
 }
 function _M0FP38Duckweed11moon_2dmqtt7browser13browser__tick(now_ms) {
   let core;
   _L: {
-    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
     if (_bind === undefined) {
       return;
     } else {
@@ -6721,7 +6813,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser13browser__tick(now_ms) {
     let o;
     _L$2: {
       _L$3: {
-        const _bind$2 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__opts, 0);
+        const _bind$2 = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__opts, 0);
         if (_bind$2 === undefined) {
           ka = 60;
         } else {
@@ -6742,20 +6834,20 @@ function _M0FP38Duckweed11moon_2dmqtt7browser13browser__tick(now_ms) {
       case 2: {
         _M0FPB7printlnGsE("[browser] keepalive timeout, closing socket");
         _M0MP38Duckweed11moon_2dmqtt4core10ClientCore20on__transport__close(core);
-        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
         _M0MPC15array5Array3setGiE(_M0FP38Duckweed11moon_2dmqtt7browser17g__last__ping__ms, 0, 0);
         _M0FP38Duckweed11moon_2dmqtt7browser14close__ws__ffi();
         return;
       }
       case 1: {
         const bytes = _M0MP38Duckweed11moon_2dmqtt4core10ClientCore7pingreq(core);
-        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
         _M0FP38Duckweed11moon_2dmqtt7browser13browser__send(bytes);
         _M0MPC15array5Array3setGiE(_M0FP38Duckweed11moon_2dmqtt7browser17g__last__ping__ms, 0, now_ms);
         return;
       }
       default: {
-        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
+        _M0MPC15array5Array3setGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0, core);
         return;
       }
     }
@@ -6766,7 +6858,7 @@ function _M0FP38Duckweed11moon_2dmqtt7browser13browser__tick(now_ms) {
 function _M0FP38Duckweed11moon_2dmqtt7browser25browser__reconnect__bytes() {
   let core;
   _L: {
-    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt8protocol13ConnectPacketE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser7g__core, 0);
     if (_bind === undefined) {
       return new _M0TPB5ArrayGiE([], 0);
     } else {
@@ -6778,11 +6870,43 @@ function _M0FP38Duckweed11moon_2dmqtt7browser25browser__reconnect__bytes() {
   }
   return _M0MP38Duckweed11moon_2dmqtt4core10ClientCore16reconnect__bytes(core);
 }
+function _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__opened() {
+  let policy;
+  _L: {
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser12g__reconnect, 0);
+    if (_bind === undefined) {
+      return false;
+    } else {
+      const _Some = _bind;
+      const _policy = _Some;
+      policy = _policy;
+      break _L;
+    }
+  }
+  return _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy13on__connected(policy);
+}
+function _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__closed(manual_close) {
+  let policy;
+  _L: {
+    const _bind = _M0MPC15array5Array2atGORP38Duckweed11moon_2dmqtt4core15ReconnectPolicyE(_M0FP38Duckweed11moon_2dmqtt7browser12g__reconnect, 0);
+    if (_bind === undefined) {
+      return 0;
+    } else {
+      const _Some = _bind;
+      const _policy = _Some;
+      policy = _policy;
+      break _L;
+    }
+  }
+  return _M0MP38Duckweed11moon_2dmqtt4core15ReconnectPolicy10on__closed(policy, manual_close);
+}
 function _M0FP38Duckweed11moon_2dmqtt7browser23__browser__dce__protect() {
   _M0FP38Duckweed11moon_2dmqtt7browser20browser__on__message(new _M0TPB5ArrayGiE([], 0));
   _M0FP38Duckweed11moon_2dmqtt7browser18browser__on__close();
   _M0FP38Duckweed11moon_2dmqtt7browser25browser__reconnect__bytes();
   _M0FP38Duckweed11moon_2dmqtt7browser13browser__tick(0);
+  _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__opened();
+  _M0FP38Duckweed11moon_2dmqtt7browser19browser__ws__closed(true);
 }
 function _M0FP48Duckweed11moon_2dmqtt8examples14browser_2ddemo15manual__publish(topic, payload, qos_int) {
   let client;

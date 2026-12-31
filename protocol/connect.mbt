@@ -28,6 +28,12 @@ pub struct ConnectPacket {
   /// MQTT 5.0 CONNECT Properties 里的 Maximum Packet Size（0x27，客户端能接受的报文
   /// 最大字节数）。None 表示缺席（不限制）；Some(1..4294967295) 时写 0x27 + 4 字节。
   maximum_packet_size : UInt32?
+  /// MQTT 5.0 CONNECT Properties 里的 Authentication Method（0x15，UTF-8 string）。
+  /// None 表示缺席（不走增强认证）；Some 时 level 5 写入 0x15。
+  authentication_method : String?
+  /// MQTT 5.0 CONNECT Properties 里的 Authentication Data（0x16，binary data）。
+  /// None 表示缺席；Some 时必须同时设置 authentication_method，level 5 写入 0x16。
+  authentication_data : Array[Int32]?
 }
 
 ///|
@@ -49,6 +55,8 @@ pub fn ConnectPacket::new(client_id : String) -> ConnectPacket {
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
+    authentication_method: None,
+    authentication_data: None,
   }
 }
 
@@ -165,6 +173,31 @@ pub fn ConnectPacket::with_maximum_packet_size(
 }
 
 ///|
+/// 设置 5.0 CONNECT Properties 的 Authentication Method（0x15，UTF-8 string）。
+/// 3.1.1（level 4）带该属性会在编码时 abort；默认 None 与旧输出逐字节相同。
+pub fn ConnectPacket::with_authentication_method(
+  self : ConnectPacket,
+  value : String,
+) -> ConnectPacket {
+  { ..self, authentication_method: Some(value), }
+}
+
+///|
+/// 设置 5.0 CONNECT Properties 的 Authentication Data（0x16，binary data）。
+/// 需要同时设置 authentication_method（否则编码时 abort）；
+/// 3.1.1（level 4）带该属性会在编码时 abort；默认 None 与旧输出逐字节相同。
+pub fn ConnectPacket::with_authentication_data(
+  self : ConnectPacket,
+  data : Array[Int32],
+) -> ConnectPacket {
+  let copied : Array[Int32] = []
+  for b in data {
+    copied.push(b)
+  }
+  { ..self, authentication_data: Some(copied), }
+}
+
+///|
 /// 把 CONNECT 编码为完整报文（含固定头）。
 ///
 /// §3.1.3.1：client_id 为空时 clean_session 必须为 1，否则 broker 必须回
@@ -243,6 +276,21 @@ fn encode_connect_impl(
       Some(_) => abort("mqtt: maximum packet size requires MQTT 5.0 level 5")
       None => ()
     }
+    match pkt.authentication_method {
+      Some(_) => abort("mqtt: authentication method requires MQTT 5.0 level 5")
+      None => ()
+    }
+    match pkt.authentication_data {
+      Some(_) => abort("mqtt: authentication data requires MQTT 5.0 level 5")
+      None => ()
+    }
+  }
+  match (pkt.authentication_method, pkt.authentication_data) {
+    (None, Some(_)) =>
+      abort(
+        "mqtt: authentication data requires authentication method (§3.1.2.11)",
+      )
+    _ => ()
   }
   if pkt.client_id == "" && !pkt.clean_session {
     abort("mqtt: empty client id requires clean_session=true")
@@ -359,6 +407,28 @@ fn encode_connect_impl(
     match pkt.request_problem_information {
       Some(v) =>
         match encode_request_problem_information(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    match pkt.authentication_method {
+      Some(v) =>
+        match encode_authentication_method(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    match pkt.authentication_data {
+      Some(v) =>
+        match encode_authentication_data(v) {
           Ok(raw) =>
             for b in raw {
               props.push_byte(b)
@@ -605,6 +675,8 @@ test "encode_connect with auth and will" {
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
+    authentication_method: None,
+    authentication_data: None,
   }
   let bytes = encode_connect(pkt)
   // 固定头 0x10 + 剩余长度 + 可变头 + 载荷
@@ -633,6 +705,8 @@ test "encode_connect will topic message qos and retain flags" {
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
+    authentication_method: None,
+    authentication_data: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -699,6 +773,8 @@ test "encode_connect empty will message encodes zero-length payload" {
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
+    authentication_method: None,
+    authentication_data: None,
   }
   let bytes = encode_connect(pkt)
   let reader = ByteReader::new(bytes)
@@ -791,6 +867,8 @@ test "encode_connect username without password" {
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
+    authentication_method: None,
+    authentication_data: None,
   }
   let bytes = encode_connect(pkt)
   assert_eq(bytes[9], 0x80 | 0x02)

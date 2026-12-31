@@ -1,0 +1,21 @@
+///|
+/// examples/live_mqtt5_auth — MQTT 5.0 AUTH / 增强认证（M5.3 第十三段）探针。
+///
+/// 对真实 Mosquitto 2.1.4 默认配置：CONNECT 携带 Authentication Method
+/// 0x15 / Data 0x16 会被 CONNACK 0x8C Bad authentication method 拒绝并断连，
+/// 探针如实打印拒绝帧与边界，不伪造成功。
+/// 对 `scripts/stub_broker_311.py --v5-auth` 测试夹具：走完
+/// CONNECT → AUTH 0x18 challenge → 客户端 AUTH 0x18 → CONNACK 成功 →
+/// PINGRESP → AUTH 0x19 重新认证 → AUTH 0x18 exchange → AUTH 0x00 Success →
+/// PINGRESP → DISCONNECT。桩是测试夹具，不是可互操作对端。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/session",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

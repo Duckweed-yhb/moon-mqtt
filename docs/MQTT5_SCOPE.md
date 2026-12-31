@@ -1,4 +1,4 @@
-# MQTT 5.0 扩展边界（M5.1 / M5.2 已落地，M5.3 第一、二、三、四、五、六、七、八、九、十、十一、十二段已落地、其余待补）
+# MQTT 5.0 扩展边界（M5.1 / M5.2 已落地，M5.3 第一、二、三、四、五、六、七、八、九、十、十一、十二、十三段已落地、其余待补）
 
 `moon-mqtt` 默认的协议版本仍是 MQTT 3.1.1（CONNECT 协议级别 4，`protocol/version.mbt`
 的 `MQTT_311_LEVEL`），**对外报为受支持的协议版本也只有 3.1.1**。0.7.0 起按本文件的
@@ -21,8 +21,9 @@ Mosquitto 2.1.4 转发与顺序保持验证**；0.7.10 起落地 **M5.3 第八�
 broker 抑制行为不可观测如实记录）；0.7.17 起落地 **M5.3 第十一段 5.0 路径 QoS 2：PUBREC/PUBREL/PUBCOMP
 编解码与 Qos2V5Session 出站/入站状态机**（白盒 9+8 条 + 真实 Mosquitto 2.1.4 两次 QoS 2 往返，含
 重复 PUBREL 与 packet_id 复用，broker 内部去重/状态不可观测如实记录）；0.7.18 起落地 **M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK**（UNSUBSCRIBE 属性只允许 0x26 User Property、0x0B 明确拒绝；UNSUBACK 原因码表 3-9、0x1F Reason String / 0x26 User Property；白盒 9 条 + 真实 Mosquitto 2.1.4 链路，未订阅主题 UNSUBACK 实测 0x11，broker 内部订阅状态不可观测如实记录）；
+0.7.23 起落地 **M5.3 第十三段 MQTT 5.0 AUTH 与增强认证**（`protocol/auth_v5.mbt`、`session/auth_v5.mbt` 的 `AuthV5Session`、CONNECT/CONNACK 0x15/0x16 增量字段；白盒 11 条，真实 Mosquitto 2.1.4 默认拒绝 CONNACK 0x8C 已记录，完整 0x18/0x19/0x00 交换由 `--v5-auth` 测试夹具验证，桩不是可互操作对端）。
 **M5.3 其余未做**（白名单之外
-的原因码/属性、其它报文的 Reason String 等属性、AUTH、共享订阅、认证类属性等）。
+的原因码/属性、其它报文的 Reason String 等属性、共享订阅等）。
 
 对外状态只有三态（已支持 / 待补（带 M 号）/ 永久不做）：M5.1 与 M5.2 已落地并有真实
 对端证据（Mosquitto 2.1.4，见 `docs/evidence/2026-12-15-mqtt5-properties/`），M5.3 的
@@ -42,11 +43,11 @@ Topic Alias Maximum / Topic Alias 有白盒 + 真实 Mosquitto 2.1.4 双向别�
 真实 Mosquitto 2.1.4 CONNECT 0x17=0/1 接受与 QoS1 往返证据
 （`docs/evidence/2026-12-31-request-problem-information/`，抑制行为不可观测已如实记录），
 5.0 路径 QoS 2 有白盒 + 真实 Mosquitto 2.1.4 证据（`docs/evidence/2026-12-31-mqtt5-qos2/`，
-broker 内部去重/状态不可观测已如实记录），5.0 UNSUBSCRIBE / UNSUBACK 有白盒 + 真实 Mosquitto 2.1.4 证据（`docs/evidence/2026-12-31-mqtt5-unsubscribe/`，broker 内部订阅状态不可观测已如实记录），M5.3 其余项是**待补**；永久不做项是
+broker 内部去重/状态不可观测已如实记录），5.0 UNSUBSCRIBE / UNSUBACK 有白盒 + 真实 Mosquitto 2.1.4 证据（`docs/evidence/2026-12-31-mqtt5-unsubscribe/`，broker 内部订阅状态不可观测已如实记录），5.0 AUTH 增强认证有白盒 + 真实 Mosquitto 2.1.4 默认拒绝 CONNACK 0x8C 证据 + `--v5-auth` 测试夹具往返证据（`docs/evidence/2026-12-31-mqtt5-auth/`，桩不是可互操作对端），M5.3 其余项是**待补**；永久不做项是
 「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
 M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态（2026-12-31，0.7.22；0.7.22 补齐重连 / 断线边界（core.ReconnectPolicy、14 条边界测试、async 重放顺序修复），四后端测试数 492/418/407/409，不涉及 5.0 覆盖变化，既有 5.0 能力与边界与 0.7.21/0.7.20/0.7.19/0.7.18 相同；0.7.21 新增 async 真实 QoS2 链路 examples/async-qos2 与 scripts/check_async_qos2.py（真实 Mosquitto 2.1.4 出站/入站 QoS2 与重连 DUP 重放，ASYNC_QOS2 executed=43 passed=43 failed=0，证据 docs/evidence/2026-12-31-async-qos2/）；0.7.20 补齐 async 最小示例 examples/async-pubsub 与 async QoS2 白盒 3 条；0.7.19 为纯文档版本）
+## 当前状态（2026-12-31，0.7.23；0.7.23 落地 M5.3 第十三段 MQTT 5.0 AUTH（0xF0）与增强认证（protocol/auth_v5.mbt、session/auth_v5.mbt、CONNECT/CONNACK 0x15/0x16，白盒 11 条；真实 Mosquitto 2.1.4 默认拒绝 CONNACK 0x8C，完整交换由 --v5-auth 测试夹具验证），四后端测试数 503/429/418/420；0.7.22 补齐重连 / 断线边界（core.ReconnectPolicy、14 条边界测试、async 重放顺序修复），四后端 492/418/407/409；0.7.21 新增 async 真实 QoS2 链路 examples/async-qos2 与 scripts/check_async_qos2.py（真实 Mosquitto 2.1.4 出站/入站 QoS2 与重连 DUP 重放，ASYNC_QOS2 executed=43 passed=43 failed=0，证据 docs/evidence/2026-12-31-async-qos2/）；0.7.20 补齐 async 最小示例 examples/async-pubsub 与 async QoS2 白盒 3 条；0.7.19 为纯文档版本）
 
 - **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
   level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。
@@ -331,13 +332,14 @@ M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程
   * UNSUBACK：原因码按 §3.11.3 表 3-9 逐个校验（`0x00` Success / `0x11` No subscription existed / `0x80` Unspecified error / `0x83` Implementation specific error / `0x87` Not authorized / `0x8F` Topic Filter invalid / `0x91` Packet Identifier in use），每个 Topic Filter 一个且顺序相同、至少一个（`unsuback reason code invalid: 0xNN (expected 0x00, 0x11, 0x80, 0x83, 0x87, 0x8F or 0x91)` / `unsuback has no reason codes`）；Properties 按 §3.11.2.2 只允许 0x1F Reason String（UTF-8 string，最多一次，重复是 Protocol Error）与 0x26 User Property（可重复保序），`encode_unsuback_properties` / `decode_unsuback_properties`、`UnsubackProperties`（`new` / `with_reason_string` / `with_user_property`）、`UnsubackPacket`（`packet_id` / `reason_codes` / `properties`）、`encode_unsuback_v5` / `encode_unsuback_at_level`、`decode_unsuback_v5` / `decode_unsuback_at_level`；5.0 UNSUBACK 没有 RL 省略规则，最小 RL=4（pid 2 + Property Length 0 + 1 个 reason code，`unsuback remaining length too small`），3.1.1 的 RL=2 只在 level 4 接受；`*_at_level(…,4)` 走旧布局且与 0.7.17 逐字节相同，level 4 带 0x26 或 5.0 UNSUBACK 原因码/属性拒绝（`unsubscribe user property requires MQTT 5.0 level 5` / `unsuback reason code or properties require MQTT 5.0 level 5`）。
   * 白盒 `protocol/unsubscribe_v5_test.mbt` 9 条（level 5 字节与 0x26 往返、level 4 identity、多过滤器与重复属性、空列表/非法过滤器/bad id、decode 畸形精确文本、0x0B 拒绝含帧内、UNSUBACK reason 表与编码、UNSUBACK 属性往返与解析错误、level 4 不变且 level 5 拒绝 RL=2/RL=3 与截断属性），四后端各 +9（native 477 / wasm 403 / wasm-gc 392 / js 392）。
   * 真实 Mosquitto 2.1.4（`examples/live_mqtt5_unsubscribe` + `scripts/check_mqtt5_unsubscribe.py`，**不使用桩 broker**）：订阅方 5.0 CONNECT → 订阅 `moon/mqtt5/unsubscribe/#` → 收一次 QoS1 PUBLISH → 带 0x26 User Property `trace=unsub-2` 的 UNSUBSCRIBE（packet_id=2）→ UNSUBACK `0x00` → 发布方再发一帧后订阅方 500ms 内未收到（`NO_DELIVERY_AFTER_UNSUBSCRIBE timeout_ms=500 received=false`，发布方 PUBACK reason `0x10`）→ 对从未订阅的 `moon/mqtt5/unsubscribe/never-subscribed` 发 UNSUBSCRIBE（packet_id=3）→ UNSUBACK 实测 `0x11`（示例与 harness 均不预设该值，只校验属于表 3-9 并把实测值写入 detail）→ DISCONNECT，`MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-unsubscribe/`。**边界**：只验证线上 UNSUBSCRIBE/UNSUBACK 帧、退订后不再投递与未订阅主题原因码；broker 内部订阅状态表不可观测（示例打印 `BOUNDARY broker_internal_subscription_state=not-observable`），未宣称覆盖。
+- **AUTH / 增强认证（M5.3 第十三段，0.7.23）**：`protocol/auth_v5.mbt` 按 MQTT 5.0 §3.15 与 §4.12 原文实现 AUTH（0xF0）编解码与按级别入口：固定头 flags 必须 0；§3.15.2.1 表 3-11 Reason Code 只允许 0x00 Success / 0x18 Continue authentication / 0x19 Re-authenticate（越界与非法值精确错误文本）；RL=0 的最小 Success `F0 00` 接受（规范允许省略 reason 与 property length），RL=1 精确拒绝，截断/尾随字节/长度不匹配/未知属性 id 报精确错误；Properties 只解释 0x15 Authentication Method（UTF-8 string；AUTH 报文必须出现且最多一次，omit/重复按 §3.15.2.2.2 拒绝）、0x16 Authentication Data（binary data，最多一次）、0x1F Reason String（最多一次）、0x26 User Property（可重复保序）；`encode_auth_v5` / `decode_auth_v5` / `encode_auth_at_level` / `decode_auth_at_level`，level 4 直接拒绝 AUTH。`protocol/connect.mbt` 的 `ConnectPacket` 增加增量字段 `authentication_method : String?` / `authentication_data : Array[Int32]?` 与 `with_authentication_method` / `with_authentication_data`（默认 None，既有 3.1.1/5.0 字节不变；level 5 CONNECT 按既有属性之后 0x15 → 0x16 写入，level 4 带任一属性 abort，data 缺 method abort；`decode_connack_at_level` 属性段配合 `decode_connack_authentication_properties` / `decode_connect_authentication_properties` 解码）。`session/auth_v5.mbt` 的 `AuthV5Session` 是增强认证纯计算状态机（`AwaitingConnack` / `ContinueRequired` / `AwaitingServer` / `Authenticated` / `Rejected`；`on_auth` / `on_auth_frame` 识别 0x18 Continue / 0x19 Re-authenticate / 0x00 Success，`respond_continue` 发客户端 AUTH 0x18，`start_reauthentication` 发 AUTH 0x19，`on_connack` 处理成功/拒绝；方法名不匹配、阶段错误、拒绝后冻结、畸形帧均精确拒绝；按 §4.12.0-5 要求每个 AUTH 与成功 CONNACK 带同一 Authentication Method）。白盒 `protocol/auth_v5_test.mbt` 7 条 + `session/auth_v5_test.mbt` 4 条（四后端各 +11）；真实 **Mosquitto 2.1.4** 默认配置对 CONNECT 0x15/0x16 返回 CONNACK 0x8C Bad authentication method 并断连（原始帧 `2003008c00`，broker 日志 `(0, 140)` / `bad AUTH method`），不伪造成功；完整 AUTH 0x18/0x19/0x00 往返由 `examples/live_mqtt5_auth` + `scripts/check_mqtt5_auth.py` + `scripts/stub_broker_311.py --v5-auth` 测试夹具验证（**桩不是可互操作对端**），`MQTT5_AUTH executed=38 passed=38 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-auth/`。边界：`decode_packet` 仍只做 3.1.1 入站分发，AUTH 只走显式 5.0 入口；没有真实增强认证插件对端，认证算法（SCRAM/Kerberos 等）与 broker 认证插件不在本仓范围。
 - **其余尚未做（M5.3）**：5.0 原因码在 CONNACK 0/132 判版之外只有上面 14 条白名单，其余码
   未知即 Unknown；SUBACK 里 ≥0x80 的原因仍只统一当作「被拒」；PUBACK 的 reason 未命中
-  白名单时原样返回不猜名字；AUTH 报文、0x11 / 0x0B / 订阅选项 / Will Properties /
+  白名单时原样返回不猜名字；0x11 / 0x0B / 订阅选项 / Will Properties /
   Message Expiry / 请求响应属性 / PUBLISH 0x01/0x03/0x26 / 0x22 / 0x23 / 0x21 / 0x27 / 0x17 /
-  UNSUBSCRIBE 0x26 / UNSUBACK 0x1F 与 0x26
-  之外的属性语义（其它报文的 Reason String、其它报文的 User Property 等）、共享订阅
-  与认证类属性等全部未做。
+  UNSUBSCRIBE 0x26 / UNSUBACK 0x1F 与 0x26 / AUTH 与 CONNECT-CONNACK 0x15/0x16
+  之外的属性语义（其它报文的 Reason String、其它报文的 User Property、Assigned Client Identifier、
+  Server Keep Alive 等）与共享订阅等全部未做。
 - **高层路径未切换**：`client/`、`core/`、`browser/`、`async/` 仍只按 3.1.1（级别 4）发
   CONNECT，也不会自动探测 5.0。5.0 目前可从按级别编解码入口与 `examples/live_mqtt5` 使用。
 - **真链路证据**：Mosquitto 2.1.4 上 3.1.1 与 5.0 各一次
@@ -355,7 +357,7 @@ M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程
 
 ## 5.0 相对 3.1.1 的结构差异（接入点与已落地区域）
 
-### 1. Properties（属性长度 + 属性列表）—— 框架已落地（M5.2），0x11 / 0x0B / Will Properties / 0x02 / 0x19 / 0x1A / 0x08 / 0x09 / 0x01 / 0x03 / 0x22 / 0x23 / 0x26 / 0x21 / 0x27 / 0x17 语义已落地，UNSUBSCRIBE 0x26 与 UNSUBACK 0x1F/0x26 亦已落地（M5.3 第一、三、四、五、六、七、八、九、十、十二段）
+### 1. Properties（属性长度 + 属性列表）—— 框架已落地（M5.2），0x11 / 0x0B / Will Properties / 0x02 / 0x19 / 0x1A / 0x08 / 0x09 / 0x01 / 0x03 / 0x22 / 0x23 / 0x26 / 0x21 / 0x27 / 0x17 语义已落地，UNSUBSCRIBE 0x26 / UNSUBACK 0x1F 与 0x26 / AUTH 与 CONNECT-CONNACK 的 0x15/0x16/0x1F/0x26 亦已落地（M5.3 第一、三、四、五、六、七、八、九、十、十二、十三段）
 
 5.0 在 CONNECT、PUBLISH、SUBSCRIBE、SUBACK、UNSUBSCRIBE、UNSUBACK、DISCONNECT、AUTH 等
 报文的可变头之后插入 2 字节（变长）Properties Length 与属性列表。
@@ -372,7 +374,7 @@ Payload Format Indicator 0x01、Content Type 0x03 与 User Property 0x26（见
 0x22 与 Topic Alias 0x23（见 `protocol/topic_alias.mbt`），0.7.11 起 M5.3 第九段解释
 Receive Maximum 0x21 与 Maximum Packet Size 0x27（见 `protocol/flow_control.mbt`），0.7.16 起
 M5.3 第十段解释 Request Problem Information（CONNECT 0x17，见
-`protocol/request_problem_information.mbt`），0.7.17 起 M5.3 第十一段在 PUBREC/PUBREL/PUBCOMP 里解释 0x1F Reason String 与 0x26 User Property（见 `protocol/qos2_v5.mbt`），其余逐个属性的解释仍待 M5.3。`decode_session_expiry_interval`
+`protocol/request_problem_information.mbt`），0.7.17 起 M5.3 第十一段在 PUBREC/PUBREL/PUBCOMP 里解释 0x1F Reason String 与 0x26 User Property（见 `protocol/qos2_v5.mbt`），0.7.23 起 M5.3 第十三段在 AUTH 与 CONNECT/CONNACK 解释 0x15 Authentication Method / 0x16 Authentication Data（见 `protocol/auth_v5.mbt`），其余逐个属性的解释仍待 M5.3。`decode_session_expiry_interval`
 与 `decode_subscription_identifier` 都只接受自己的 id，遇到其它 id 明确报错，不猜长度；
 Will Properties 解析器则按白名单解析六项，白名单外**原样不猜**地放进 `unknown_raw`，
 重编码逐字节写回；PUBLISH 解码器解释 0x01 / 0x02 / 0x03 / 0x08 / 0x09 / 0x0B / 0x23 / 0x26
@@ -426,7 +428,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
 - UNSUBSCRIBE / UNSUBACK（M5.3 第十二段，0.7.18）：**已做**——UNSUBSCRIBE（0xA2，flags 0xA2、至少一个 Topic Filter、属性只允许 0x26，0x0B 明确拒绝）与 UNSUBACK（0xB0，原因码表 3-9 逐个校验且与过滤器一一对应、属性 0x1F/0x26、最小 RL=4）5.0 编解码与按级别入口、`UnsubscribePacket.user_properties`；真实 Mosquitto 2.1.4 带 0x26 退订、退订后不再投递与未订阅主题 UNSUBACK 实测 `0x11`；3.1.1 既有 UNSUBSCRIBE/UNSUBACK 不变；
 - 共享订阅：`$share/<group>/<topic>` 过滤器；
 - 其它报文的 Reason String、Server Keep Alive（QoS 2 握手的 0x1F 已于 0.7.17、UNSUBACK 的 0x1F 已于 0.7.18 落地）；
-- 新增 AUTH 报文（5.0 把类型 15 从保留位启用）；
+- 新增 AUTH 报文（5.0 把类型 15 从保留位启用）与增强认证：已随 0.7.23 M5.3 第十三段完成（见上）；
 - DISCONNECT 携带原因码与属性（0.7.3 支持 0x00 + 0x11；0.7.5 起 0x00/0x8B/0x8D/0x93/0x9C/0x9D 命中白名单分类，其余原因码与属性未做）。
 
 ## 向后兼容边界（仍然成立）
@@ -439,7 +441,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
   Packet Size 0x27（M5.3 第九段）、Request Problem Information 0x17（M5.3 第十段，仅 CONNECT）、
   5.0 PUBREC/PUBREL/PUBCOMP 的 Reason Code 合法值表及 0x1F Reason String / 0x26 User Property
   （M5.3 第十一段）与 5.0 UNSUBSCRIBE 的 0x26 User Property / UNSUBACK 的表 3-9 原因码与
-  0x1F Reason String / 0x26 User Property（M5.3 第十二段）外不解释、不生成具体 5.0 属性/选项；
+  0x1F Reason String / 0x26 User Property（M5.3 第十二段）与 5.0 AUTH 的 0x15 Authentication Method / 0x16 Authentication Data / 0x1F Reason String / 0x26 User Property（M5.3 第十三段）外不解释、不生成具体 5.0 属性/选项；
   0x11 / 0x02 只按 4 字节大端无符号秒数处理，订阅选项只按标准 1 字节选项字段与其属性式 id
   处理，0x0B 只按最小 Variable Byte Integer 处理，Will Properties 只按白名单六项处理、白名单外
   原样保留在 `unknown_raw` 不猜；请求/响应属性与 PUBLISH 0x01/0x03/0x26 只按自身 id 解析、
@@ -449,7 +451,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
   缺席分别默认 65535 / 不限制，流控状态每连接新建；reason code
   只映射 14 条白名单，其它保留原始数值分类 Unknown；QoS 2 握手报文只接受各自 Reason Code 合法值表
   （PUBREC 9 个值、PUBREL/PUBCOMP 0x00/0x92），属性只解释 0x1F Reason String（最多一次）与 0x26
-  User Property（可重复保序），RL=2 省略 reason 与属性、RL=3 按空属性；UNSUBACK 只接受表 3-9 的 7 个原因码（每个 Topic Filter 一个、至少一个），属性只解释 0x1F Reason String（最多一次）与 0x26 User Property（可重复保序），5.0 UNSUBACK 无 RL 省略规则（最小 RL=4）；UNSUBSCRIBE 属性只解释 0x26 User Property（0x0B 按精确错误拒绝），载荷至少一个 Topic Filter。
+  User Property（可重复保序），RL=2 省略 reason 与属性、RL=3 按空属性；UNSUBACK 只接受表 3-9 的 7 个原因码（每个 Topic Filter 一个、至少一个），属性只解释 0x1F Reason String（最多一次）与 0x26 User Property（可重复保序），5.0 UNSUBACK 无 RL 省略规则（最小 RL=4）；UNSUBSCRIBE 属性只解释 0x26 User Property（0x0B 按精确错误拒绝），载荷至少一个 Topic Filter；AUTH 只接受表 3-11 的 0x00/0x18/0x19，属性只解释 0x15（必填一次）、0x16（最多一次）、0x1F（最多一次）与 0x26（可重复保序），RL=0 最小 `F0 00` 接受、RL=1 拒绝；CONNECT/CONNACK 只解释 0x15/0x16 且 0x16 必须伴随 0x15。
 - 不修改现有 3.1.1 报文的帧布局与公开 API 签名（新增字段 `SubscribePacket.subscription_identifier`、
   `PublishPacket.subscription_identifiers`、`ConnectPacket.will_properties`、
   `PublishPacket.message_expiry_interval`、`ConnectPacket.request_response_information`、
@@ -457,13 +459,13 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
   `PublishPacket.payload_format_indicator`、`PublishPacket.content_type`、
   `PublishPacket.user_properties`、`ConnectPacket.topic_alias_maximum`、
   `PublishPacket.topic_alias`、`ConnectPacket.receive_maximum`、
-  `ConnectPacket.maximum_packet_size` 与 `UnsubscribePacket.user_properties` 只是增量，构造器默认值保持旧行为，
+  `ConnectPacket.maximum_packet_size`、`UnsubscribePacket.user_properties` 与 `ConnectPacket.authentication_method` / `authentication_data` 只是增量，构造器默认值保持旧行为，
   默认空 Will Properties、默认 0/缺失 Message Expiry、默认 None/缺失请求响应属性、默认
   None/None/[] PUBLISH 新属性与默认 None 的 0x22/0x23/0x21/0x27/0x17 的 5.0 输出仍为 0x00）：`encode_connect`、`decode_connack`、
   `encode_publish`、`decode_publish`、`encode_subscribe`、`decode_suback`、
   `decode_packet_id` 等原有入口的签名与 3.1.1 输出一字节不变；`encode_pubrec` / `encode_pubrel` /
   `encode_pubcomp` 的 3.1.1 字节不变，5.0 QoS 2 握手走新的 `protocol/qos2_v5.mbt` 与
-  `session/qos2_v5.mbt`（`Qos2AckProperties` / `Qos2V5Session` 为新增类型），5.0 UNSUBSCRIBE/UNSUBACK 走新的 `protocol/unsubscribe_v5.mbt`（`UnsubackProperties` / `UnsubackPacket` 为新增类型），5.0 走 `*_at_level` 新入口。
+  `session/qos2_v5.mbt`（`Qos2AckProperties` / `Qos2V5Session` 为新增类型），5.0 UNSUBSCRIBE/UNSUBACK 走新的 `protocol/unsubscribe_v5.mbt`（`UnsubackProperties` / `UnsubackPacket` 为新增类型），5.0 AUTH 走新的 `protocol/auth_v5.mbt` 与 `session/auth_v5.mbt`（`AuthV5Properties` / `AuthV5Session` 为新增类型），5.0 走 `*_at_level` 新入口。
 - 默认协议级别仍是 4，连接路径不自动升级到 5.0、也不自动做版本探测；`negotiate_protocol_level`
   只是给调用方显式用的纯函数。
 - 高层客户端（`client/`、`core/`、`browser/`、`async/`）仍只发 3.1.1；对端发来 5.0 帧时，
@@ -480,7 +482,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
    随 0.7.5 落地 14 条增量白名单（按实际链路增长，不是 5.0 全量表，未知码保留原始数值
    分类 Unknown），白盒断言在 `protocol/subscription_identifier_test.mbt`；0.7.17 起 PUBREC/PUBREL/PUBCOMP 的 Reason Code 合法值表在 `protocol/qos2_v5.mbt` 逐报文校验（不是全量表）；0.7.18 起 UNSUBACK 的 Reason Code 合法值表按 §3.11.3 表 3-9 在 `protocol/unsubscribe_v5.mbt` 逐项校验（不是全量表）；其余原因码待补，
    5.0 全量一次性铺开仍是永久不做项。
-4. **M5.3 单属性落地**（第一、三、四、五、六、七、八、九、十、十一、十二段完成）：2026-12-16 随 0.7.3 落地 Session Expiry
+4. **M5.3 单属性落地**（第一、三、四、五、六、七、八、九、十、十一、十二、十三段完成）：2026-12-16 随 0.7.3 落地 Session Expiry
    Interval（0x11，CONNECT/CONNACK/DISCONNECT，白盒 10 条 + 桩真链路）；2026-12-16 随
    0.7.5 落地 Subscription Identifier（0x0B，SUBSCRIBE/PUBLISH，白盒 12 条 + 桩真链路 +
    Mosquitto 2.1.4 最小往返）；2026-12-16 随 0.7.6 落地 Will Properties 六项白名单与 Will
@@ -490,7 +492,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
    0x08/0x09 原样到达与 CONNACK 回读，broker 不下发 0x1A 如实记录）；2026-12-18 随 0.7.9 落地
    PUBLISH 属性 0x01/0x03/0x26（白盒 13 条 + 真实 Mosquitto 2.1.4 转发三项原样到达与 User
    Property 顺序保持）；2026-12-18 随 0.7.10 落地 Topic Alias Maximum（0x22）与 Topic Alias
-  （0x23，白盒 13 条 + 真实 Mosquitto 2.1.4 双向别名与主题名还原，非法场景未构造）；2026-12-18 随 0.7.11 落地 Receive Maximum（0x21）与 Maximum Packet Size（0x27，白盒 9 条 + 真实 Mosquitto 2.1.4 CONNACK 两项解析、小上限节流与超尺寸拒发，0x93/0x95 真实断连未构造）；2026-12-31 随 0.7.16 落地 M5.3 第十段 Request Problem Information（CONNECT 0x17，白盒 6 条 + 真实 Mosquitto 2.1.4 上 CONNECT 0x17=0/1 接受与 QoS1 往返，broker 抑制行为不可观测如实记录）；2026-12-31 随 0.7.17 落地 M5.3 第十一段 5.0 QoS 2（PUBREC/PUBREL/PUBCOMP 编解码 + Qos2V5Session 状态机，白盒 9+8 条 + 真实 Mosquitto 2.1.4 两次 QoS 2 往返含重复 PUBREL 与 packet_id 复用，broker 内部去重/状态不可观测如实记录）；2026-12-31 随 0.7.18 落地 M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK（白盒 9 条 + 真实 Mosquitto 2.1.4 链路含 0x26 UNSUBSCRIBE、退订后不再投递与未订阅主题 UNSUBACK 实测 0x11，broker 内部订阅状态不可观测如实记录）；其它属性
+  （0x23，白盒 13 条 + 真实 Mosquitto 2.1.4 双向别名与主题名还原，非法场景未构造）；2026-12-18 随 0.7.11 落地 Receive Maximum（0x21）与 Maximum Packet Size（0x27，白盒 9 条 + 真实 Mosquitto 2.1.4 CONNACK 两项解析、小上限节流与超尺寸拒发，0x93/0x95 真实断连未构造）；2026-12-31 随 0.7.16 落地 M5.3 第十段 Request Problem Information（CONNECT 0x17，白盒 6 条 + 真实 Mosquitto 2.1.4 上 CONNECT 0x17=0/1 接受与 QoS1 往返，broker 抑制行为不可观测如实记录）；2026-12-31 随 0.7.17 落地 M5.3 第十一段 5.0 QoS 2（PUBREC/PUBREL/PUBCOMP 编解码 + Qos2V5Session 状态机，白盒 9+8 条 + 真实 Mosquitto 2.1.4 两次 QoS 2 往返含重复 PUBREL 与 packet_id 复用，broker 内部去重/状态不可观测如实记录）；2026-12-31 随 0.7.18 落地 M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK（白盒 9 条 + 真实 Mosquitto 2.1.4 链路含 0x26 UNSUBSCRIBE、退订后不再投递与未订阅主题 UNSUBACK 实测 0x11，broker 内部订阅状态不可观测如实记录）；2026-12-31 随 0.7.23 落地 M5.3 第十三段 MQTT 5.0 AUTH 与增强认证（`protocol/auth_v5.mbt` 的 AUTH 0xF0 编解码与 Reason Code 0x00/0x18/0x19、Properties 0x15/0x16/0x1F/0x26，`protocol/connect.mbt` 的 CONNECT/CONNACK 0x15/0x16 增量接入，`session/auth_v5.mbt` 的 `AuthV5Session` 状态机；白盒 7+4 条；真实 Mosquitto 2.1.4 默认拒绝 CONNACK 0x8C + `--v5-auth` 测试夹具往返 `MQTT5_AUTH executed=38 passed=38 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-auth/`，桩不是可互操作对端，未接入 `decode_packet` 与 3.1.1/core/高层路径）；其它属性
   （Reason String、其余报文的
    User Property 等）仍待补，按实际场景逐个接入、独立回归；**5.0 全量属性一次性
    铺开永久不做**。
@@ -499,7 +501,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
    No Local 仅编码，语义由对端处理）；2026-12-16 随 0.7.5 落地 Subscription Identifier 与
    14 条 reason code 白名单（同 id 合并支持到协议层按线上顺序保留、示例接受服务端 1 份或
    2 份）；2026-12-16 随 0.7.6 落地 Will Delay Interval 真实投递/取消验证（Mosquitto 2.1.4）；
-   共享订阅、其它报文的 Reason String 等其余属性、AUTH 报文与认证类属性等仍待补
+   共享订阅、其它报文的 Reason String 等其余属性、Assigned Client Identifier、Server Keep Alive 等仍待补
    （5.0 路径 QoS 2 已于 2026-12-31 随 0.7.17 落地；MQTT 5.0 UNSUBSCRIBE / UNSUBACK 已于 2026-12-31 随 0.7.18 落地；Session Expiry Interval 的 0x11 编解码已随第 4 段落，跨断链会话恢复语义仍不在本仓
    范围；Message Expiry Interval 的 0x02 编解码已随 0.7.7 第 4 段落，broker 端过期丢弃未构造）。
 

@@ -14,6 +14,14 @@
   Subscription Identifier（0x0B），在回送的 PUBLISH 里带上同一 id，按 id 分组投递
   （同一发布命中多个共享同一 id 的订阅时合并为一份 PUBLISH；未带 id 的订阅转发不带
   该属性；默认模式的行为完全不变）；
+* 带 ``--v5-auth`` 时作为 MQTT 5.0 增强认证测试夹具：只接受 CONNECT 里的
+  Authentication Method 0x15 ``moon-auth-v1`` 与初始 Authentication Data
+  ``client-hello``，回 AUTH 0x18 ``server-challenge``，校验客户端 AUTH 0x18
+  ``client-proof`` 后回带认证属性的 CONNACK 0x00 Success ``server-final``；
+  之后支持 AUTH 0x19 ``reauth-start`` → AUTH 0x18 ``reauth-challenge`` →
+  客户端 AUTH 0x18 ``reauth-proof`` → AUTH 0x00 Success ``reauth-done``。
+  这是**测试夹具，不是可互操作对端**（真实 Mosquitto 2.1.4 默认拒绝未知
+  auth method，用 CONNACK 0x8C bad authentication method 并断连）。
 * 收到协议级别 4 的 CONNECT → 回正常的 3.1.1 CONNACK ``0x00``，之后可以走一次
   QoS1 往返（SUBSCRIBE/SUBACK、PUBLISH/PUBACK、按订阅回声 PUBLISH、PINGREQ/PINGRESP、
   DISCONNECT）；
@@ -33,6 +41,7 @@ Mosquitto（``scripts/check_mqtt5_interop.py``）；本桩只证明「客户端�
     python scripts/stub_broker_311.py --port 18832 --v5-session-expiry
     python scripts/stub_broker_311.py --port 18833 --v5-subscribe-options
     python scripts/stub_broker_311.py --port 18834 --v5-subscription-identifier
+    python scripts/stub_broker_311.py --port 18835 --v5-auth
 启动后先打印 ``stub broker ready: 127.0.0.1:<port> mode=mqtt311-only``（或
 ``mode=v5-session-expiry`` / ``mode=v5-subscribe-options`` /
 ``mode=v5-subscription-identifier``），再逐帧打印日志。
@@ -52,6 +61,13 @@ CONNACK_RC_UNSUPPORTED_VERSION_5 = 0x84
 CONNACK_RC_UNSUPPORTED_VERSION_311 = 0x01
 SESSION_EXPIRY_INTERVAL_ID = 0x11
 SUBSCRIPTION_IDENTIFIER_ID = 0x0B
+AUTHENTICATION_METHOD_ID = 0x15
+AUTHENTICATION_DATA_ID = 0x16
+AUTH_REASON_SUCCESS = 0x00
+AUTH_REASON_CONTINUE = 0x18
+AUTH_REASON_REAUTHENTICATE = 0x19
+AUTH_CONNECT_METHOD = "moon-auth-v1"
+AUTH_CONNECT_DATA = b"client-hello"
 
 
 def encode_varint(value: int) -> bytes:
@@ -87,6 +103,31 @@ def connack_v5_session_expiry(value: int | None) -> bytes:
         props = bytes([SESSION_EXPIRY_INTERVAL_ID]) + value.to_bytes(4, "big")
     body = bytes([0x00, 0x00]) + encode_varint(len(props)) + props
     return packet(0x20, body)
+
+
+def _auth_props(method: str, data: bytes | None) -> bytes:
+    encoded = method.encode("utf-8")
+    props = bytes([AUTHENTICATION_METHOD_ID]) + len(encoded).to_bytes(2, "big") + encoded
+    if data is not None:
+        props += bytes([AUTHENTICATION_DATA_ID]) + len(data).to_bytes(2, "big") + data
+    return props
+
+
+def auth_packet(reason: int, method: str, data: bytes | None) -> bytes:
+    props = _auth_props(method, data)
+    body = bytes([reason]) + encode_varint(len(props)) + props
+    return packet(0xF0, body)
+
+
+def connack_v5_auth(method: str, data: bytes | None) -> bytes:
+    props = _auth_props(method, data)
+    body = bytes([0x00, 0x00]) + encode_varint(len(props)) + props
+    return packet(0x20, body)
+
+
+def connack_v5_bad_auth_method() -> bytes:
+    # ack flags 0 + reason 0x8C Bad authentication method + empty Properties Length
+    return packet(0x20, bytes([0x00, 0x8C, 0x00]))
 
 
 def puback(packet_id: int) -> bytes:
@@ -243,8 +284,58 @@ def parse_subscription_identifier_props(raw: bytes) -> int | None:
     return value
 
 
-def parse_connect(body: bytes) -> dict:
-    """CONNECT 可变头/载荷里我们关心的那点：协议级别、client id 与 5.0 会话过期。"""
+def parse_connect_auth_props(raw: bytes) -> tuple[str, bytes | None]:
+    """只解释 Authentication Method 0x15 / Authentication Data 0x16（auth 夹具）。"""
+    pos = 0
+    method: str | None = None
+    data: bytes | None = None
+    while pos < len(raw):
+        prop_id = raw[pos]
+        pos += 1
+        if prop_id == AUTHENTICATION_METHOD_ID:
+            if method is not None:
+                raise ValueError("duplicate authentication method property")
+            if pos + 2 > len(raw):
+                raise ValueError("authentication method truncated")
+            length = int.from_bytes(raw[pos:pos + 2], "big")
+            pos += 2
+            if pos + length > len(raw):
+                raise ValueError("authentication method truncated")
+            method = raw[pos:pos + length].decode("utf-8", "replace")
+            pos += length
+        elif prop_id == AUTHENTICATION_DATA_ID:
+            if data is not None:
+                raise ValueError("duplicate authentication data property")
+            if pos + 2 > len(raw):
+                raise ValueError("authentication data truncated")
+            length = int.from_bytes(raw[pos:pos + 2], "big")
+            pos += 2
+            if pos + length > len(raw):
+                raise ValueError("authentication data truncated")
+            data = raw[pos:pos + length]
+            pos += length
+        else:
+            raise ValueError(
+                "unsupported property id 0x%02x in auth connect stub" % prop_id
+            )
+    if method is None:
+        raise ValueError("authentication method is required in auth packet")
+    return method, data
+
+
+def parse_auth_body(body: bytes) -> tuple[int, str, bytes | None]:
+    if len(body) < 2:
+        raise ValueError("auth remaining length too small for stub auth mode")
+    reason = body[0]
+    plen, pos = _read_varint(body, 1)
+    if pos + plen != len(body):
+        raise ValueError("auth properties length does not match remaining length")
+    method, data = parse_connect_auth_props(body[pos:pos + plen])
+    return reason, method, data
+
+
+def parse_connect(body: bytes, allow_auth: bool = False) -> dict:
+    """CONNECT 可变头/载荷里我们关心的那点：协议级别、client id、5.0 会话过期/认证头。"""
     protocol_name, pos = _read_string(body, 0)
     level = body[pos]
     pos += 1
@@ -253,11 +344,16 @@ def parse_connect(body: bytes) -> dict:
     keep_alive = int.from_bytes(body[pos:pos + 2], "big")
     pos += 2
     session_expiry = None
+    auth_method = None
+    auth_data = None
     if level == CONNECT_LEVEL_5:
         props_len, pos = _read_varint(body, pos)
         raw_props = body[pos:pos + props_len]
         pos += props_len
-        session_expiry = parse_session_expiry_props(raw_props)
+        if allow_auth:
+            auth_method, auth_data = parse_connect_auth_props(raw_props)
+        else:
+            session_expiry = parse_session_expiry_props(raw_props)
     client_id = ""
     if pos < len(body):
         client_id, pos = _read_string(body, pos)
@@ -268,6 +364,8 @@ def parse_connect(body: bytes) -> dict:
         "keep_alive": keep_alive,
         "client_id": client_id,
         "session_expiry": session_expiry,
+        "auth_method": auth_method,
+        "auth_data": auth_data,
     }
 
 
@@ -296,6 +394,7 @@ class StubConnection:
         accept_v5_subscribe_options: bool = False,
         retained: dict[str, bytes] | None = None,
         accept_v5_subscription_identifier: bool = False,
+        accept_v5_auth: bool = False,
     ) -> None:
         self.sock = sock
         self.addr = addr
@@ -303,6 +402,9 @@ class StubConnection:
         self.accept_v5_session_expiry = accept_v5_session_expiry
         self.accept_v5_subscribe_options = accept_v5_subscribe_options
         self.accept_v5_subscription_identifier = accept_v5_subscription_identifier
+        self.accept_v5_auth = accept_v5_auth
+        self.auth_method: str | None = None
+        self.auth_state = "idle"
         self.retained = retained if retained is not None else {}
         self.level: int | None = None
         self.subscriptions: list[tuple[str, int]] = []
@@ -323,7 +425,7 @@ class StubConnection:
                 head, body = reader.next_frame()
                 kind = head >> 4
                 if kind == 1:  # CONNECT
-                    info = parse_connect(body)
+                    info = parse_connect(body, allow_auth=self.accept_v5_auth)
                     level = info["level"]
                     self.level = level
                     expiry = info.get("session_expiry")
@@ -332,11 +434,45 @@ class StubConnection:
                         if expiry is None
                         else " session_expiry_interval=%d" % expiry
                     )
+                    auth_note = ""
+                    if self.accept_v5_auth:
+                        auth_note = " auth_method=%s auth_data=%s" % (
+                            info.get("auth_method") or "-",
+                            (info.get("auth_data") or b"").hex() or "-",
+                        )
                     self.log(
-                        "stub: recv CONNECT protocol_level=%d client_id=%s%s bytes=%d"
-                        % (level, info["client_id"] or "-", expiry_note, len(body) + 2)
+                        "stub: recv CONNECT protocol_level=%d client_id=%s%s%s bytes=%d"
+                        % (
+                            level,
+                            info["client_id"] or "-",
+                            expiry_note,
+                            auth_note,
+                            len(body) + 2,
+                        )
                     )
                     if level == CONNECT_LEVEL_5:
+                        if self.accept_v5_auth:
+                            method = info.get("auth_method")
+                            data = info.get("auth_data")
+                            if method != AUTH_CONNECT_METHOD or data != AUTH_CONNECT_DATA:
+                                self.send(
+                                    connack_v5_bad_auth_method(),
+                                    "CONNACK 0x8C Bad authentication method "
+                                    "(5.0 layout: ack_flags=0 reason=0x8C properties_length=0)",
+                                )
+                                return
+                            self.auth_method = method
+                            self.auth_state = "awaiting_proof"
+                            self.send(
+                                auth_packet(
+                                    AUTH_REASON_CONTINUE,
+                                    method,
+                                    b"server-challenge",
+                                ),
+                                "AUTH 0x18 Continue authentication method=%s "
+                                "data=server-challenge" % method,
+                            )
+                            continue
                         if self.accept_v5_session_expiry:
                             self.send(
                                 connack_v5_session_expiry(expiry),
@@ -381,6 +517,61 @@ class StubConnection:
                     "stub: recv frame type=%d level=%s bytes=%d"
                     % (kind, level_text, len(body) + 2)
                 )
+                if kind == 15:  # AUTH
+                    if not self.accept_v5_auth:
+                        raise ValueError(
+                            "unexpected AUTH frame outside --v5-auth mode"
+                        )
+                    reason, method, data = parse_auth_body(body)
+                    self.log(
+                        "stub: recv AUTH reason=0x%02x method=%s data=%s"
+                        % (
+                            reason,
+                            method,
+                            "-" if data is None else data.decode("utf-8", "replace"),
+                        )
+                    )
+                    if reason == AUTH_REASON_CONTINUE and self.auth_state == "awaiting_proof":
+                        if method != self.auth_method or data != b"client-proof":
+                            raise ValueError("unexpected client proof data")
+                        self.auth_state = "connected"
+                        self.send(
+                            connack_v5_auth(self.auth_method or "", b"server-final"),
+                            "CONNACK 0x00 Success auth_method=%s auth_data=server-final "
+                            "(5.0 layout: ack_flags=0 reason=0x00)" % self.auth_method,
+                        )
+                    elif reason == AUTH_REASON_REAUTHENTICATE and self.auth_state == "connected":
+                        if method != self.auth_method or data != b"reauth-start":
+                            raise ValueError("unexpected reauth start data")
+                        self.auth_state = "awaiting_reauth_proof"
+                        self.send(
+                            auth_packet(
+                                AUTH_REASON_CONTINUE,
+                                self.auth_method or "",
+                                b"reauth-challenge",
+                            ),
+                            "AUTH 0x18 Continue authentication method=%s "
+                            "data=reauth-challenge" % self.auth_method,
+                        )
+                    elif reason == AUTH_REASON_CONTINUE and self.auth_state == "awaiting_reauth_proof":
+                        if method != self.auth_method or data != b"reauth-proof":
+                            raise ValueError("unexpected reauth proof data")
+                        self.auth_state = "connected"
+                        self.send(
+                            auth_packet(
+                                AUTH_REASON_SUCCESS,
+                                self.auth_method or "",
+                                b"reauth-done",
+                            ),
+                            "AUTH 0x00 Success method=%s data=reauth-done"
+                            % self.auth_method,
+                        )
+                    else:
+                        raise ValueError(
+                            "unexpected AUTH reason=0x%02x state=%s"
+                            % (reason, self.auth_state)
+                        )
+                    continue
                 if kind == 8:  # SUBSCRIBE
                     pos = 2
                     pid = int.from_bytes(body[0:2], "big")
@@ -689,12 +880,14 @@ class StubBroker:
         accept_v5_session_expiry: bool = False,
         accept_v5_subscribe_options: bool = False,
         accept_v5_subscription_identifier: bool = False,
+        accept_v5_auth: bool = False,
     ) -> None:
         self.host = host
         self.log = log
         self.accept_v5_session_expiry = accept_v5_session_expiry
         self.accept_v5_subscribe_options = accept_v5_subscribe_options
         self.accept_v5_subscription_identifier = accept_v5_subscription_identifier
+        self.accept_v5_auth = accept_v5_auth
         self.retained: dict[str, bytes] = {}
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -717,6 +910,7 @@ class StubBroker:
                 self.accept_v5_subscribe_options,
                 self.retained,
                 self.accept_v5_subscription_identifier,
+                self.accept_v5_auth,
             )
             threading.Thread(target=connection.serve, daemon=True).start()
 
@@ -746,6 +940,11 @@ def main() -> int:
         action="store_true",
         help="接受 5.0 SUBSCRIBE 的 0x0B 并在回送 PUBLISH 里回传（M5.3 第三段）",
     )
+    parser.add_argument(
+        "--v5-auth",
+        action="store_true",
+        help="MQTT 5.0 增强认证夹具（AUTH 0x18/0x19/0x00；测试夹具不是可互操作对端，M5.3 第十三段）",
+    )
     args = parser.parse_args()
 
     def log(line: str) -> None:
@@ -758,8 +957,11 @@ def main() -> int:
         accept_v5_session_expiry=args.v5_session_expiry,
         accept_v5_subscribe_options=args.v5_subscribe_options,
         accept_v5_subscription_identifier=args.v5_subscription_identifier,
+        accept_v5_auth=args.v5_auth,
     )
-    if args.v5_subscription_identifier:
+    if args.v5_auth:
+        mode = "v5-auth"
+    elif args.v5_subscription_identifier:
         mode = "v5-subscription-identifier"
     elif args.v5_subscribe_options:
         mode = "v5-subscribe-options"

@@ -2,6 +2,25 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.23] - 2026-12-31
+
+**为什么发这一版**：落地 **M5.3 第十三段 MQTT 5.0 AUTH（0xF0）与增强认证路径**：AUTH 报文编解码与按级别入口、CONNECT/CONNACK 的 Authentication Method 0x15 / Authentication Data 0x16、纯计算增强认证状态机 `AuthV5Session`；不改既有 3.1.1 默认路径、公开签名与协议字节。
+
+### 新增与变更
+
+- 新增 `protocol/auth_v5.mbt`：AUTH 报文（0xF0）编解码与按级别入口（`encode_auth_v5` / `decode_auth_v5` / `encode_auth_at_level` / `decode_auth_at_level`）。§3.15.2.1 表 3-11 Reason Code 仅 0x00 Success / 0x18 Continue authentication / 0x19 Re-authenticate，越界与非法值精确错误；§3.15.2.2 Properties 支持 0x15 Authentication Method（AUTH 报文必须出现且最多一次，omit/重复按 §3.15.2.2.2 拒绝）、0x16 Authentication Data（binary，最多一次）、0x1F Reason String（最多一次）、0x26 User Property（可重复保序）；RL=0 最小成功形态 `F0 00` 接受，RL=1 精确拒绝，截断/长度不匹配/未知 id/非法 UTF-8/NUL 都有精确错误文本。另提供 `encode_auth_properties` / `decode_auth_properties`、`decode_connection_authentication_properties`、`decode_connack_authentication_properties`、`decode_connect_authentication_properties`。
+- 扩展 `protocol/connect.mbt`：`ConnectPacket` 新增增量字段 `authentication_method : String?` / `authentication_data : Array[Int32]?` 与 `with_authentication_method` / `with_authentication_data`（默认 None，既有 3.1.1/5.0 输出逐字节不变）；level 5 CONNECT 在既有属性之后按 0x15 → 0x16 顺序写入，level 4 带任一属性 abort，Authentication Data 缺 Authentication Method abort；CONNACK 通过 `decode_connack_at_level` 属性段 + `decode_connack_authentication_properties` 解码。
+- 新增 `session/auth_v5.mbt`：`AuthV5Session` 增强认证纯计算状态机（`AwaitingConnack` / `ContinueRequired` / `AwaitingServer` / `Authenticated` / `Rejected`；`on_auth` / `on_auth_frame` 处理 AUTH 0x18 Continue、0x19 Re-authenticate、0x00 Success；`respond_continue` 发客户端 AUTH 0x18；`start_reauthentication` 发 AUTH 0x19；`on_connack` 处理成功/拒绝并进入正常流程；方法名不匹配、阶段错误、拒绝后冻结与畸形帧精确拒绝，按 §4.12.0-5 要求每个 AUTH 与成功 CONNACK 带同一 Authentication Method）。
+- 白盒 11 条（四后端）：`protocol/auth_v5_test.mbt` 7 条（最小形态/Reason Code 表与错误文本/属性顺序与往返/重复、截断、未知 id、非法 UTF-8、NUL/RL 边界与 level 4 拒绝/CONNECT 5.0 0x15+0x16 字节与默认不变/CONNACK 认证属性解码）与 `session/auth_v5_test.mbt` 4 条（初始 0x18→0x18→CONNACK 成功、重新认证 0x19→0x18→0x00 成功、收到 0x19 与省略 method 拒绝、方法 mismatch/阶段错误/拒绝冻结/畸形帧）。四后端测试数 native 503 / wasm 429 / wasm-gc 418 / js 420。
+- 真实链路与测试夹具：新增 `examples/live_mqtt5_auth`、`scripts/check_mqtt5_auth.py`，并扩展 `scripts/stub_broker_311.py --v5-auth`。真实 **Mosquitto 2.1.4** 默认配置对 CONNECT 0x15/0x16 返回 **CONNACK 0x8C Bad authentication method** 并断连（原始帧 `2003008c00`，broker 日志 `(0, 140)` / `bad AUTH method`），不伪造认证成功；AUTH 0x18/0x19/0x00 完整交换由测试桩夹具验证（**桩不是可互操作对端**），摘要 `MQTT5_AUTH executed=38 passed=38 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-auth/`。CI `mqtt5-interop` 增加构建/运行/grep step 与 failure artifact `/tmp/mqtt5-auth.log`。
+- 文档同步：`moon.mod` 0.7.23；`CHANGELOG.md`；`README.md` / `README_EN.md`；`ROADMAP.md`；`docs/MQTT5_SCOPE.md`；`docs/MQTT5_COVERAGE.md`；`docs/QUARTERLY-2026-11_2027-01.md`；`DELIVERY.md`；`CONTRIBUTION.md`。
+
+### 边界
+
+- `decode_packet` 仍只做 3.1.1 入站分发，AUTH 没有接入 3.1.1/core 路径；5.0 AUTH 只走 `protocol/auth_v5.mbt` 与 `session/auth_v5.mbt` 的显式入口，高层客户端仍只发级别 4。
+- 真实链路只验证 Mosquitto 2.1.4 默认拒绝行为；没有真实增强认证插件对端，完整 AUTH 0x18/0x19/0x00 往返仅由 `scripts/stub_broker_311.py --v5-auth` 测试夹具验证（不是可互操作对端）。认证算法语义（SCRAM/Kerberos 等）与 broker 认证插件不在本仓范围。
+- 未改既有 3.1.1 默认路径、公开 API 签名（仅新增 `AuthV5Properties` / `AuthV5Session` / `ConnectPacket` 增量字段与函数）、协议编码字节、既有测试与 CI 断言；未改申报书 / 参赛材料与 `moon-mqtt-季度Proposal.md` 原文；不放宽断言、未用 `|| true`、未删旧证据。
+
 ## [0.7.22] - 2026-12-31
 
 **为什么发这一版**：补齐 2026 年 1 月待办的两项重连 / 断线边界——重连期间订阅恢复与在途重放 / 重订的并发顺序、断线多次的计数语义；把 browser 的 `MAX_RECONNECT=3` 计数抽到四后端可测的纯计算 `core.ReconnectPolicy`，并修掉 async 胶水层在 `CONNACK(session_present=1)` 与入站 PUBLISH 同批到达时重放帧排在自动 PUBACK 之后的顺序问题。不改既有 3.1.1 默认路径、公开签名、协议字节与既有测试 / CI 断言。

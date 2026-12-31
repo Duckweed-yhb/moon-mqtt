@@ -2,6 +2,24 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.20] - 2026-12-31
+
+**为什么发这一版**：补齐季度 Proposal「同步/异步双外观」的最后两块——`examples/async-pubsub` 最小真实 TCP 示例与 async 侧 QoS 2 白盒测试；不改既有同步 API、公开签名与 3.1.1 行为，不改既有 CI 断言。
+
+### 新增与变更
+
+- 新增 `examples/async-pubsub`（native）：用 `moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`（不持有 socket 的非阻塞外观），连真实本机 Mosquitto 2.x 走完 CONNECT → CONNACK → SUBSCRIBE（`moon/async/pubsub/#`, QoS1）→ SUBACK → PUBLISH（`moon/async/pubsub/data`, `async-pubsub-ok`, QoS1）→ 收回声并自动回 PUBACK → DISCONNECT；真实明文 TCP，不使用桩。示例只跑 QoS1 真实链路，不冒充 QoS2 真实链路已验证。
+- 新增 `async/async_qos2_test.mbt` 3 条（四后端各 +3）：出站 QoS2 PUBLISH→PUBREC→待发 PUBREL→PUBCOMP 完成；入站 QoS2 首次只派发一次并自动回 PUBREC、PUBREL 前重复 PUBLISH 只重发 PUBREC、PUBREL→PUBCOMP；`session_present=1` 重连自动重放 `DUP=1` 的 QoS2 PUBLISH 并完成握手。
+- 新增 `scripts/check_async_pubsub.py`：起真实 Mosquitto 2.1.4（随机回环端口、不用桩）跑 `examples/async-pubsub`，核对客户端输出与 broker 日志，摘要 `ASYNC_PUBSUB executed=17 passed=17 failed=0`，证据 `docs/evidence/2026-12-31-async-pubsub/`；CI `mqtt5-interop` 增加 `moon build examples/async-pubsub --target native`、运行脚本与 `grep -qF --` 摘要行 step，failure artifact 加入 `/tmp/async-pubsub.log`。
+- 白盒测试数：四后端 native 480 / wasm 406 / wasm-gc 395 / js 395（原 477/403/392/392，各 +3）。
+- 文档同步：moon.mod 0.7.20、README/README_EN（版本/示例/测试数）、DELIVERY、CONTRIBUTION、ROADMAP、docs/MQTT5_SCOPE.md、docs/MQTT5_COVERAGE.md、docs/QUARTERLY-2026-11_2027-01.md（「同步/异步双外观」改为已完成并记录残存真实链路边界）。
+
+### 边界
+
+- 未改既有同步 API、公开签名、协议编码字节与 3.1.1 行为；未改既有测试与 CI 断言；未改申报书/参赛材料与 `moon-mqtt-季度Proposal.md` 原文；不放宽断言、未用 `|| true`、未删旧证据。
+- async QoS2 由白盒/集成状态推进测试覆盖；`examples/async-pubsub` 与 `scripts/check_async_pubsub.py` 的真实 Mosquitto 链路只验证 QoS1 回声，未单独构造真实 QoS2 链路。broker 内部状态不可观测。
+- M5.3 其余项（AUTH、共享订阅、认证类属性、其余属性/原因码等）仍未做。
+
 ## [0.7.19] - 2026-12-31
 
 **为什么发这一版**：纯文档整理版本，不改代码、协议、测试、脚本、CI 断言与证据。新增季度报告 `docs/QUARTERLY-2026-11_2027-01.md`，补充 0.7.17 提交日期误记说明，瘦身 README/README_EN 的版本状态首屏并同步 0.7.19 版本锚点；历史细节保留在 `CHANGELOG.md`。

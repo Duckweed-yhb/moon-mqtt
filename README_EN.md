@@ -6,15 +6,15 @@ An MQTT 3.1.1 client library written in MoonBit. Beyond packet codec, it ships a
 
 ## Release status
 
-The current version is **0.7.19**; the Mooncakes registry and git tag `v0.7.19` point at the same commit, and this document describes that version. 0.7.19 is a documentation-only release: it adds the quarterly report [`docs/QUARTERLY-2026-11_2027-01.md`](./docs/QUARTERLY-2026-11_2027-01.md), records the misdated 0.7.17 commit note, and trims this section; no code, protocol or test changes.
+The current version is **0.7.20**; the Mooncakes registry and git tag `v0.7.20` point at the same commit, and this document describes that version. 0.7.20 completes the quarterly proposal's "sync / async dual facade": it adds the real plaintext-TCP QoS1 example `examples/async-pubsub` and 3 async QoS2 white-box tests in `async/async_qos2_test.mbt`; `scripts/check_async_pubsub.py` runs against real Mosquitto 2.1.4 with `ASYNC_PUBSUB executed=17 passed=17 failed=0` (evidence `docs/evidence/2026-12-31-async-pubsub/`); existing sync APIs, public signatures and 3.1.1 behavior are unchanged.
 
 Recent releases:
 
+- **0.7.20**: completes the **sync / async dual facade**: adds `examples/async-pubsub` (plaintext TCP driven by `moonbitlang/core/async/socket` `Tcp` with `async.AsyncClient`, real Mosquitto QoS1 echo) and 3 QoS2 white-box tests in `async/async_qos2_test.mbt` (PUBLISH→PUBREC→PUBREL→PUBCOMP, inbound dedup and reconnect DUP replay); real chain `ASYNC_PUBSUB executed=17 passed=17 failed=0` (evidence `docs/evidence/2026-12-31-async-pubsub/`); four-backend test scale 480/406/395/395.
+- **0.7.19**: documentation-only release: quarterly report [`docs/QUARTERLY-2026-11_2027-01.md`](./docs/QUARTERLY-2026-11_2027-01.md), misdated 0.7.17 commit note and README slimming.
 - **0.7.18**: MQTT 5.0 **M5.3 twelfth item** UNSUBSCRIBE / UNSUBACK codecs (`protocol/unsubscribe_v5.mbt`), 9 white-box tests, real Mosquitto 2.1.4 chain `MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0` (evidence `docs/evidence/2026-12-31-mqtt5-unsubscribe/`).
-- **0.7.17**: MQTT 5.0 **M5.3 eleventh item** 5.0 QoS 2: PUBREC/PUBREL/PUBCOMP codecs and `Qos2V5Session` state machine, 9+8 white-box tests, two real Mosquitto 2.1.4 QoS 2 roundtrips `MQTT5_QOS2 executed=37 passed=37 failed=0` (evidence `docs/evidence/2026-12-31-mqtt5-qos2/`).
-- **0.7.16**: M5.3 tenth item CONNECT Request Problem Information (0x17) and unified CI Python dependencies in `scripts/requirements-interop.txt`, 6 white-box tests, real chain `MQTT5_REQUEST_PROBLEM_INFO executed=18 passed=18 failed=0` (evidence `docs/evidence/2026-12-31-request-problem-information/`).
 
-Current test scale: Native `477/477`; Wasm `403/403`; JS and Wasm-GC each `392/392`. Full per-version changes, history, test counts and evidence index live in [`CHANGELOG.md`](./CHANGELOG.md); the MQTT 5.0 and TLS boundaries remain in their dedicated sections below.
+Current test scale: Native `480/480`; Wasm `406/406`; JS and Wasm-GC each `395/395`. Full per-version changes, history, test counts and evidence index live in [`CHANGELOG.md`](./CHANGELOG.md); the MQTT 5.0 and TLS boundaries remain in their dedicated sections below.
 
 | Scenario | Capabilities | Target | Status |
 |---|---|---|---|
@@ -24,6 +24,7 @@ Current test scale: Native `477/477`; Wasm `403/403`; JS and Wasm-GC each `392/3
 | CLI TLS | `--tls` / `--mtls` switches in `cmd/moon-mqtt` (M6) | Native | Supported (0.6.0) |
 | Browser apps | WebSocket, auto reconnect, event callbacks, online demo | JS | Supported |
 | Custom transports | MQTT codec, session state machine, QoS state transitions | Native / JS / Wasm / Wasm-GC | Supported |
+| Async facade | `async/AsyncClient` non-blocking event API (no socket owned), four-backend tests and `examples/async-pubsub` real TCP example | Native / JS / Wasm / Wasm-GC | Supported (0.7.20 example + QoS2 white-box) |
 | Engineering integration | CLI, four-backend tests, browser E2E, Mosquitto interop | CI | Supported |
 | MQTT 5.0 version negotiation (M5.1) | Configurable CONNECT level 4/5, level negotiation from CONNACK, `protocol_level_name(5)` = "MQTT 5.0" | Native / JS / Wasm / Wasm-GC | Supported (0.7.0) |
 | MQTT 5.0 properties framework (M5.2) | Variable-length Properties Length read / skip / passthrough, no property interpreted | Native / JS / Wasm / Wasm-GC | Supported (0.7.0) |
@@ -56,7 +57,7 @@ Status is one of three words: **Supported** / **Pending** (an M-id is mandatory)
 ## Install
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.19
+moon add Duckweed/moon-mqtt@0.7.20
 ```
 
 ## Quick start
@@ -240,6 +241,14 @@ python scripts/check_signal_graceful_exit.py
 
 A long-running `sub --hold` / `will --hold` process no longer drops the TCP connection bare on exit signals: the serve loop checks the cancellation flag each round, then saves the snapshot and sends `DISCONNECT` before exiting with code 0. The script starts a local Mosquitto and runs two independent cases, one delivering POSIX `SIGTERM` and one `SIGINT`, each against its own broker; it asserts on the broker's `-v` log line `Received DISCONNECT from moon-sig-graceful` (a bare drop only logs `closed its connection`) plus the exit code; on Linux it reports `SIGNAL_GRACEFUL_EXIT executed=2 sigterm=1 sigint=1`, with both signals exiting code 0 on the same disconnect path. Non-POSIX platforms (including Windows) skip and print `skipped`: on Windows `terminate()` / `taskkill /F` is TerminateProcess and delivers no signal. The agent and CI environments redirect stdin/stdout and have no attached real console, so `CTRL_C_EVENT` cannot be stably injected into the child process group; the real-console Ctrl+C graceful-disconnect path has therefore not been verified locally and is not claimed here.
 
+### Async example
+
+```sh
+python scripts/check_async_pubsub.py
+```
+
+The harness starts real Mosquitto 2.1.4 and runs `examples/async-pubsub` (`moonbitlang/core/async/socket` `Tcp` driving `async.AsyncClient`, plaintext TCP QoS1 echo and PUBACK); summary `ASYNC_PUBSUB executed=17 passed=17 failed=0`, evidence `docs/evidence/2026-12-31-async-pubsub/`. Async QoS2 is covered by 3 white-box tests in `async/async_qos2_test.mbt`; a real-link QoS2 path was not constructed separately.
+
 ### Browser WebSocket E2E
 
 ```sh
@@ -278,7 +287,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-Current test scale: Native `477/477`; Wasm `403/403`; JS and Wasm-GC each `392/392` (the 0.4.0 release was 293/234/230/230; 0.5.0 added the `transport/mtls` white-box tests, 0.6.0 added 15 native-only CLI TLS argument tests, 0.7.0 added 13 M5.1/M5.2 white-box tests on every backend, 0.7.2 adds 2 fallback white-box tests on every backend, 0.7.3 adds 10 Session Expiry white-box tests on every backend, 0.7.4 adds 13 subscription-options white-box tests on every backend, 0.7.5 adds 12 0x0B/reason-code white-box tests on every backend, 0.7.6 adds 16 Will Properties white-box tests on every backend, 0.7.7 adds 11 Message Expiry white-box tests on every backend, 0.7.8 adds 18 request/response property white-box tests on every backend, and 0.7.9 adds 13 PUBLISH property white-box tests on every backend, 0.7.10 adds 13 Topic Alias white-box tests on every backend, 0.7.11 adds 9 flow-control white-box tests on every backend, 0.7.16 adds 6 Request Problem Information white-box tests on every backend, 0.7.17 adds 17 QoS2 codec/state-machine white-box tests on every backend, and 0.7.18 adds 9 UNSUBSCRIBE/UNSUBACK white-box tests on every backend). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, MQTT 5.0 interop/fallback/session-expiry/subscribe-options/subscription-identifier/will-delay/message-expiry/request-response/publish-properties/topic-alias/flow-control/request-problem-information/qos2/unsubscribe (ubuntu), a real-broker QoS throughput smoke (2000 QoS1), TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
+Current test scale: Native `480/480`; Wasm `406/406`; JS and Wasm-GC each `395/395` (the 0.4.0 release was 293/234/230/230; 0.5.0 added the `transport/mtls` white-box tests, 0.6.0 added 15 native-only CLI TLS argument tests, 0.7.0 added 13 M5.1/M5.2 white-box tests on every backend, 0.7.2 adds 2 fallback white-box tests on every backend, 0.7.3 adds 10 Session Expiry white-box tests on every backend, 0.7.4 adds 13 subscription-options white-box tests on every backend, 0.7.5 adds 12 0x0B/reason-code white-box tests on every backend, 0.7.6 adds 16 Will Properties white-box tests on every backend, 0.7.7 adds 11 Message Expiry white-box tests on every backend, 0.7.8 adds 18 request/response property white-box tests on every backend, and 0.7.9 adds 13 PUBLISH property white-box tests on every backend, 0.7.10 adds 13 Topic Alias white-box tests on every backend, 0.7.11 adds 9 flow-control white-box tests on every backend, 0.7.16 adds 6 Request Problem Information white-box tests on every backend, 0.7.17 adds 17 QoS2 codec/state-machine white-box tests on every backend, and 0.7.18 adds 9 UNSUBSCRIBE/UNSUBACK white-box tests on every backend; 0.7.19 is documentation-only; and 0.7.20 adds 3 async QoS2 white-box tests on every backend). CI also runs the browser E2E, local Mosquitto interop, local WebSocket interop, MQTT 5.0 interop/fallback/session-expiry/subscribe-options/subscription-identifier/will-delay/message-expiry/request-response/publish-properties/topic-alias/flow-control/request-problem-information/qos2/unsubscribe (ubuntu), a real-broker QoS throughput smoke (2000 QoS1), TLS handshake acceptance, mutual TLS acceptance (both on Ubuntu and Windows), the real-broker mqtts interop (ubuntu), and release metadata checks. Real TLS handshakes have a separate harness, `python scripts/tls/run_tls_probe.py`, measured locally at 7/7; mutual TLS has `python scripts/tls/run_mtls_probe.py`, measured locally at 5/5.
 
 Run `moon update` once in a clean environment (or in CI) before building: since `0.4.0` this repo has registry dependencies (`moonbitstack/moontls` and friends), and a stale index makes `moon check` / `moon run` fail during dependency resolution.
 

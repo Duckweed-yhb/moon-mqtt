@@ -685,6 +685,7 @@ jobs:
           moon build examples/live_mqtt5_request_problem_information --target native
           moon build examples/live_mqtt5_qos2 --target native
           moon build examples/live_mqtt5_unsubscribe --target native
+          moon build examples/async-pubsub --target native
       # 铁律：这一步必须真跑。装不上就显式打 SKIP 并让步骤红——不许 || true 或吞错。
       - name: Install Mosquitto broker
         run: |
@@ -785,6 +786,11 @@ jobs:
           set -o pipefail
           python3 scripts/check_mqtt5_unsubscribe.py 2>&1 | tee /tmp/mqtt5-unsubscribe.log
           grep -qF -- "MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0" /tmp/mqtt5-unsubscribe.log
+      - name: Run async pubsub harness against Mosquitto
+        run: |
+          set -o pipefail
+          python3 scripts/check_async_pubsub.py 2>&1 | tee /tmp/async-pubsub.log
+          grep -qF -- "ASYNC_PUBSUB executed=17 passed=17 failed=0" /tmp/async-pubsub.log
       - name: Upload MQTT 5.0 interop logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -805,4 +811,5 @@ jobs:
             /tmp/mqtt5-request-problem-info.log
             /tmp/mqtt5-qos2.log
             /tmp/mqtt5-unsubscribe.log
+            /tmp/async-pubsub.log
           if-no-files-found: warn

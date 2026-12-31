@@ -1,0 +1,64 @@
+# command: python scripts/check_async_pubsub.py
+# collected_at: 2026-12-31T14:11:01+08:00
+exit_code: 0
+--- stdout ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-async-pubsub-lxh77ms0\moon-async-pubsub-55316.conf
+PASS broker-started :: port=54370 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=client client_id=moon-async-pubsub-1798697460957 host=127.0.0.1:54370 level=4
+CONNACK accepted=true level=4
+SUBSCRIBE filter=moon/async/pubsub/# qos=1
+SUBACK accepted=true
+PUBLISH_SENT topic=moon/async/pubsub/data payload=async-pubsub-ok qos=1
+PUBLISH_RECEIVED topic=moon/async/pubsub/data payload=async-pubsub-ok qos=1
+PUBACK_SENT role=client packet_id=inbound
+DISCONNECT level=4
+BOUNDARY transport=plain-tcp no-tls note=real_local_mosquitto_qos1_echo_only
+DONE async_pubsub
+
+PASS client-exit-0 :: exit=0
+PASS connect-line :: moon-async-pubsub-1798697460957
+PASS connack-line
+PASS subscribe-line
+PASS suback-line
+PASS publish-sent-line
+PASS publish-received-line
+PASS puback-sent-line
+PASS disconnect-line
+PASS boundary-line
+PASS done-line
+---- broker log (last 30 lines) ----
+broker: 1798697460: mosquitto version 2.1.4 starting
+broker: 1798697460: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-async-pubsub-lxh77ms0\moon-async-pubsub-55316.conf.
+broker: 1798697460: Bridge support available.
+broker: 1798697460: Persistence support available.
+broker: 1798697460: TLS support available.
+broker: 1798697460: TLS-PSK support available.
+broker: 1798697460: Websockets support available.
+broker: 1798697460: Opening ipv4 listen socket on port 54370.
+broker: 1798697460: mosquitto version 2.1.4 running
+broker: 1798697460: New connection from 127.0.0.1:54371 on port 54370.
+broker: 1798697460: New client connected from 127.0.0.1:54371 as moon-async-pubsub-1798697460957 (p4, c1, k60).
+broker: 1798697460: No will message specified.
+broker: 1798697460: Sending CONNACK to moon-async-pubsub-1798697460957 (0, 0)
+broker: 1798697460: Received SUBSCRIBE from moon-async-pubsub-1798697460957
+broker: 1798697460: 	moon/async/pubsub/# (QoS 1)
+broker: 1798697460: moon-async-pubsub-1798697460957 1 moon/async/pubsub/#
+broker: 1798697460: Sending SUBACK to moon-async-pubsub-1798697460957
+broker: 1798697460: Received PUBLISH from moon-async-pubsub-1798697460957 (d0, q1, r0, m2, 'moon/async/pubsub/data', ... (15 bytes))
+broker: 1798697460: Sending PUBLISH to moon-async-pubsub-1798697460957 (d0, q1, r0, m1, 'moon/async/pubsub/data', ... (15 bytes))
+broker: 1798697460: Sending PUBACK to moon-async-pubsub-1798697460957 (m2, rc0)
+broker: 1798697460: Received PUBACK from moon-async-pubsub-1798697460957 (Mid: 1, RC:0)
+broker: 1798697460: Received DISCONNECT from moon-async-pubsub-1798697460957
+broker: 1798697460: Client moon-async-pubsub-1798697460957 [127.0.0.1:54371] disconnected.
+PASS broker-saw-client :: moon-async-pubsub-1798697460957
+PASS broker-saw-subscribe
+PASS broker-saw-publish
+PASS broker-saw-puback
+ASYNC_PUBSUB executed=17 passed=17 failed=0
+
+--- stderr ---

@@ -1,0 +1,22 @@
+///|
+/// examples/async-pubsub — async/AsyncClient 非阻塞外观的最小真实明文
+/// TCP 示例（native）：连本机 Mosquitto 2.x 完成
+/// CONNECT → SUBSCRIBE → PUBLISH(QoS1) → 收回声(PUBACK) → DISCONNECT。
+///
+/// 传输由调用方（本示例用 moonbitlang/core/async/socket 的 Tcp）负责；
+/// AsyncClient 本身不持有 socket。QoS2 的协议推进由
+/// async/async_qos2_test.mbt 白盒覆盖，本示例只演示 QoS1 真实链路。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/async" @masync,
+  "Duckweed/moon-mqtt/core" @mcore,
+  "Duckweed/moon-mqtt/protocol" @mproto,
+  "moonbitlang/core/async" @aio,
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

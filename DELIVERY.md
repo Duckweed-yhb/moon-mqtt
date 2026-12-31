@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.19
+moon add Duckweed/moon-mqtt@0.7.20
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 477/477，Wasm 403/403，JavaScript 与 Wasm-GC 各 392/392。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 480/480，Wasm 406/406，JavaScript 与 Wasm-GC 各 395/395。
 
 ## 验证本地 WebSocket 链路
 
@@ -178,6 +178,28 @@ Reason String 最多一次 / 0x26 User Property 可重复保序，5.0 最小 RL=
 其它拒绝原因码（0x80/0x83/0x87/0x8F/0x91）与非空 Reason String/User Property
 回读未构造，由白盒 `protocol/unsubscribe_v5_test.mbt`（9 条）覆盖。
 
+## 验证异步发布订阅（async/async-pubsub，0.7.20）
+
+```sh
+python scripts/check_async_pubsub.py
+```
+
+脚本自己起停真实 **Mosquitto 2.1.4**（回环随机端口，`allow_anonymous true` /
+`persistence false`，**不使用桩 broker**），跑 `examples/async-pubsub`（native）：
+`moonbitlang/core/async/socket` 的 `Tcp` 驱动 `async.AsyncClient`，走完 CONNECT →
+CONNACK → SUBSCRIBE（`moon/async/pubsub/#`，QoS1）→ SUBACK → PUBLISH
+（`moon/async/pubsub/data`，payload `async-pubsub-ok`，QoS1）→ 收回声并自动回
+PUBACK → DISCONNECT；核对客户端输出与 broker 日志，本机摘要行
+`ASYNC_PUBSUB executed=17 passed=17 failed=0`，退出码 0，证据
+`docs/evidence/2026-12-31-async-pubsub/`。async 侧 QoS2（出站
+PUBLISH→PUBREC→PUBREL→PUBCOMP、入站只派发一次并回 PUBREC/PUBCOMP、
+`session_present=1` 重连重放 DUP QoS2）由 `async/async_qos2_test.mbt` 3 条白盒
+覆盖（四后端各 +3：native 480 / wasm 406 / wasm-gc 395 / js 395）。边界如实
+记录：真实 Mosquitto 链路只验证 QoS1 回声，未单独构造 async 真实 QoS2 链路；
+`AsyncClient` 不持有 socket/定时器，明文 native 同步路径未改；CI
+`mqtt5-interop` 增加 `moon build examples/async-pubsub --target native`、运行
+脚本与 `grep -qF --` 摘要行 step，failure artifact 加入 `/tmp/async-pubsub.log`。
+
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
 ```sh
@@ -204,8 +226,8 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
-库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.19 实测 Native
-477/477，Wasm 403/403，JavaScript 与 Wasm-GC 各 392/392；0.7.19 为纯文档版本，测试数与 0.7.18 相同）；CI 的
+库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.20 实测 Native
+480/480，Wasm 406/406，JavaScript 与 Wasm-GC 各 395/395；0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

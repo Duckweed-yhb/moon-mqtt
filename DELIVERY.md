@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.18
+moon add Duckweed/moon-mqtt@0.7.19
 ```
 
 ## 从源码复现
@@ -204,8 +204,8 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
-库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.18 实测 Native
-477/477，Wasm 403/403，JavaScript 与 Wasm-GC 各 392/392）；CI 的
+库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.19 实测 Native
+477/477，Wasm 403/403，JavaScript 与 Wasm-GC 各 392/392；0.7.19 为纯文档版本，测试数与 0.7.18 相同）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

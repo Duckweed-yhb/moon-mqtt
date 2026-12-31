@@ -46,7 +46,7 @@ broker 内部去重/状态不可观测已如实记录），5.0 UNSUBSCRIBE / UNS
 「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
 M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态（2026-12-31，0.7.18；0.7.18 新增 M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK，并把 0.7.17 文档与证据目录日期笔误更正为 2026-12-31）
+## 当前状态（2026-12-31，0.7.19；0.7.19 为纯文档版本（季度报告、0.7.17 提交日期误记说明与 README 瘦身，不改代码、协议、测试与证据）；能力与 0.7.18 相同，0.7.18 新增 M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK，并把 0.7.17 文档与证据目录日期笔误更正为 2026-12-31）
 
 - **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
   level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。

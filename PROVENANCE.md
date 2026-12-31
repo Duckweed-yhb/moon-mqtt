@@ -14,6 +14,13 @@ four functions plus Winsock initialisation). It was written for this repository;
 it follows the same FFI boundary convention used in `moon-hive` (same author's
 project), without copying code from it.
 
+## Commit history
+
+The release commit for `v0.7.17`, `c483f62a9749bf8f9a17aa4d78e42ac58404b30a`, has its
+author and committer dates misrecorded as 2026-01-05; the actual release date is
+2026-12-31. The tag and GitHub Release content are unchanged, and the commit history
+is not rewritten.
+
 ## Third-party MoonBit dependencies
 
 The library itself is written for this project, but two TLS paths sit on registry packages. They are

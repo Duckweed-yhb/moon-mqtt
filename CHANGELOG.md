@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.19] - 2026-12-31
+
+**为什么发这一版**：纯文档整理版本，不改代码、协议、测试、脚本、CI 断言与证据。新增季度报告 `docs/QUARTERLY-2026-11_2027-01.md`，补充 0.7.17 提交日期误记说明，瘦身 README/README_EN 的版本状态首屏并同步 0.7.19 版本锚点；历史细节保留在 `CHANGELOG.md`。
+
+### 文档
+
+- 新增 `docs/QUARTERLY-2026-11_2027-01.md`：对照季度 Proposal（2026-11 – 2027-01，方向 2）逐条打勾，记录基线 0.3.3 / 58 提交 / native 107 / wasm-gc 82 与 0.7.18 时点 328 提交 / 477·403·392·392，三项必做状态、M5.1/M5.2/M5.3 第一至十二段版本与证据、不做项边界及 1 月待做清单。
+- `CHANGELOG.md` [0.7.17] 段与 `PROVENANCE.md` 补充：发布提交 `c483f62` 的 author/committer 日期误记为 2026-01-05，实际发布日为 2026-12-31；tag/Release 内容不变，不改写历史提交。
+- `README.md` / `README_EN.md` 版本状态段瘦身：只保留当前版本定位、最近 2–3 个版本要点与 `CHANGELOG.md` 链接；其余章节与边界声明未删未改。
+- 版本锚点同步 0.7.19：`moon.mod`、`README.md` / `README_EN.md`、`DELIVERY.md`、`CONTRIBUTION.md`、`ROADMAP.md`、`docs/MQTT5_SCOPE.md`、`docs/MQTT5_COVERAGE.md`。
+
+### 边界
+
+- 未改任何 `.mbt`、脚本、CI 断言、测试与证据；未改申报书/参赛材料（含 `moon-mqtt-季度Proposal.md` 原文）；不放宽断言、未用 `|| true`、未删旧证据；未改 0.7.17/0.7.18 tag 与 Release。
+- M5.3 其余项（AUTH、共享订阅、认证类属性、其余属性/原因码等）仍未做。
+
 ## [0.7.18] - 2026-12-31
 
 **为什么发这一版**：落地 M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK；同时更正 0.7.17 文档/证据目录的日期笔误——0.7.17 实际发布日是 2026-12-31，文中误写的日期一并改正为 2026-12-31（修正 CHANGELOG、README、README_EN、DELIVERY、CONTRIBUTION、ROADMAP、MQTT5_SCOPE、MQTT5_COVERAGE 与证据目录名 `docs/evidence/2026-12-31-mqtt5-qos2/`；0.7.17 已发布 tag/Release 不改，证据日志只更正 `collected_at` 元数据行，stdout/stderr 日志原文保持不变）。
@@ -22,6 +38,8 @@
 - UNSUBACK 的拒绝分支与非空 Reason String/User Property 真实链路未构造；broker 内部订阅状态不可观测，由 BOUNDARY 行与白盒如实记录，不宣称覆盖。
 
 ## [0.7.17] - 2026-12-31
+
+> 注：该发布提交 c483f62 的 author/committer 日期误记为 2026-01-05，实际发布日为 2026-12-31；tag/Release 内容不变。
 
 **为什么发这一版**：`docs/MQTT5_SCOPE.md` 与 `docs/MQTT5_COVERAGE.md` 里 5.0 路径 QoS 2 仍列为待补；本版补齐 5.0 QoS 2 握手报文 PUBREC/PUBREL/PUBCOMP 编解码与 5.0 出站/入站状态机，在真实 Mosquitto 2.1.4 上完成两次 QoS 2 往返（含重复 PUBREL 与 packet id 复用），不改 3.1.1 默认行为与既有公开签名。
 

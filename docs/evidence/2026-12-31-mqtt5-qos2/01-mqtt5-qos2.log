@@ -1,5 +1,5 @@
 # command: python scripts/check_mqtt5_qos2.py
-# collected_at: 2026-01-05T10:00:00+08:00
+# collected_at: 2026-12-31T10:00:00+08:00
 exit_code: 0
 --- stdout ---
 broker: C:\Program Files\mosquitto\mosquitto.exe

@@ -1,4 +1,4 @@
-# 2026-01-05 MQTT 5.0 QoS 2（PUBREC/PUBREL/PUBCOMP，M5.3 第十一段）证据
+# 2026-12-31 MQTT 5.0 QoS 2（PUBREC/PUBREL/PUBCOMP，M5.3 第十一段）证据
 
 本目录记录 MQTT 5.0 路径 QoS 2 端到端在真实 **Mosquitto 2.1.4**（Windows 11
 回环 `127.0.0.1`，**不使用桩 broker**）上的验收结果：`protocol/qos2_v5.mbt`

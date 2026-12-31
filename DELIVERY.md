@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.17
+moon add Duckweed/moon-mqtt@0.7.18
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 468/468，Wasm 394/394，JavaScript 与 Wasm-GC 各 383/383。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 477/477，Wasm 403/403，JavaScript 与 Wasm-GC 各 392/392。
 
 ## 验证本地 WebSocket 链路
 
@@ -140,7 +140,7 @@ python scripts/check_mqtt5_qos2.py
 `Ignored`）；第 2 次往返复用 packet_id=1 再次完成四步握手（broker 向订阅方转发时按
 自身连接分配 `m1`→`m2`，示例按转发的 packet id 处理）；本机摘要行
 `MQTT5_QOS2 executed=37 passed=37 failed=0`，退出码 0，证据
-`docs/evidence/2026-01-05-mqtt5-qos2/`。协议与状态机按 §3.5/§3.6/§3.7 与 §4.3.3
+`docs/evidence/2026-12-31-mqtt5-qos2/`。协议与状态机按 §3.5/§3.6/§3.7 与 §4.3.3
 原文核对：编解码含 Reason Code 合法值表、RL=2/3 与属性长度、0x1F Reason String /
 0x26 User Property，越界/截断/重复/非法原因码精确错误文本；状态机覆盖出站/入站、
 重复 PUBREC/PUBREL 幂等、PUBREC 0x87/0x91 与 PUBCOMP 0x92 处理、入站只交付一次、
@@ -150,6 +150,33 @@ DUP 重发与 packet id 复用；3.1.1 编码默认路径与既有公开签名�
 `BOUNDARY broker_internal_qos2_dedup_and_packet_id_state=not-observable`，不宣称覆盖；
 白盒 `protocol/qos2_v5_test.mbt`（9 条）与 `session/qos2_v5_test.mbt`（8 条）覆盖
 编解码错误文本、状态机、重发去重与错误原因码。
+
+## 验证 MQTT 5.0 UNSUBSCRIBE / UNSUBACK（M5.3 第十二段，0.7.18）
+
+```sh
+python scripts/check_mqtt5_unsubscribe.py
+```
+
+脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑
+`examples/live_mqtt5_unsubscribe`：订阅方与发布方 5.0 CONNECT 协商 level 5，
+订阅方以 QoS 1 订阅 `moon/mqtt5/unsubscribe/#`；先收到一次 PUBLISH 并回 PUBACK；
+发送 5.0 UNSUBSCRIBE（packet_id=2，携带 0x26 User Property `trace=unsub-2`），
+读回 5.0 UNSUBACK（Reason Code 0x00，属性段为空）；再发布一次，订阅方 500ms
+内不再收到（broker 给发布方 PUBACK reason 0x10 No matching subscribers）；最后对
+从未订阅的过滤器 `moon/mqtt5/unsubscribe/never-subscribed` 发送 UNSUBSCRIBE
+（packet_id=3），Mosquitto 2.1.4 实测返回 Reason Code 0x11（No subscription
+existed，如实记录、未预设）；本机摘要行 `MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0`，
+退出码 0，证据 `docs/evidence/2026-12-31-mqtt5-unsubscribe/`。协议按 §3.10/§3.11
+原文核对：UNSUBSCRIBE 0xA2 只允许 0x26 User Property（§3.10.2.1/表 2-4；0x0B
+Subscription Identifier 只属于 PUBLISH/SUBSCRIBE，不在 UNSUBSCRIBE 允许属性里，
+遇到按规范精确拒绝），非空 Topic Filter 列表按 §4.7.1.2 校验；UNSUBACK 0xB0
+Reason Code 合法值表 0x00/0x11/0x80/0x83/0x87/0x8F/0x91，Properties 为 0x1F
+Reason String 最多一次 / 0x26 User Property 可重复保序，5.0 最小 RL=4 无省略规则
+（3.1.1 的 RL=2 只在 level 4 接受）；3.1.1 默认路径与既有签名不变。边界如实记录：
+真实链路只验证线上 UNSUBACK Reason Code/属性与退订后无投递；broker 内部订阅表
+状态不可观测（示例打印 `BOUNDARY broker_internal_subscription_state=not-observable`），
+其它拒绝原因码（0x80/0x83/0x87/0x8F/0x91）与非空 Reason String/User Property
+回读未构造，由白盒 `protocol/unsubscribe_v5_test.mbt`（9 条）覆盖。
 
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
@@ -177,8 +204,8 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
-库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.17 实测 Native
-468/468，Wasm 394/394，JavaScript 与 Wasm-GC 各 383/383）；CI 的
+库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.18 实测 Native
+477/477，Wasm 403/403，JavaScript 与 Wasm-GC 各 392/392）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

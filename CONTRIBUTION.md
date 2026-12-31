@@ -1,6 +1,6 @@
 # 贡献说明
 
-面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布；本轮的命令行 TLS（M6）与会话基线随 `0.6.0`（2026-12-14）发布；此后 0.7.0–0.7.16 逐版落地 MQTT 5.0 M5.1/M5.2 与 M5.3 第一至十段、性能/浏览器等改动（逐版内容见 `CHANGELOG.md`），其中 0.7.16（2026-12-31）统一 CI Python 依赖到 `scripts/requirements-interop.txt` 并落地 M5.3 第十段 Request Problem Information（CONNECT 0x17）；0.7.17（2026-01-05）补齐 MQTT 5.0 路径 QoS 2（PUBREC/PUBREL/PUBCOMP 编解码 + Qos2V5Session 状态机）。
+面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布；本轮的命令行 TLS（M6）与会话基线随 `0.6.0`（2026-12-14）发布；此后 0.7.0–0.7.16 逐版落地 MQTT 5.0 M5.1/M5.2 与 M5.3 第一至十段、性能/浏览器等改动（逐版内容见 `CHANGELOG.md`），其中 0.7.16（2026-12-31）统一 CI Python 依赖到 `scripts/requirements-interop.txt` 并落地 M5.3 第十段 Request Problem Information（CONNECT 0x17）；0.7.17（2026-12-31）补齐 MQTT 5.0 路径 QoS 2（PUBREC/PUBREL/PUBCOMP 编解码 + Qos2V5Session 状态机）；0.7.18（2026-12-31）新增 MQTT 5.0 UNSUBSCRIBE / UNSUBACK（M5.3 第十二段），并把 0.7.17 文档与证据目录的日期笔误统一更正为 2026-12-31。
 
 ## ① 赛前基线
 
@@ -59,7 +59,14 @@
 - 协议：`protocol/qos2_v5.mbt` 新增 PUBREC（0x50）/PUBREL（0x62）/PUBCOMP（0x70）编解码：Packet Identifier + 可选 Reason Code + 属性长度（走既有 `skip_properties`/`encode_properties` 框架）与 0x1F Reason String（最多一次）/0x26 User Property（可重复保序）；RL=2 省略 reason 与属性（默认与旧 `encode_pubrec`/`encode_pubrel`/`encode_pubcomp` 逐字节相同）、RL=3 按空属性；Reason Code 合法值表（PUBREC 9 值、PUBREL/PUBCOMP 0x00/0x92）与越界/非法/截断/重复/未知 id 精确错误文本；`*_at_level(…,4)` 只接受默认值，3.1.1 既有公开签名与字节不变。
 - 状态机：`session/qos2_v5.mbt` 的 `Qos2V5Session` 覆盖出站 PUBLISH→PUBREC→PUBREL→PUBCOMP（重复 PUBREC 重发 PUBREL、重复 PUBCOMP 幂等 Ignored、PUBREC 0x87/0x91 不发 PUBREL 并释放 packet id、PUBCOMP 0x92 终结并释放、PUBREL 后拒绝重发 PUBLISH、DUP=1 重发、packet id 分配/冲突拒绝/释放后复用）与入站只交付一次（重复 PUBLISH 只回 PUBREC、重复/未知 PUBREL 回 PUBCOMP 0x92、非成功 PUBREC 拒绝后按新消息处理）；3.1.1 的 `Qos2Send`/`Qos2Recv` 与 5.0 QoS 0/1 路径未改。
 - 白盒：`protocol/qos2_v5_test.mbt` 9 条 + `session/qos2_v5_test.mbt` 8 条（四后端各 +17）。
-- 真实链路：`examples/live_mqtt5_qos2` + `scripts/check_mqtt5_qos2.py`，真实 Mosquitto 2.1.4 上两次 QoS 2 往返（第 1 次 PUBREL 后线上重发一帧 PUBREL，broker 回两帧 PUBCOMP，第二帧状态机幂等 Ignored；第 2 次复用 packet_id=1），`MQTT5_QOS2 executed=37 passed=37 failed=0`，证据 `docs/evidence/2026-01-05-mqtt5-qos2/`。边界：broker 内部去重表/packet id 生命周期/重传策略不可观测（示例打印 BOUNDARY 行），如实记录。
+- 真实链路：`examples/live_mqtt5_qos2` + `scripts/check_mqtt5_qos2.py`，真实 Mosquitto 2.1.4 上两次 QoS 2 往返（第 1 次 PUBREL 后线上重发一帧 PUBREL，broker 回两帧 PUBCOMP，第二帧状态机幂等 Ignored；第 2 次复用 packet_id=1），`MQTT5_QOS2 executed=37 passed=37 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-qos2/`。边界：broker 内部去重表/packet id 生命周期/重传策略不可观测（示例打印 BOUNDARY 行），如实记录。
+
+### MQTT 5.0 UNSUBSCRIBE / UNSUBACK（M5.3 第十二段，0.7.18）
+
+- 协议：`protocol/unsubscribe_v5.mbt` 新增 UNSUBSCRIBE（0xA2）与 UNSUBACK（0xB0）5.0 编解码：UNSUBSCRIBE 固定头 flags 必须 0xA2、Packet Identifier 1..65535、Properties 按 §3.10.2.1 只允许 0x26 User Property（可重复保序；0x0B Subscription Identifier 不在 UNSUBSCRIBE 属性表内，无论值是否合法都用精确错误 `property 0x0b subscription identifier is not allowed in unsubscribe (only PUBLISH and SUBSCRIBE)` 拒绝）、载荷至少一个 Topic Filter（[MQTT-3.10.3-2]）按 §4.7.1.2 校验；UNSUBACK 原因码按 §3.11.3 表 3-9（0x00/0x11/0x80/0x83/0x87/0x8F/0x91）逐个校验、与 Topic Filter 一一对应且至少一个，属性只允许 0x1F Reason String（最多一次，重复是 Protocol Error）与 0x26 User Property（可重复保序）；5.0 UNSUBACK 无 RL 省略规则、最小 RL=4，3.1.1 的 RL=2 只在 level 4 接受；`*_at_level(…,4)` 走旧布局且与 0.7.17 逐字节相同，level 4 带 0x26 或 5.0 UNSUBACK 原因码/属性拒绝。
+- `protocol/subscribe.mbt`：`UnsubscribePacket` 增加增量字段 `user_properties : Array[(String, String)]` 与 `with_user_property(name, value)`（默认空，3.1.1 `encode_unsubscribe` 字节不变，非空时 abort）。
+- 白盒：`protocol/unsubscribe_v5_test.mbt` 9 条（四后端各 +9：native 477、wasm 403、wasm-gc 392、js 392）。
+- 真实链路：`examples/live_mqtt5_unsubscribe` + `scripts/check_mqtt5_unsubscribe.py`，真实 Mosquitto 2.1.4 上 5.0 CONNECT → 订阅 → QoS1 往返 → 带 0x26 User Property 的 UNSUBSCRIBE（packet_id=2）→ UNSUBACK 0x00 → 再发布后订阅方 500ms 内未收到（`NO_DELIVERY_AFTER_UNSUBSCRIBE timeout_ms=500 received=false`）→ 对从未订阅主题的 UNSUBSCRIBE（packet_id=3）→ UNSUBACK 实测 `0x11`（No subscription existed，不预设）→ DISCONNECT，`MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-unsubscribe/`。边界：broker 内部订阅状态表不可观测（示例打印 `BOUNDARY broker_internal_subscription_state=not-observable`），如实记录。
 
 ## ③ 验证命令与实测数字
 
@@ -80,7 +87,7 @@ moon test --target all
 
 实测计数（**0.4.0 提交时的快照**）：native 293/293，wasm 234/234，wasm-gc 230/230，js 230/230。相比 0.3.20 的 native 292、其余三后端 230：删掉 3 条同步 TLS 骨架白盒、补 4 条 `transport/tls` 配置语义白盒，native 净 +1；wasm 因新包声明支持 wasm 而多出这 4 条。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，本机 Windows/Schannel 实测 7/7，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。**Windows 本机四后端全过**，`moon fmt --check` 与 `moon check --target js --deny-warn` 无告警。`main` 现在到 native 300 / wasm 241 / wasm-gc 230 / js 230（多出的是 `transport/mtls` 等尚未随版本发布的用例），两边数字不同不是测错，口径见 README「版本状态」表。
 
-**0.7.17 当前实测（2026-01-05，本机 Windows，Mosquitto 2.1.4）**：native 468/468，wasm 394/394，wasm-gc 383/383，js 383/383（较 0.4.0 快照的增量来自 0.5.0–0.7.17 的逐版白盒：TLS/mTLS、CLI 与会话、MQTT 5.0 M5.1/M5.2、M5.3 第一至十一段等，详见 `CHANGELOG.md`）。`moon fmt --check` 与 `moon check --target all --deny-warn` 通过。
+**0.7.18 当前实测（2026-12-31，本机 Windows，Mosquitto 2.1.4）**：native 477/477，wasm 403/403，wasm-gc 392/392，js 392/392（较 0.4.0 快照的增量来自 0.5.0–0.7.18 的逐版白盒：TLS/mTLS、CLI 与会话、MQTT 5.0 M5.1/M5.2、M5.3 第一至十二段等，详见 `CHANGELOG.md`）。`moon fmt --check` 与 `moon check --target all --deny-warn` 通过。
 
 主互操作 harness：
 
@@ -112,7 +119,7 @@ python3 scripts/check_signal_graceful_exit.py
 pwsh scripts/check-release.ps1
 ```
 
-比对 `moon.mod` version、CHANGELOG 最新段标题与 README 安装版本。该脚本依赖 PowerShell，在本地 Windows 实跑通过（0.3.19 时为 `release consistency OK: Duckweed/moon-mqtt@0.3.19 [README.md]`；0.7.17 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.17 [README.md, README_EN.md]`）；云主机 Linux 环境未安装 pwsh，此项未在 Linux 上执行。
+比对 `moon.mod` version、CHANGELOG 最新段标题与 README 安装版本。该脚本依赖 PowerShell，在本地 Windows 实跑通过（0.3.19 时为 `release consistency OK: Duckweed/moon-mqtt@0.3.19 [README.md]`；0.7.17 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.17 [README.md, README_EN.md]`；0.7.18 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.18 [README.md, README_EN.md]`）；云主机 Linux 环境未安装 pwsh，此项未在 Linux 上执行。
 
 Windows 本机补充实跑（同一提交）：
 
@@ -123,12 +130,12 @@ python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-c
 python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
 python scripts/check_browser_e2e.py              # browser E2E PASS（默认本地 Mosquitto WS 端点）
 python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
-pwsh scripts/check-release.ps1                    # release consistency OK: Duckweed/moon-mqtt@0.7.17 [README.md, README_EN.md]
+pwsh scripts/check-release.ps1                    # release consistency OK: Duckweed/moon-mqtt@0.7.18 [README.md, README_EN.md]
 ```
 
 ## ④ 未覆盖边界
 
-- **MQTT 5.0**：默认协议级别仍是 3.1.1，对外受支持的协议版本仍只有 3.1.1，不宣称 5.0 兼容。M5.1 版本协商、M5.2 Properties 框架与 M5.3 第一至十一段（Session Expiry、订阅选项、Subscription Identifier 与原因码白名单、Will Properties、Message Expiry、请求/响应属性、PUBLISH 属性、Topic Alias、Receive Maximum/Maximum Packet Size、Request Problem Information、5.0 QoS 2 的 PUBREC/PUBREL/PUBCOMP 编解码与 Qos2V5Session 状态机）已落地，逐项状态与边界见 `docs/MQTT5_COVERAGE.md` 与 `docs/MQTT5_SCOPE.md`；其余属性语义、AUTH、共享订阅、认证类属性等仍是**待补**，**不是永久不做**；永久不做的是「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
+- **MQTT 5.0**：默认协议级别仍是 3.1.1，对外受支持的协议版本仍只有 3.1.1，不宣称 5.0 兼容。M5.1 版本协商、M5.2 Properties 框架与 M5.3 第一至十二段（Session Expiry、订阅选项、Subscription Identifier 与原因码白名单、Will Properties、Message Expiry、请求/响应属性、PUBLISH 属性、Topic Alias、Receive Maximum/Maximum Packet Size、Request Problem Information、5.0 QoS 2 的 PUBREC/PUBREL/PUBCOMP 编解码与 Qos2V5Session 状态机、MQTT 5.0 UNSUBSCRIBE/UNSUBACK）已落地，逐项状态与边界见 `docs/MQTT5_COVERAGE.md` 与 `docs/MQTT5_SCOPE.md`；其余属性语义、AUTH、共享订阅、认证类属性等仍是**待补**，**不是永久不做**；永久不做的是「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
 - **TLS 握手**：库 API 层已支持——`transport/tls` 完成真实握手与证书链 / 主机名 / SNI 校验（本地 broker 7/7）；`transport/mtls` 与 `examples/mtls-interop` 完成双向 TLS 验收，随 0.5.0 发布。命令行 `--tls` / `--mtls` 已支持（**M6 完成**，随 0.6.0 发布，真链路 `CLI_TLS executed=8 passed=8`，握手失败不回落明文）；仍未覆盖的是与 Mosquitto `mqtts://` 端点的 CLI 层验证，以及 `will --tls` / `sub --hold --tls` 未进证据、脚本未进 CI。与 Mosquitto 的 `mqtts://` 库 API 互操作：4 个用例中 3 个是真实服务端互操作，私钥不匹配那支是本地即拒、不计入。OCSP 与 TLS 会话复用无实现、也未排期。
 - **快照介质**：落盘适配器仅提供 Native 原子文件实现；JS / Wasm / Wasm-GC 侧没有对应持久化介质，快照由应用自行选择存储后端。
 - **浏览器 E2E**：E2E harness 默认起本地 Mosquitto WS listener，无头浏览器页面连本地端点（本机 Windows 实测 PASS，端点 `local 127.0.0.1:<port>`）；公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，人工打开的演示页面仍默认公共 EMQX。

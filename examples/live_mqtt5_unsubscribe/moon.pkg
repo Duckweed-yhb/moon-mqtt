@@ -1,0 +1,19 @@
+///|
+/// examples/live_mqtt5_unsubscribe — MQTT 5.0 UNSUBSCRIBE/UNSUBACK 真实
+/// Mosquitto 探针（M5.3 第十二段，0.7.18）。
+///
+/// 5.0 CONNECT 连真实 Mosquitto 2.1.4：订阅 → 收一次 PUBLISH → 5.0
+/// UNSUBSCRIBE（带 0x26 User Property）→ 读 UNSUBACK Reason Code → 再发布
+/// 确认不再收到；再对从未订阅的过滤器发 UNSUBSCRIBE 并如实打印 Mosquitto
+/// 返回的 Reason Code（不预设）。broker 内部订阅状态不可观测，末尾打印
+/// BOUNDARY 行。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

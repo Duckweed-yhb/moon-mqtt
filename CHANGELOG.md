@@ -2,7 +2,26 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [0.7.17] - 2026-01-05
+## [0.7.18] - 2026-12-31
+
+**为什么发这一版**：落地 M5.3 第十二段 MQTT 5.0 UNSUBSCRIBE / UNSUBACK；同时更正 0.7.17 文档/证据目录的日期笔误——0.7.17 实际发布日是 2026-12-31，文中误写的日期一并改正为 2026-12-31（修正 CHANGELOG、README、README_EN、DELIVERY、CONTRIBUTION、ROADMAP、MQTT5_SCOPE、MQTT5_COVERAGE 与证据目录名 `docs/evidence/2026-12-31-mqtt5-qos2/`；0.7.17 已发布 tag/Release 不改，证据日志只更正 `collected_at` 元数据行，stdout/stderr 日志原文保持不变）。
+
+### 新增与变更
+
+- **MQTT 5.0 UNSUBSCRIBE / UNSUBACK 编解码（M5.3 第十二段）**：新增 `protocol/unsubscribe_v5.mbt`：
+  - UNSUBSCRIBE（0xA2）按 §3.10 原文：Packet Identifier + Properties + 非空 Topic Filter 列表（[MQTT-3.10.3-2]），过滤器按 §4.7.1.2 `validate_topic_filter` 校验并精确报错；§3.10.2.1 与表 2-4 明确 UNSUBSCRIBE **只允许 0x26 User Property**（可重复保序），Subscription Identifier（0x0B）只属于 PUBLISH/SUBSCRIBE，不属于 UNSUBSCRIBE，解码遇到 0x0B（无论值合法/非法/重复）均按精确错误 `property 0x0b subscription identifier is not allowed in unsubscribe (only PUBLISH and SUBSCRIBE)` 拒绝，其它未知 id 同样精确报错；`UnsubscribePacket` 增加 `user_properties` 与 `with_user_property`，新增 `encode_unsubscribe_v5` / `encode_unsubscribe_at_level` / `decode_unsubscribe_v5` / `decode_unsubscribe_at_level` / `encode_unsubscribe_properties` / `decode_unsubscribe_properties`。
+  - UNSUBACK（0xB0）按 §3.11 原文：Packet Identifier + Properties（0x1F Reason String 最多一次、重复是 Protocol Error；0x26 User Property 可重复保序）+ 至少一个 Reason Code；合法值按 §3.11.3 表 3-9：0x00/0x11/0x80/0x83/0x87/0x8F/0x91，越界/非法原因码/截断/错长/重复/未知 id 精确错误文本；5.0 无 RL 省略规则（最小 RL=4：pid 2 + Property Length 0 + 1 reason code），3.1.1 的 RL=2 仅在 level = 4 路径接受。新增 `UnsubackProperties` / `UnsubackPacket` / `encode_unsuback_v5` / `encode_unsuback_at_level` / `decode_unsuback_v5` / `decode_unsuback_at_level` / `encode_unsuback_properties` / `decode_unsuback_properties`。
+  - 3.1.1 既有 `encode_unsubscribe` / `decode_unsuback` 公开签名与字节行为不变；`*_at_level(…,4)` 与旧路径逐字节一致并拒绝 5.0 字段（白盒断言）。
+- 白盒：新增 `protocol/unsubscribe_v5_test.mbt` 9 条（往返、RL=2/3/属性形态、非法原因码、截断、重复、未知 id、0x0B 在 UNSUBSCRIBE 被拒绝、3.1.1 字节不变）；四后端测试数 native 477 / wasm 403 / wasm-gc 392 / js 392。
+- 真实链路：新增 `examples/live_mqtt5_unsubscribe` + `scripts/check_mqtt5_unsubscribe.py`，真实 Mosquitto 2.1.4 上订阅 → 收一次 PUBLISH → 5.0 UNSUBSCRIBE（带 0x26 User Property）→ UNSUBACK 读回 Reason Code 0x00 → 再发布确认订阅方 500ms 内不再收到（broker 给发布方 PUBACK reason 0x10）；再对从未订阅的过滤器发 UNSUBSCRIBE，本机 Mosquitto 2.1.4 实测返回 Reason Code 0x11（`No subscription existed`，如实记录、未预设），`MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-unsubscribe/`；CI `mqtt5-interop` 增加构建示例、运行脚本与 `grep -qF --` 摘要行 step，failure artifact 加入日志。边界：只验证线上 UNSUBACK Reason Code/属性与退订后无投递；broker 内部订阅表状态不可观测（示例打印 `BOUNDARY broker_internal_subscription_state=not-observable`）；其它拒绝原因码（0x80/0x83/0x87/0x8F/0x91）与非空 Reason String/User Property 回读未在真实链路构造，由白盒覆盖。
+- 文档同步：moon.mod 0.7.18、README/README_EN（版本、测试数、5.0 覆盖）、DELIVERY、CONTRIBUTION、ROADMAP、docs/MQTT5_SCOPE.md、docs/MQTT5_COVERAGE.md；0.7.17 日期统一改为 2026-12-31。
+
+### 边界
+
+- 未改 MQTT 3.1.1 默认行为与既有公开签名；未改既有 12 个 CI job 断言；未改旧证据日志原文（仅 0.7.17 证据目录改名与 collected_at 元数据日期更正）；未改 0.7.17 tag/Release；未推 M5.3 其余项（AUTH、共享订阅、认证类属性、其余属性/原因码）；未改 2026-10 申报书/参赛材料。
+- UNSUBACK 的拒绝分支与非空 Reason String/User Property 真实链路未构造；broker 内部订阅状态不可观测，由 BOUNDARY 行与白盒如实记录，不宣称覆盖。
+
+## [0.7.17] - 2026-12-31
 
 **为什么发这一版**：`docs/MQTT5_SCOPE.md` 与 `docs/MQTT5_COVERAGE.md` 里 5.0 路径 QoS 2 仍列为待补；本版补齐 5.0 QoS 2 握手报文 PUBREC/PUBREL/PUBCOMP 编解码与 5.0 出站/入站状态机，在真实 Mosquitto 2.1.4 上完成两次 QoS 2 往返（含重复 PUBREL 与 packet id 复用），不改 3.1.1 默认行为与既有公开签名。
 
@@ -11,7 +30,7 @@
 - **5.0 QoS 2 握手报文编解码（M5.3 第十一段）**：新增 `protocol/qos2_v5.mbt`：`encode_pubrec_v5` / `encode_pubrel_v5` / `encode_pubcomp_v5` 与对应 `*_at_level`、`decode_pubrec_v5` / `decode_pubrel_v5` / `decode_pubcomp_v5` 与 `*_at_level`，含 Packet Identifier、可选 Reason Code、属性长度（走 `skip_properties` / `encode_properties` 框架）与 0x1F Reason String（最多一次）/ 0x26 User Property（可重复保序）；`Qos2AckProperties`、`encode_reason_string` / `decode_reason_string` / `encode_qos2_ack_properties` / `decode_qos2_ack_properties`。PUBREC Reason Code 合法值 0x00/0x10/0x80/0x83/0x87/0x90/0x91/0x97/0x99，PUBREL/PUBCOMP 0x00/0x92；越界/非法原因码/截断/重复/未知 id 返回精确错误文本。RL=2 省略 reason 与属性（默认输出与旧 `encode_pubrec` / `encode_pubrel` / `encode_pubcomp` 逐字节相同），RL=3 按空属性；`*_at_level(…, 4)` 走旧 4 字节路径且拒绝 5.0 字段，既有公开签名不变。
 - **5.0 QoS 2 会话/客户端状态机**：新增 `session/qos2_v5.mbt` 的 `Qos2V5Session`：出站 `begin_publish` → `on_pubrec`（成功发 PUBREL，重复 PUBREC 幂等重发 PUBREL，0x87 Not Authorized / 0x91 Packet Identifier in use 等 >=0x80 不发 PUBREL 并释放 packet id）→ `on_pubcomp`（0x00 `Completed`、0x92 `Rejected` 且释放、重复确认 `Ignored`）；入站 `on_publish` 首次交付一次并回 PUBREC、重复 PUBLISH 只重发 PUBREC 不重复交付、`on_pubrel` 已知回 PUBCOMP 0x00、重复/未知回 PUBCOMP 0x92、`on_publish_with_reason` 支持非成功 PUBREC 拒绝（[MQTT-4.3.3-9]）；`retransmit_publish`（DUP=1，已发 PUBREL 后拒绝重发 PUBLISH）与 `retransmit_pubrel`；packet id 分配/在途冲突拒绝/完成或拒绝后复用。3.1.1 的 `Qos2Send`/`Qos2Recv`、`core/` 与 5.0 QoS 0/1 路径未改。
 - 白盒：`protocol/qos2_v5_test.mbt` 9 条 + `session/qos2_v5_test.mbt` 8 条（四后端各 +17：native 468 / wasm 394 / wasm-gc 383 / js 383）。
-- 真实链路：新增 `examples/live_mqtt5_qos2` + `scripts/check_mqtt5_qos2.py`，真实 Mosquitto 2.1.4 上订阅方以 QoS 2 订阅，发布方完成第 1 次 QoS 2 往返并在 PUBREL 后再发一帧重复 PUBREL（broker 回两帧 PUBCOMP，第二帧状态机幂等 `Ignored`），随后复用同一 packet_id=1 完成第 2 次 QoS 2 往返；`MQTT5_QOS2 executed=37 passed=37 failed=0`，证据 `docs/evidence/2026-01-05-mqtt5-qos2/`；CI `mqtt5-interop` 增加构建、运行与 `grep -qF --` 摘要行 step，failure artifact 加入日志。边界如实写明：只验证线上握手、重复 PUBREL 的 broker 响应、packet id 复用与客户端计数；broker 内部去重表、packet id 生命周期与重传策略不可观测（示例打印 `BOUNDARY broker_internal_qos2_dedup_and_packet_id_state=not-observable`）。
+- 真实链路：新增 `examples/live_mqtt5_qos2` + `scripts/check_mqtt5_qos2.py`，真实 Mosquitto 2.1.4 上订阅方以 QoS 2 订阅，发布方完成第 1 次 QoS 2 往返并在 PUBREL 后再发一帧重复 PUBREL（broker 回两帧 PUBCOMP，第二帧状态机幂等 `Ignored`），随后复用同一 packet_id=1 完成第 2 次 QoS 2 往返；`MQTT5_QOS2 executed=37 passed=37 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-qos2/`；CI `mqtt5-interop` 增加构建、运行与 `grep -qF --` 摘要行 step，failure artifact 加入日志。边界如实写明：只验证线上握手、重复 PUBREL 的 broker 响应、packet id 复用与客户端计数；broker 内部去重表、packet id 生命周期与重传策略不可观测（示例打印 `BOUNDARY broker_internal_qos2_dedup_and_packet_id_state=not-observable`）。
 - 文档同步：ROADMAP、`docs/MQTT5_SCOPE.md`、`docs/MQTT5_COVERAGE.md`、`README.md` / `README_EN.md`、`DELIVERY.md`、`CONTRIBUTION.md` 更新到 0.7.17 与真实测试数。
 
 ### 边界

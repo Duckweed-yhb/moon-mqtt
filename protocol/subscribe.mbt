@@ -331,15 +331,35 @@ pub fn decode_suback_at_level(
 pub struct UnsubscribePacket {
   packet_id : Int32
   topics : Array[String]
+  /// MQTT 5.0 UNSUBSCRIBE Properties 里的 User Property（0x26，UTF-8 键值对）。
+  /// 可重复且保序；默认空数组（UNSUBSCRIBE Properties 只有这一项合法，
+  /// Subscription Identifier 0x0B 不属于 UNSUBSCRIBE，见 `unsubscribe_v5.mbt`）。
+  user_properties : Array[(String, String)]
 }
 
 ///|
-/// 构造 UNSUBSCRIBE 参数（供消费者在库外创建）。
+/// 构造 UNSUBSCRIBE 参数（供消费者在库外创建）。默认不带 5.0 属性。
 pub fn UnsubscribePacket::new(
   packet_id : Int32,
   topics : Array[String],
 ) -> UnsubscribePacket {
-  return { packet_id, topics, }
+  return { packet_id, topics, user_properties: [], }
+}
+
+///|
+/// 追加一条 MQTT 5.0 UNSUBSCRIBE User Property（0x26）；多条按调用顺序编码/解码。
+/// 3.1.1（level 4）带该属性编码时 abort；默认空数组与旧输出逐字节相同。
+pub fn UnsubscribePacket::with_user_property(
+  self : UnsubscribePacket,
+  name : String,
+  value : String,
+) -> UnsubscribePacket {
+  let props : Array[(String, String)] = []
+  for p in self.user_properties {
+    props.push(p)
+  }
+  props.push((name, value))
+  return { ..self, user_properties: props, }
 }
 
 ///|
@@ -352,6 +372,9 @@ pub fn encode_unsubscribe(pkt : UnsubscribePacket) -> Array[Int32] {
       "mqtt: unsubscribe packet id must be in 1..65535, got " +
       pkt.packet_id.to_string(),
     )
+  }
+  if pkt.user_properties.length() > 0 {
+    abort("mqtt: unsubscribe user property requires MQTT 5.0 (level 5)")
   }
   let body = ByteWriter::new()
   body.push_u16(pkt.packet_id)
@@ -454,7 +477,7 @@ test "decode_suback" {
 
 ///|
 test "unsubscribe roundtrip" {
-  let pkt = { packet_id: 3, topics: ["a/b", "c"], }
+  let pkt = UnsubscribePacket::new(3, ["a/b", "c"])
   let bytes = encode_unsubscribe(pkt)
   match decode_unsuback([0xB0, 0x02, 0x00, 0x03]) {
     Ok(pid) => assert_eq(pid, 3)

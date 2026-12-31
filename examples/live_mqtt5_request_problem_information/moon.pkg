@@ -1,0 +1,17 @@
+///|
+/// examples/live_mqtt5_request_problem_information — MQTT 5.0 Request Problem
+/// Information（CONNECT 0x17，M5.3 第十段）真实 broker 探针。
+///
+/// 订阅方以 5.0 CONNECT 携带 0x17=0，发布方携带 0x17=1，两边都解码 CONNACK
+/// 并完成一次 QoS1 PUBLISH/PUBACK 往返；broker 端是否抑制 Reason String /
+/// User Property 不可观测，不在此冒充已覆盖。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

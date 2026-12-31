@@ -1,4 +1,4 @@
-# MQTT 5.0 扩展边界（M5.1 / M5.2 已落地，M5.3 第一、二、三、四、五、六、七、八、九段已落地、其余待补）
+# MQTT 5.0 扩展边界（M5.1 / M5.2 已落地，M5.3 第一、二、三、四、五、六、七、八、九、十段已落地、其余待补）
 
 `moon-mqtt` 默认的协议版本仍是 MQTT 3.1.1（CONNECT 协议级别 4，`protocol/version.mbt`
 的 `MQTT_311_LEVEL`），**对外报为受支持的协议版本也只有 3.1.1**。0.7.0 起按本文件的
@@ -16,8 +16,11 @@ Mosquitto 2.1.4 转发与顺序保持验证**；0.7.10 起落地 **M5.3 第八�
 （0x22）与 Topic Alias（0x23）与真实 Mosquitto 2.1.4 双向别名与主题名还原验证**；
 0.7.11 起落地 **M5.3 第九段 Receive Maximum（0x21）与 Maximum Packet Size（0x27）与
 真实 Mosquitto 2.1.4 CONNACK 解析、小上限节流与超尺寸拒发验证**；
+0.7.16 起落地 **M5.3 第十段 Request Problem Information（CONNECT 0x17）白盒与
+真实 Mosquitto 2.1.4 CONNECT 0x17=0/1 接受与 QoS1 往返验证**（0 值抑制语义仅注释/文档口径，
+broker 抑制行为不可观测如实记录）；
 **M5.3 其余未做**（白名单之外
-的原因码/属性、其余属性（Request Problem Information 等）、AUTH、共享订阅、5.0 路径 QoS2、认证类属性等）。
+的原因码/属性、其余属性（Reason String 等）、AUTH、共享订阅、5.0 路径 QoS2、认证类属性等）。
 
 对外状态只有三态（已支持 / 待补（带 M 号）/ 永久不做）：M5.1 与 M5.2 已落地并有真实
 对端证据（Mosquitto 2.1.4，见 `docs/evidence/2026-12-15-mqtt5-properties/`），M5.3 的
@@ -33,12 +36,14 @@ Message Expiry Interval 有白盒 + 真实 Mosquitto 2.1.4 属性读写证据
 Topic Alias Maximum / Topic Alias 有白盒 + 真实 Mosquitto 2.1.4 双向别名证据
 （`docs/evidence/2026-12-18-topic-alias/`），Receive Maximum / Maximum Packet Size
 有白盒 + 真实 Mosquitto 2.1.4 CONNACK 解析、小上限节流与超尺寸拒发证据
-（`docs/evidence/2026-12-18-flow-control/`），
+（`docs/evidence/2026-12-18-flow-control/`），Request Problem Information（0x17）有白盒 +
+真实 Mosquitto 2.1.4 CONNECT 0x17=0/1 接受与 QoS1 往返证据
+（`docs/evidence/2026-12-31-request-problem-information/`，抑制行为不可观测已如实记录），
 M5.3 其余项是**待补**；永久不做项是
 「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
 M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程碑编号」节。
 
-## 当前状态（2026-12-18，0.7.12；0.7.12 仅改 flow-control harness 的 SKIP 语义与 CI 断言，能力面同 0.7.11）
+## 当前状态（2026-12-31，0.7.16；0.7.16 在 0.7.11 能力面上新增 M5.3 第十段 Request Problem Information 0x17，并统一 CI 依赖安装）
 
 - **协议级别可配（M5.1）**：`protocol/connect.mbt` 有 `encode_connect_at_level(pkt, level)`，
   level 取 4（3.1.1）或 5（5.0）；`encode_connect(pkt)` 仍是 level 4 的同义入口，字节不变。
@@ -281,12 +286,30 @@ M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程
   `docs/evidence/2026-12-18-flow-control/`。向真实 broker 构造超发 0x93 或超限 0x95 断连
   未做（合规 broker 未超发、客户端侧已拒发），由白盒与示例覆盖；高层 `client/` `core/`
   `browser/` `async/` 仍只走 3.1.1。
+- **Request Problem Information（M5.3 第十段，0.7.16）**：`protocol/request_problem_information.mbt`
+  按 MQTT 5.0 §3.1.2.11.7 原文实现 CONNECT 属性 0x17（Byte 0/1；重复或非 0/1 是
+  Protocol Error；缺席默认 1）：`encode_request_problem_information` /
+  `decode_request_problem_information` / `decode_connect_request_problem_information` /
+  `request_problem_information_default` / `request_problem_information_effective`，错误文本
+  精确到值/字节数/未知 id；`ConnectPacket` 增加 `request_problem_information : Int32?` 与
+  `with_request_problem_information(value)`，`encode_connect_at_level(…, 5)` 在既有属性之后
+  可选写 `0x17 0x00/0x01`（默认 None 与 0.7.15 逐字节相同，level 4 带该属性 abort）。
+  0 值语义（Server MAY 在 CONNACK/DISCONNECT 返回 Reason String/User Property，但对
+  PUBLISH/CONNACK/DISCONNECT 之外的报文 MUST NOT 发送 [MQTT-3.1.2-29]，客户端收到按
+  §4.13 以 0x82 Protocol Error 断连）只写注释与文档口径，不改 3.1.1 路径。白盒 6 条
+  （`protocol/request_problem_information_test.mbt`）。真实 Mosquitto 2.1.4
+  （`examples/live_mqtt5_request_problem_information` + `scripts/check_mqtt5_request_problem_information.py`，
+  **不使用桩 broker**）：订阅方 CONNECT 带 0x17=0、发布方带 0x17=1，双方 CONNACK 被接受
+  并协商 level 5，完成一次 QoS1 PUBLISH/PUBACK 往返，`MQTT5_REQUEST_PROBLEM_INFO executed=18
+  passed=18 failed=0`，证据 `docs/evidence/2026-12-31-request-problem-information/`；边界：
+  只证明 broker 接受 0x17=0/1 的 CONNECT 与 QoS1 往返，broker 是否按 0 值抑制 Reason
+  String/User Property 不可观测，未宣称已覆盖（示例打印 `BOUNDARY broker_problem_info_suppression=not-observable`）。
 - **其余尚未做（M5.3）**：5.0 原因码在 CONNACK 0/132 判版之外只有上面 14 条白名单，其余码
   未知即 Unknown；SUBACK 里 ≥0x80 的原因仍只统一当作「被拒」；PUBACK 的 reason 未命中
   白名单时原样返回不猜名字；AUTH 报文、0x11 / 0x0B / 订阅选项 / Will Properties /
-  Message Expiry / 请求响应属性 / PUBLISH 0x01/0x03/0x26 / 0x22 / 0x23 / 0x21 / 0x27
-  之外的属性语义（Request Problem Information、Reason String、其余报文的 User Property
-  等）、共享订阅、5.0 路径 QoS2 与认证类属性等全部未做。
+  Message Expiry / 请求响应属性 / PUBLISH 0x01/0x03/0x26 / 0x22 / 0x23 / 0x21 / 0x27 / 0x17
+  之外的属性语义（Reason String、其余报文的 User Property 等）、共享订阅、5.0 路径 QoS2
+  与认证类属性等全部未做。
 - **高层路径未切换**：`client/`、`core/`、`browser/`、`async/` 仍只按 3.1.1（级别 4）发
   CONNECT，也不会自动探测 5.0。5.0 目前可从按级别编解码入口与 `examples/live_mqtt5` 使用。
 - **真链路证据**：Mosquitto 2.1.4 上 3.1.1 与 5.0 各一次
@@ -304,7 +327,7 @@ M5.1 / M5.2 / M5.3 的编号定义在 [`ROADMAP.md`](../ROADMAP.md) 的「里程
 
 ## 5.0 相对 3.1.1 的结构差异（接入点与已落地区域）
 
-### 1. Properties（属性长度 + 属性列表）—— 框架已落地（M5.2），0x11 / 0x0B / Will Properties / 0x02 / 0x19 / 0x1A / 0x08 / 0x09 / 0x01 / 0x03 / 0x22 / 0x23 / 0x26 / 0x21 / 0x27 语义已落地（M5.3 第一、三、四、五、六、七、八、九段）
+### 1. Properties（属性长度 + 属性列表）—— 框架已落地（M5.2），0x11 / 0x0B / Will Properties / 0x02 / 0x19 / 0x1A / 0x08 / 0x09 / 0x01 / 0x03 / 0x22 / 0x23 / 0x26 / 0x21 / 0x27 / 0x17 语义已落地（M5.3 第一、三、四、五、六、七、八、九、十段）
 
 5.0 在 CONNECT、PUBLISH、SUBSCRIBE、SUBACK、UNSUBSCRIBE、UNSUBACK、DISCONNECT、AUTH 等
 报文的可变头之后插入 2 字节（变长）Properties Length 与属性列表。
@@ -319,13 +342,14 @@ M5.3 第五段解释 PUBLISH 的 Message Expiry Interval（0x02，见 `protocol/
 Payload Format Indicator 0x01、Content Type 0x03 与 User Property 0x26（见
 `protocol/publish_properties.mbt`），0.7.10 起 M5.3 第八段解释 Topic Alias Maximum
 0x22 与 Topic Alias 0x23（见 `protocol/topic_alias.mbt`），0.7.11 起 M5.3 第九段解释
-Receive Maximum 0x21 与 Maximum Packet Size 0x27（见 `protocol/flow_control.mbt`），其余逐个
-属性的解释仍待 M5.3。`decode_session_expiry_interval`
+Receive Maximum 0x21 与 Maximum Packet Size 0x27（见 `protocol/flow_control.mbt`），0.7.16 起
+M5.3 第十段解释 Request Problem Information（CONNECT 0x17，见
+`protocol/request_problem_information.mbt`），其余逐个属性的解释仍待 M5.3。`decode_session_expiry_interval`
 与 `decode_subscription_identifier` 都只接受自己的 id，遇到其它 id 明确报错，不猜长度；
 Will Properties 解析器则按白名单解析六项，白名单外**原样不猜**地放进 `unknown_raw`，
 重编码逐字节写回；PUBLISH 解码器解释 0x01 / 0x02 / 0x03 / 0x08 / 0x09 / 0x0B / 0x23 / 0x26
 子集，属性段首位是其它不透明 id 时保持 M5.2 原样透传；请求/响应四个单属性解析器与
-PUBLISH 侧单属性解析器（0x01/0x03/0x26 与 0x23）同样只认自身 id。
+Request Problem Information（0x17）单属性解析器，以及 PUBLISH 侧单属性解析器（0x01/0x03/0x26 与 0x23）同样只认自身 id。
 
 ### 2. Reason Code 扩展 —— CONNACK 判版两个码 + 14 条增量白名单（M5.3 第三段）
 
@@ -400,7 +424,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
   `PublishPacket.topic_alias`、`ConnectPacket.receive_maximum` 与
   `ConnectPacket.maximum_packet_size` 只是增量，构造器默认值保持旧行为，
   默认空 Will Properties、默认 0/缺失 Message Expiry、默认 None/缺失请求响应属性、默认
-  None/None/[] PUBLISH 新属性与默认 None 的 0x22/0x23/0x21/0x27 的 5.0 输出仍为 0x00）：`encode_connect`、`decode_connack`、
+  None/None/[] PUBLISH 新属性与默认 None 的 0x22/0x23/0x21/0x27/0x17 的 5.0 输出仍为 0x00）：`encode_connect`、`decode_connack`、
   `encode_publish`、`decode_publish`、`encode_subscribe`、`decode_suback`、
   `decode_packet_id` 等原有入口的签名与 3.1.1 输出一字节不变；5.0 走 `*_at_level` 新入口。
 - 默认协议级别仍是 4，连接路径不自动升级到 5.0、也不自动做版本探测；`negotiate_protocol_level`
@@ -419,7 +443,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
    随 0.7.5 落地 14 条增量白名单（按实际链路增长，不是 5.0 全量表，未知码保留原始数值
    分类 Unknown），白盒断言在 `protocol/subscription_identifier_test.mbt`；其余原因码待补，
    5.0 全量一次性铺开仍是永久不做项。
-4. **M5.3 单属性落地**（第一、三、四、五、六、七、八、九段完成）：2026-12-16 随 0.7.3 落地 Session Expiry
+4. **M5.3 单属性落地**（第一、三、四、五、六、七、八、九、十段完成）：2026-12-16 随 0.7.3 落地 Session Expiry
    Interval（0x11，CONNECT/CONNACK/DISCONNECT，白盒 10 条 + 桩真链路）；2026-12-16 随
    0.7.5 落地 Subscription Identifier（0x0B，SUBSCRIBE/PUBLISH，白盒 12 条 + 桩真链路 +
    Mosquitto 2.1.4 最小往返）；2026-12-16 随 0.7.6 落地 Will Properties 六项白名单与 Will
@@ -429,8 +453,8 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
    0x08/0x09 原样到达与 CONNACK 回读，broker 不下发 0x1A 如实记录）；2026-12-18 随 0.7.9 落地
    PUBLISH 属性 0x01/0x03/0x26（白盒 13 条 + 真实 Mosquitto 2.1.4 转发三项原样到达与 User
    Property 顺序保持）；2026-12-18 随 0.7.10 落地 Topic Alias Maximum（0x22）与 Topic Alias
-  （0x23，白盒 13 条 + 真实 Mosquitto 2.1.4 双向别名与主题名还原，非法场景未构造）；2026-12-18 随 0.7.11 落地 Receive Maximum（0x21）与 Maximum Packet Size（0x27，白盒 9 条 + 真实 Mosquitto 2.1.4 CONNACK 两项解析、小上限节流与超尺寸拒发，0x93/0x95 真实断连未构造）；其它属性
-  （Request Problem Information、Reason String、其余报文的
+  （0x23，白盒 13 条 + 真实 Mosquitto 2.1.4 双向别名与主题名还原，非法场景未构造）；2026-12-18 随 0.7.11 落地 Receive Maximum（0x21）与 Maximum Packet Size（0x27，白盒 9 条 + 真实 Mosquitto 2.1.4 CONNACK 两项解析、小上限节流与超尺寸拒发，0x93/0x95 真实断连未构造）；2026-12-31 随 0.7.16 落地 M5.3 第十段 Request Problem Information（CONNECT 0x17，白盒 6 条 + 真实 Mosquitto 2.1.4 上 CONNECT 0x17=0/1 接受与 QoS1 往返，broker 抑制行为不可观测如实记录）；其它属性
+  （Reason String、其余报文的
    User Property 等）仍待补，按实际场景逐个接入、独立回归；**5.0 全量属性一次性
    铺开永久不做**。
 5. **M5.3 订阅与会话特性**（第二、三、四段完成）：2026-12-16 随 0.7.4 落地 SUBSCRIBE 订阅选项
@@ -438,7 +462,7 @@ PUBACK/PUBREC 0x10/0x80/0x83/0x87/0x97；DISCONNECT 0x00/0x8B/0x8D/0x93/0x9C/0x9
    No Local 仅编码，语义由对端处理）；2026-12-16 随 0.7.5 落地 Subscription Identifier 与
    14 条 reason code 白名单（同 id 合并支持到协议层按线上顺序保留、示例接受服务端 1 份或
    2 份）；2026-12-16 随 0.7.6 落地 Will Delay Interval 真实投递/取消验证（Mosquitto 2.1.4）；
-   共享订阅、Request Problem Information 等其余属性、AUTH 报文、5.0 路径 QoS2 与认证类属性等仍待补
+   共享订阅、Reason String 等其余属性、AUTH 报文、5.0 路径 QoS2 与认证类属性等仍待补
    （Session Expiry Interval 的 0x11 编解码已随第 4 段落，跨断链会话恢复语义仍不在本仓
    范围；Message Expiry Interval 的 0x02 编解码已随 0.7.7 第 4 段落，broker 端过期丢弃未构造）。
 

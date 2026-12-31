@@ -1,6 +1,6 @@
 # 贡献说明
 
-面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布；本轮的命令行 TLS（M6）与会话基线随 `0.6.0`（2026-12-14）发布。
+面向评审的本轮改动记录，按「接手基线 / 本期新增 / 验证命令与实测数字 / 未覆盖边界」四段组织。赛前基线那部分随 `0.4.0`（2026-12-09）发布到 Mooncakes；双向 TLS 库 API、mqtts 互操作与性能基线随 `0.5.0`（2026-12-14）发布；本轮的命令行 TLS（M6）与会话基线随 `0.6.0`（2026-12-14）发布；此后 0.7.0–0.7.16 逐版落地 MQTT 5.0 M5.1/M5.2 与 M5.3 第一至十段、性能/浏览器等改动（逐版内容见 `CHANGELOG.md`），其中 0.7.16（2026-12-31）统一 CI Python 依赖到 `scripts/requirements-interop.txt` 并落地 M5.3 第十段 Request Problem Information（CONNECT 0x17）。
 
 ## ① 赛前基线
 
@@ -48,6 +48,12 @@
 - `examples/bench-session` + `docs/SESSION_BASELINE.md`：5 轮测量，`save_atomic` 中位 1.84–2.19 ms、`load_client` 1.37–1.41 ms、64 帧重放 109–170 µs、RSS 6,996–7,192 KiB。
 - 无对等实现可对照：MQTT.js 的 `mqtt.Store()` 是内存实现、Paho Python 的 `clean_session=False` 只在内存、Paho C 未在本机构建。所以这是本仓自测基线，不是互操作对照。
 
+### CI 依赖统一与 MQTT 5.0 M5.3 第十段 Request Problem Information（0.7.16）
+
+- CI：`.github/workflows/ci.yml` 中 Mosquitto interop 与 TLS/mTLS job 的 Python 依赖安装统一为 `python(3) -m pip install -r scripts/requirements-interop.txt`，安装文件内仍是 `paho-mqtt==2.1.0` 与 `cryptography`，与原安装口径一致。
+- 库：`protocol/request_problem_information.mbt` 按 §3.1.2.11.7 编解码 CONNECT 0x17（Byte 0/1，重复或非 0/1 Protocol Error，缺席默认 1），`ConnectPacket.with_request_problem_information` 与 `encode_connect_at_level(…,5)` 可选写入（默认 None 字节不变，level 4 带属性 abort）；0 值抑制 Reason String / User Property 的语义只写注释与文档口径；白盒 6 条。
+- 真实链路：`examples/live_mqtt5_request_problem_information` + `scripts/check_mqtt5_request_problem_information.py`，真实 Mosquitto 2.1.4 上订阅方 CONNECT 0x17=0、发布方 0x17=1 均被接受并完成一次 QoS1 往返，`MQTT5_REQUEST_PROBLEM_INFO executed=18 passed=18 failed=0`，证据 `docs/evidence/2026-12-31-request-problem-information/`。边界：broker 是否按 0 值抑制 Reason String / User Property 不可观测，如实记录。
+
 ## ③ 验证命令与实测数字
 
 以下数字分两处实测：云主机 Linux（Ubuntu 22.04，mosquitto 2.0.11-1ubuntu1.2，MoonBit 工具链 0.1.20261207）与本机 Windows（mosquitto 2.1.4，moonc 1.0.0-rc1+3c0520448）。命令在仓库根目录执行。
@@ -66,6 +72,8 @@ moon test --target all
 ```
 
 实测计数（**0.4.0 提交时的快照**）：native 293/293，wasm 234/234，wasm-gc 230/230，js 230/230。相比 0.3.20 的 native 292、其余三后端 230：删掉 3 条同步 TLS 骨架白盒、补 4 条 `transport/tls` 配置语义白盒，native 净 +1；wasm 因新包声明支持 wasm 而多出这 4 条。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，本机 Windows/Schannel 实测 7/7，协商 `TLSv1.3 / TLS_AES_256_GCM_SHA384`。**Windows 本机四后端全过**，`moon fmt --check` 与 `moon check --target js --deny-warn` 无告警。`main` 现在到 native 300 / wasm 241 / wasm-gc 230 / js 230（多出的是 `transport/mtls` 等尚未随版本发布的用例），两边数字不同不是测错，口径见 README「版本状态」表。
+
+**0.7.16 当前实测（2026-12-31，本机 Windows，Mosquitto 2.1.4）**：native 451/451，wasm 377/377，wasm-gc 366/366，js 366/366（较 0.4.0 快照的增量来自 0.5.0–0.7.16 的逐版白盒：TLS/mTLS、CLI 与会话、MQTT 5.0 M5.1/M5.2、M5.3 第一至十段等，详见 `CHANGELOG.md`）。`moon fmt --check` 与 `moon check --target all --deny-warn` 通过。
 
 主互操作 harness：
 
@@ -97,7 +105,7 @@ python3 scripts/check_signal_graceful_exit.py
 pwsh scripts/check-release.ps1
 ```
 
-比对 `moon.mod` version、CHANGELOG 最新段标题与 README 安装版本。该脚本依赖 PowerShell，在本地 Windows 实跑通过（`release consistency OK: Duckweed/moon-mqtt@0.3.19 [README.md]`）；云主机 Linux 环境未安装 pwsh，此项未在 Linux 上执行。
+比对 `moon.mod` version、CHANGELOG 最新段标题与 README 安装版本。该脚本依赖 PowerShell，在本地 Windows 实跑通过（0.3.19 时为 `release consistency OK: Duckweed/moon-mqtt@0.3.19 [README.md]`；0.7.16 实测 `release consistency OK: Duckweed/moon-mqtt@0.7.16 [README.md, README_EN.md]`）；云主机 Linux 环境未安装 pwsh，此项未在 Linux 上执行。
 
 Windows 本机补充实跑（同一提交）：
 
@@ -108,12 +116,12 @@ python scripts/check_signal_graceful_exit.py     # skipped=1 reason=windows-no-c
 python scripts/check_cli_loopback.py             # QoS2 reconnect session_present=1/0 双路径 PASS
 python scripts/check_browser_e2e.py              # browser E2E PASS（默认本地 Mosquitto WS 端点）
 python scripts/check_codec_baseline.py           # codec baseline PASS, 8838 roundtrips/s
-pwsh scripts/check-release.ps1                    # release consistency OK @0.6.0
+pwsh scripts/check-release.ps1                    # release consistency OK: Duckweed/moon-mqtt@0.7.16 [README.md, README_EN.md]
 ```
 
 ## ④ 未覆盖边界
 
-- **MQTT 5.0**：未解析 5.0 Properties 与专属报文，版本锚点对未实现级别返回 `None`，不宣称 5.0 兼容。状态是**待补**（M5.1 版本协商 → M5.2 Properties 框架 → M5.3 原因码与单属性），**不是永久不做**；唯一永久不做的是「5.0 全量 reason code 一次性铺开」。
+- **MQTT 5.0**：默认协议级别仍是 3.1.1，对外受支持的协议版本仍只有 3.1.1，不宣称 5.0 兼容。M5.1 版本协商、M5.2 Properties 框架与 M5.3 第一至十段（Session Expiry、订阅选项、Subscription Identifier 与原因码白名单、Will Properties、Message Expiry、请求/响应属性、PUBLISH 属性、Topic Alias、Receive Maximum/Maximum Packet Size、Request Problem Information）已落地，逐项状态与边界见 `docs/MQTT5_COVERAGE.md` 与 `docs/MQTT5_SCOPE.md`；其余属性语义、AUTH、共享订阅、5.0 路径 QoS2、认证类属性等仍是**待补**，**不是永久不做**；永久不做的是「5.0 全量 reason code 一次性铺开」与「5.0 全量属性一次性铺开」。
 - **TLS 握手**：库 API 层已支持——`transport/tls` 完成真实握手与证书链 / 主机名 / SNI 校验（本地 broker 7/7）；`transport/mtls` 与 `examples/mtls-interop` 完成双向 TLS 验收，随 0.5.0 发布。命令行 `--tls` / `--mtls` 已支持（**M6 完成**，随 0.6.0 发布，真链路 `CLI_TLS executed=8 passed=8`，握手失败不回落明文）；仍未覆盖的是与 Mosquitto `mqtts://` 端点的 CLI 层验证，以及 `will --tls` / `sub --hold --tls` 未进证据、脚本未进 CI。与 Mosquitto 的 `mqtts://` 库 API 互操作：4 个用例中 3 个是真实服务端互操作，私钥不匹配那支是本地即拒、不计入。OCSP 与 TLS 会话复用无实现、也未排期。
 - **快照介质**：落盘适配器仅提供 Native 原子文件实现；JS / Wasm / Wasm-GC 侧没有对应持久化介质，快照由应用自行选择存储后端。
 - **浏览器 E2E**：E2E harness 默认起本地 Mosquitto WS listener，无头浏览器页面连本地端点（本机 Windows 实测 PASS，端点 `local 127.0.0.1:<port>`）；公共 EMQX 仅保留为 `MOON_MQTT_E2E_BROKER=public` 兜底开关，人工打开的演示页面仍默认公共 EMQX。

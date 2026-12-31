@@ -296,7 +296,7 @@ jobs:
       - name: Sync registry index
         run: moon update
       - name: Install certificate generator dependency
-        run: python -m pip install cryptography
+        run: python -m pip install -r scripts/requirements-interop.txt
       # 记录这次跑的是哪条后端：Linux 上工具链 TLS 链接 OpenSSL，Windows
       # 上用 Schannel。日志里留下 uname 与 openssl 版本，评审时能和
       # docs/TLS_SCOPE.md 的「以 CI 为准」对上号。
@@ -392,7 +392,7 @@ jobs:
       - name: Sync registry index
         run: moon update
       - name: Install certificate generator dependency
-        run: python -m pip install cryptography
+        run: python -m pip install -r scripts/requirements-interop.txt
       # harness 现场生成自签 CA、受信客户端证书、不受信 CA 与其签发的客户端
       # 证书，起一个要求客户端证书的本地 broker（127.0.0.1:18901），跑
       # examples/mtls-probe 的五个场景，再从 broker 日志核对对端看到的拒绝
@@ -444,7 +444,7 @@ jobs:
           command -v mosquitto || { test -x /usr/sbin/mosquitto && echo "/usr/sbin" >> "$GITHUB_PATH"; }
           mosquitto -h 2>&1 | head -1
       - name: Install certificate generator dependency
-        run: python -m pip install cryptography
+        run: python -m pip install -r scripts/requirements-interop.txt
       - name: Run mqtts mutual TLS interop harness
         run: python3 scripts/check_mosquitto_tls_interop.py
       - name: Upload interop evidence on failure
@@ -573,7 +573,7 @@ jobs:
       - name: Install MQTT.js and Paho clients
         run: |
           npm install --prefix scripts/interop --ignore-scripts
-          python3 -m pip install paho-mqtt==2.1.0
+          python3 -m pip install -r scripts/requirements-interop.txt
       - name: Record Mosquitto sandbox facts
         run: |
           . /etc/os-release && echo "image: $PRETTY_NAME"
@@ -682,6 +682,7 @@ jobs:
           moon build examples/live_mqtt5_publish_properties --target native
           moon build examples/live_mqtt5_topic_alias --target native
           moon build examples/live_mqtt5_flow_control --target native
+          moon build examples/live_mqtt5_request_problem_information --target native
       # 铁律：这一步必须真跑。装不上就显式打 SKIP 并让步骤红——不许 || true 或吞错。
       - name: Install Mosquitto broker
         run: |
@@ -767,6 +768,11 @@ jobs:
           else
             grep -qF -- "passed=29 skipped=0" /tmp/mqtt5-flow-control.log
           fi
+      - name: Run MQTT 5.0 request problem information harness against Mosquitto
+        run: |
+          set -o pipefail
+          python3 scripts/check_mqtt5_request_problem_information.py 2>&1 | tee /tmp/mqtt5-request-problem-info.log
+          grep -qF -- "MQTT5_REQUEST_PROBLEM_INFO executed=18 passed=18 failed=0" /tmp/mqtt5-request-problem-info.log
       - name: Upload MQTT 5.0 interop logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -784,4 +790,5 @@ jobs:
             /tmp/mqtt5-publish-properties.log
             /tmp/mqtt5-topic-alias.log
             /tmp/mqtt5-flow-control.log
+            /tmp/mqtt5-request-problem-info.log
           if-no-files-found: warn

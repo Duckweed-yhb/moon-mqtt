@@ -16,6 +16,9 @@ pub struct ConnectPacket {
   /// MQTT 5.0 CONNECT Properties 里的 Request Response Information（0x19）。
   /// None 表示属性缺席（编码时不写 0x19）；Some(0/1) 时写入 0x19 + 1 字节。
   request_response_information : Int32?
+  /// MQTT 5.0 CONNECT Properties 里的 Request Problem Information（0x17）。
+  /// None 表示属性缺席（规范默认 1，编码时不写 0x17）；Some(0/1) 时写入 0x17 + 1 字节。
+  request_problem_information : Int32?
   /// MQTT 5.0 CONNECT Properties 里的 Topic Alias Maximum（0x22，客户端能接收的别名上限）。
   /// None 表示属性缺席（规范默认 0，不接受任何别名）；Some(0..65535) 时写入 0x22 + 2 字节。
   topic_alias_maximum : Int32?
@@ -42,6 +45,7 @@ pub fn ConnectPacket::new(client_id : String) -> ConnectPacket {
     will_retain: false,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    request_problem_information: None,
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
@@ -116,6 +120,18 @@ pub fn ConnectPacket::with_request_response_information(
 }
 
 ///|
+/// 设置 5.0 CONNECT Properties 的 Request Problem Information（0x17，0/1）。
+/// 缺席时规范默认 1；0 表示 Server 不应在 PUBLISH/CONNACK/DISCONNECT 之外的
+/// 报文里发 Reason String / User Property（语义只写注释与文档口径）。
+/// 3.1.1（level 4）带该属性会在编码时 abort；默认 None 与旧输出逐字节相同。
+pub fn ConnectPacket::with_request_problem_information(
+  self : ConnectPacket,
+  value : Int32,
+) -> ConnectPacket {
+  { ..self, request_problem_information: Some(value), }
+}
+
+///|
 /// 设置 5.0 CONNECT Properties 的 Topic Alias Maximum（0x22，0..65535，0 表示
 /// 不接受任何服务端发来的别名）。3.1.1（level 4）带该属性会在编码时 abort；
 /// 默认 None 与旧输出逐字节相同。
@@ -167,6 +183,8 @@ pub fn encode_connect(pkt : ConnectPacket) -> Array[Int32] {
 ///   设置 `will_properties` 时写白名单属性（0.7.6 M5.3 第四段）；
 /// - 设置 `request_response_information` 时在 CONNECT Properties 写 0x19 属性
 ///   （0.7.8 M5.3 第六段）；
+/// - 设置 `request_problem_information` 时在 CONNECT Properties 写 0x17 属性
+///   （0.7.16 M5.3 第十段，顺序接在既有属性之后）；
 /// - 设置 `topic_alias_maximum` 时在 CONNECT Properties 写 0x22 属性
 ///   （0.7.10 M5.3 第八段）；
 /// - 设置 `receive_maximum` / `maximum_packet_size` 时写 0x21 / 0x27 属性
@@ -206,6 +224,11 @@ fn encode_connect_impl(
     match pkt.request_response_information {
       Some(_) =>
         abort("mqtt: request response information requires MQTT 5.0 level 5")
+      None => ()
+    }
+    match pkt.request_problem_information {
+      Some(_) =>
+        abort("mqtt: request problem information requires MQTT 5.0 level 5")
       None => ()
     }
     match pkt.topic_alias_maximum {
@@ -325,6 +348,17 @@ fn encode_connect_impl(
     match pkt.maximum_packet_size {
       Some(v) =>
         match encode_maximum_packet_size(v) {
+          Ok(raw) =>
+            for b in raw {
+              props.push_byte(b)
+            }
+          Err(e) => abort("mqtt: " + e)
+        }
+      None => ()
+    }
+    match pkt.request_problem_information {
+      Some(v) =>
+        match encode_request_problem_information(v) {
           Ok(raw) =>
             for b in raw {
               props.push_byte(b)
@@ -567,6 +601,7 @@ test "encode_connect with auth and will" {
     will_retain: true,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    request_problem_information: None,
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
@@ -594,6 +629,7 @@ test "encode_connect will topic message qos and retain flags" {
     will_retain: true,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    request_problem_information: None,
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
@@ -659,6 +695,7 @@ test "encode_connect empty will message encodes zero-length payload" {
     will_retain: false,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    request_problem_information: None,
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,
@@ -750,6 +787,7 @@ test "encode_connect username without password" {
     will_retain: false,
     will_properties: WillProperties::new(),
     request_response_information: None,
+    request_problem_information: None,
     topic_alias_maximum: None,
     receive_maximum: None,
     maximum_packet_size: None,

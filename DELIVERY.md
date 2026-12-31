@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.15
+moon add Duckweed/moon-mqtt@0.7.16
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 445/445，Wasm 371/371，JavaScript 与 Wasm-GC 各 360/360。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 451/451，Wasm 377/377，JavaScript 与 Wasm-GC 各 366/366。
 
 ## 验证本地 WebSocket 链路
 
@@ -108,6 +108,25 @@ python scripts/check_mqtt5_flow_control.py
 
 脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_flow_control`：双方 5.0 CONNECT 带 Receive Maximum（0x21）与 Maximum Packet Size（0x27），CONNACK 属性段 11 字节 `22000a27001e8480210014` 解析出 0x21=20、0x27=2000000，harness 独立解析 `props_hex` 并与客户端 `decode_connack_flow_control` 打印一致；订阅方本端 Receive Maximum=1 时 broker 只向订阅方发第 1 条 QoS1，第 2/3 条等 PUBACK 才发（`INFLIGHT_WINDOW timeout_ms=500 frames_before_ack=1 server_exceeded=false`、`SERVER_INFLIGHT observed_max_unacked=1 limit=1`），本地守卫对第二条给出 0x93 拒绝（`INBOUND_GUARD local_receive_maximum=1 unacked=1 second_rejected=true reason_has_0x93=true`）；发布方构造 `size=2000138` > `limit=2000000` 的 PUBLISH 被 `plan_outgoing_publish` 拒发（`OVERSIZE_REJECT ... rejected=true`），broker `-v` 日志没有该主题，随后小 QoS0 仍可发。本机摘要行 `MQTT5_FLOW_CONTROL executed=28 passed=28 failed=0`，退出码 0，证据见 `docs/evidence/2026-12-18-flow-control/`。规范条款按 §3.1.2.11.3（CONNECT 0x21）/ §3.1.2.11.4（CONNECT 0x27）/ §3.2.2.3.3、§3.2.2.3.6（CONNACK 0x21/0x27）/ §3.3.4（0x93）/ §4.9 原文核对；未向真实 broker 构造超发 0x93 或超限 0x95 断连（合规 broker 未超发、客户端侧已拒发），由白盒 `protocol/flow_control_test.mbt`（9 条）覆盖。
 
+## 验证 MQTT 5.0 Request Problem Information（M5.3 第十段，0.7.16）
+
+```sh
+python scripts/check_mqtt5_request_problem_information.py
+```
+
+脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑
+`examples/live_mqtt5_request_problem_information`：订阅方 5.0 CONNECT 携带
+Request Problem Information=0（0x17），发布方携带 0x17=1，双方 CONNACK 均被接受并协商
+level 5，订阅 `moon/mqtt5/rpi/#` 后完成一次 QoS1 PUBLISH/PUBACK 往返；本机摘要行
+`MQTT5_REQUEST_PROBLEM_INFO executed=18 passed=18 failed=0`，退出码 0，证据
+`docs/evidence/2026-12-31-request-problem-information/`。规范按 §3.1.2.11.7 原文核对：
+Byte 0/1、重复或非 0/1 是 Protocol Error、缺席默认 1；0 值（Server 对 PUBLISH/
+CONNACK/DISCONNECT 之外的报文 MUST NOT 发 Reason String/User Property，客户端收到按
+0x82 断连）只写注释与文档口径。边界如实记录：真实链路只证明 Mosquitto 2.1.4 接受
+0x17=0/1 的 CONNECT 并完成 QoS1 往返，broker 是否按 0 值抑制 Reason String/User
+Property 不可观测，未宣称已覆盖；白盒 `protocol/request_problem_information_test.mbt`
+（6 条）覆盖 0/1/非法值/缺省默认 1。
+
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
 ```sh
@@ -134,9 +153,10 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 证据 `docs/evidence/2026-12-19-browser-manual-publish/`（`screenshot.png` /
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
-库代码、协议属性、编码字节与白盒测试数未改（Native 445/445，Wasm 371/371，
-JavaScript 与 Wasm-GC 各 360/360）；CI 的 `mosquitto-interop` job 2000 条 QoS 1 轻量
-冒烟保持（只断言退出码 0 且吞吐 > 0，不做绝对门槛比较）。
+库代码、协议属性、编码字节与白盒测试数在该版本未改（当前 0.7.16 实测 Native
+451/451，Wasm 377/377，JavaScript 与 Wasm-GC 各 366/366）；CI 的
+`mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
+不做绝对门槛比较）。
 
 ## TLS 与双向 TLS 状态
 

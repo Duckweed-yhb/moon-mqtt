@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.16] - 2026-12-31
+
+**为什么发这一版**：CI 各 job 的 Python 依赖写死且不一致；M5.3 下一段 CONNECT 属性 Request Problem Information（0x17）待补。本版统一 CI 依赖安装到 `scripts/requirements-interop.txt`，落地 M5.3 第十段（白盒 + 真实 Mosquitto 2.1.4 CONNECT 0x17=0/1 接受与 QoS1 往返），不改 3.1.1 默认行为与既有公开签名，不改 12 个 CI job 既有断言。
+
+### 新增与变更
+
+- **CI 依赖统一**：`.github/workflows/ci.yml` 中 Mosquitto interop job 的 `python3 -m pip install paho-mqtt==2.1.0` 改为 `python3 -m pip install -r scripts/requirements-interop.txt`；三个 TLS/mTLS job 的 `python -m pip install cryptography` 也统一改为 `-r scripts/requirements-interop.txt`（文件内 `paho-mqtt==2.1.0` 与未固定版本的 `cryptography` 与原来安装口径一致；TLS job 多装纯 Python 的 paho-mqtt 不影响其 harness）。`scripts/requirements-interop.txt` 注释同步。
+- **M5.3 第十段 Request Problem Information（CONNECT 0x17）**：新增 `protocol/request_problem_information.mbt`（按 §3.1.2.11.7：Byte 0/1，重复或非 0/1 Protocol Error，缺席默认 1；`encode_request_problem_information` / `decode_request_problem_information` / `decode_connect_request_problem_information` / `request_problem_information_default` / `request_problem_information_effective`）。0 值语义（Server 对 PUBLISH/CONNACK/DISCONNECT 之外报文 MUST NOT 发 Reason String/User Property，客户端收到按 0x82 断连）只写注释与文档口径，不改 3.1.1 路径。`ConnectPacket` 增加 `request_problem_information : Int32?` 与 `with_request_problem_information(value)`，`encode_connect_at_level(…,5)` 在既有属性之后可选写 `0x17 0x00/0x01`（默认 None 与 0.7.15 逐字节相同，level 4 带该属性 abort）。白盒 6 条（`protocol/request_problem_information_test.mbt`），四后端测试数 native 451 / wasm 377 / wasm-gc 366 / js 366。
+  - 真实链路：新增 `examples/live_mqtt5_request_problem_information` + `scripts/check_mqtt5_request_problem_information.py`，真实 Mosquitto 2.1.4 上订阅方 5.0 CONNECT 带 0x17=0、发布方带 0x17=1，两边 CONNACK 接受并完成一次 QoS1 PUBLISH/PUBACK 往返，`MQTT5_REQUEST_PROBLEM_INFO executed=18 passed=18 failed=0`，证据 `docs/evidence/2026-12-31-request-problem-information/`；CI `mqtt5-interop` 增加对应 build 与 step（`grep -qF --` 精确摘要行）。边界如实写明：真实链路只证明 0x17=0/1 的 CONNECT 被 Mosquitto 2.1.4 接受并完成 QoS1 往返；broker 是否按 0 值抑制 Reason String/User Property 不可观测，未宣称已覆盖（示例打印 `BOUNDARY broker_problem_info_suppression=not-observable`）。
+- 文档同步：ROADMAP（M5.3 第十段与台账/已完成）、`docs/MQTT5_SCOPE.md`、`docs/MQTT5_COVERAGE.md`、`README.md` / `README_EN.md`（版本、能力表、M5.3 边界）、`DELIVERY.md`、`CONTRIBUTION.md` 更新到 0.7.16 与真实测试数。
+
+### 边界
+
+- 未改 MQTT 3.1.1 默认行为与既有公开函数签名；未加 0x17 之外的属性语义；未推 M5.3 其余项；未改 12 个 CI job 既有断言；申报书/参赛材料未动。
+- 0 值抑制 broker 行为的边界如上；不把白盒或 CONNECT 被接受写成 broker 已抑制。
+
 ## [0.7.15] - 2026-12-19
 
 **为什么发这一版**：0.7.14 的同机 Paho 对照只有 QoS1 单档，QoS0/QoS2 与 MoonBit 的对应档位没有同机同算例并列；同时 0.7.13 及以前的吞吐数字仍容易被误引用。本版只扩对照脚本与文档、标注旧数字不可引用，不加协议属性、不推 M5.3、不改 12 个 CI job 断言，库代码与白盒测试数不变。

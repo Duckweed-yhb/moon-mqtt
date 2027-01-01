@@ -79,6 +79,17 @@ pub fn ConnectPacket::with_clean_session(
 }
 
 ///|
+/// 设置 Client Identifier（ClientID）。用于 MQTT 5.0 CONNACK 返回 Assigned
+/// Client Identifier（0x12）后重建后续重连的 CONNECT（见
+/// `session/connack_params_v5.mbt`）；默认与旧输出逐字节不变。
+pub fn ConnectPacket::with_client_id(
+  self : ConnectPacket,
+  value : String,
+) -> ConnectPacket {
+  { ..self, client_id: value, }
+}
+
+///|
 /// 设置用户名密码（两者必须同时给或同时 None）。
 pub fn ConnectPacket::with_auth(
   self : ConnectPacket,

@@ -1,0 +1,16 @@
+///|
+/// examples/live_mqtt5_connack_params — MQTT 5.0 CONNACK 服务端分配 / 下发
+/// 连接参数（M5.3 第十四段）真实 Mosquitto 2.1.4 探针：
+/// 空 ClientID → Assigned Client Identifier 0x12 → 重连使用分配值；
+/// Server Keep Alive 0x13 覆盖请求值并在重连沿用生效值。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/session",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

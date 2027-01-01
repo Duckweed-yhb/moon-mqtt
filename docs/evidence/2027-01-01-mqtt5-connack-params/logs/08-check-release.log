@@ -1,0 +1,7 @@
+CMD: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-release.ps1
+EXIT: 0
+--- STDOUT ---
+release consistency OK: Duckweed/moon-mqtt@0.7.23 [README.md, README_EN.md]
+
+--- STDERR ---
+

@@ -2,20 +2,20 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.7.24] - 2027-01-01
 
-**季度收口与 M5.3 第十四段小切片（2027-01-01，未发布；建议下一版号 0.7.24）**：0.7.23 已发布快照与 3.1.1 默认路径/协议字节不变；在季度收口文档、验收证据与 harness 跨平台兼容修复之外，新增 MQTT 5.0 CONNACK 服务端分配/下发连接参数（Assigned Client Identifier 0x12 / Server Keep Alive 0x13）垂直切片。
+**季度收口与 M5.3 第十四段小切片（2027-01-01）**：0.7.23 已发布快照与 3.1.1 默认路径/协议字节不变；在季度收口文档、验收证据与 harness 跨平台兼容修复之外，新增 MQTT 5.0 CONNACK 服务端分配/下发连接参数（Assigned Client Identifier 0x12 / Server Keep Alive 0x13）垂直切片。
 
 ### 新增与修复
 
-- 新增 M5.3 第十四段 MQTT 5.0 CONNACK 服务端分配/下发连接参数（未发布 HEAD）：
+- 新增 M5.3 第十四段 MQTT 5.0 CONNACK 服务端分配/下发连接参数（0.7.24）：
   - `protocol/connack_assignment_v5.mbt`：按 §3.2.2.3.7 / §3.2.2.3.14 实现 Assigned Client Identifier（0x12，UTF-8 Encoded String，空串/重复/截断/非法 UTF-8/NUL 精确错误）与 Server Keep Alive（0x13，Two Byte Integer 0..65535，越界/重复/截断精确错误）编解码；`ConnackAssignmentV5Properties`、`encode_connack_assignment_properties` / `decode_connack_assignment_properties`（严格只认 0x12/0x13）、`decode_connack_assignment_mixed`（混合 CONNACK 属性段跳过本仓已实现的 0x11/0x19/0x21/0x22/0x27，不猜其它 id）、`decode_connack_assignment_frame`；`protocol/connect.mbt` 增加 `ConnectPacket::with_client_id` 增量方法（默认与旧输出逐字节不变）。
   - `session/connack_params_v5.mbt`：`ConnectParamsV5Session`（`AwaitingConnack` / `Ready` / `Rejected`）把 0x12/0x13 落成连接参数语义——空 ClientID 连接的接受 CONNACK 必须带非空 0x12 并采纳为当前 Client Identifier，`reconnect_packet` 构造的重连 CONNECT 使用分配值；Server Keep Alive 覆盖本次请求值并暴露 `effective_keep_alive` / `ping_due_ms`（与 `core/keep_alive.mbt` 半周期阈值一致），重连沿用生效值；缺失 0x12、非空 ClientID 收到 0x12、拒绝 CONNACK 携带 0x12/0x13、阶段错误与畸形帧精确拒绝且不污染状态。
   - 白盒 9 条（四后端）：`protocol/connack_assignment_v5_test.mbt` 5 条 + `session/connack_params_v5_test.mbt` 4 条；四后端测试数 native 512 / wasm 438 / wasm-gc 427 / js 429（0.7.23 已发布快照仍为 503/429/418/420）。
   - 真实链路：新增 `examples/live_mqtt5_connack_params` 与 `scripts/check_mqtt5_connack_params.py`（真实 **Mosquitto 2.1.4**，`max_keepalive 10`，不使用桩）：空 ClientID（Clean Start=1）+ Keep Alive=60 的 5.0 CONNECT 收到 Assigned Client Identifier（`auto-...`）与 Server Keep Alive=10；重连以分配 ClientID 与生效 Keep Alive=10 建立（broker `-v` 日志两次同一分配 ID，`k60`→`k10`），第二次 CONNACK 不再带 0x12/0x13；23 项检查 `MQTT5_CONNACK_PARAMS executed=23 passed=23 failed=0`，证据 `docs/evidence/2027-01-01-mqtt5-connack-params/`；CI `mqtt5-interop` 增加 build/run/grep step 与 failure artifact `/tmp/mqtt5-connack-params.log`。
 - 新增季度最终验收证据 `docs/evidence/2027-01-quarter-final/`（`README.md`、`00-summary.txt`、`logs/01–36`）：2027-01-01 本机复跑 `moon fmt --check`、`moon check --target all --deny-warn`、四后端 `moon test`（503/429/418/420）、3.1.1 真实互操作（`MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4 skipped=0`、`WEBSOCKET_INTEROP executed=1 ws=1`、CLI loopback、codec baseline）、15 个 MQTT 5.0 harness、async 两项、TLS/mTLS 探针与 Mosquitto mqtts 互操作、browser E2E、`check-release.ps1` 与干净目录 `moon add Duckweed/moon-mqtt@0.7.23` + `moon check`；Windows 上 `SIGNAL_GRACEFUL_EXIT` 与真实控制台 Ctrl+C 如实记为 SKIP/已知限制。
 - `scripts/check_mosquitto_interop.py`：`current_user()` / `verify_writable()` / `_proc_uid_gid()` 改用 `_process_uid()` / `_process_gid()` 兼容回退（无 `os.getuid()` 的平台如 Windows 返回 0，POSIX 输出与行为不变），使 3.1.1 完整 19/19 场景可在 Windows 本地复跑（修复前前 18 个 PASS 后在 R2-C 持久化目录准备阶段因 `AttributeError: os.getuid` 退出）；断言未放宽。
-- 文档校准：`docs/QUARTERLY-2026-11_2027-01.md` 以 git 实测刷新基线（`350f772`，58 提交；tag `v0.3.3`=`1520b577`，57 提交）与 0.7.23 已发布快照（`951b554`，333 提交，503/429/418/420，Release 505362091，CI run 52968329823 12/12），补齐季末验收结果、Proposal 逐项对照、建议快照与已知限制，并把 0.7.23 之后的未发布 HEAD 改动单列；`README.md` / `README_EN.md` 补齐 0.7.23 AUTH 边界与 CI 矩阵口径；`ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/INTEROPERABILITY.md`、`DELIVERY.md` 同步过时版本/测试数/MQTT 5.0 与 CLI TLS 状态。已发布版本 CHANGELOG 段未改。
+- 文档校准：`docs/QUARTERLY-2026-11_2027-01.md` 以 git 实测刷新基线（`350f772`，58 提交；tag `v0.3.3`=`1520b577`，57 提交）与 0.7.23 已发布快照（`951b554`，333 提交，503/429/418/420，Release 505362091，CI run 52968329823 12/12），补齐季末验收结果、Proposal 逐项对照、建议快照与已知限制，并把 0.7.23 之后的0.7.24 改动单列；`README.md` / `README_EN.md` 补齐 0.7.23 AUTH 边界与 CI 矩阵口径；`ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/INTEROPERABILITY.md`、`DELIVERY.md` 同步过时版本/测试数/MQTT 5.0 与 CLI TLS 状态。已发布版本 CHANGELOG 段未改。
 
 ### 边界
 

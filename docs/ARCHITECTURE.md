@@ -27,7 +27,7 @@ moon-mqtt 由七个包组成：四个纯计算包、一个 js 宿主包、两个
 - `topic.mbt`：topic filter 匹配（`+` / `#`）
 - `decode.mbt`：统一入站分发 `decode_packet`
 - `bytes_util.mbt`：字节读写辅助
-- M5.x 的 5.0 显式模块（不接入 3.1.1 默认路径）：`session_expiry.mbt`、`subscribe_options.mbt`、`subscription_identifier.mbt`、`will_properties.mbt`、`message_expiry.mbt`、`request_response.mbt`、`publish_properties.mbt`、`topic_alias.mbt`、`flow_control.mbt`、`request_problem_information.mbt`、`qos2_v5.mbt`、`unsubscribe_v5.mbt`、`auth_v5.mbt`、`connack_assignment_v5.mbt`（未发布 HEAD）
+- M5.x 的 5.0 显式模块（不接入 3.1.1 默认路径）：`session_expiry.mbt`、`subscribe_options.mbt`、`subscription_identifier.mbt`、`will_properties.mbt`、`message_expiry.mbt`、`request_response.mbt`、`publish_properties.mbt`、`topic_alias.mbt`、`flow_control.mbt`、`request_problem_information.mbt`、`qos2_v5.mbt`、`unsubscribe_v5.mbt`、`auth_v5.mbt`、`connack_assignment_v5.mbt`（0.7.24）
 
 ### `session/`（纯计算，四后端）
 
@@ -171,4 +171,4 @@ broker ──WebSocket──► JS onmessage
 | `examples/browser-demo` | - | - | ✅ | - |
 | `examples/ws-spike` | - | - | ✅ | - |
 
-四后端测试全绿（2027-01-01 季度验收复跑，0.7.23 已发布快照）：native 503/503、wasm 429/429、wasm-gc 418/418、js 420/420；未发布 HEAD（建议 0.7.24，新增 M5.3 第十四段 9 条白盒）为 native 512/512、wasm 438/438、wasm-gc 427/427、js 429/429；`moon fmt --check` 与 `moon check --target all --deny-warn` 四后端 0 警告，CI 同口径。证据 `docs/evidence/2027-01-quarter-final/` 与 `docs/evidence/2027-01-01-mqtt5-connack-params/`。0.7.1–0.7.23 与未发布 HEAD 落地的 M5.x 显式 5.0 模块（`protocol/session_expiry.mbt`、`protocol/will_properties.mbt`、`protocol/qos2_v5.mbt`、`protocol/unsubscribe_v5.mbt`、`protocol/auth_v5.mbt`、`protocol/connack_assignment_v5.mbt`、`session/qos2_v5.mbt`、`session/auth_v5.mbt`、`session/connack_params_v5.mbt` 等）只在显式 level 5 入口使用，不接入 3.1.1 默认路径；纯计算层和 JSON 快照编解码四后端可测，`browser/` 与两个浏览器示例只编 js，`transport/`、`client/` 与原子文件存储只编 native。
+四后端测试全绿（2027-01-01 季度验收复跑，0.7.23 已发布快照）：native 503/503、wasm 429/429、wasm-gc 418/418、js 420/420；0.7.24（新增 M5.3 第十四段 9 条白盒）为 native 512/512、wasm 438/438、wasm-gc 427/427、js 429/429；`moon fmt --check` 与 `moon check --target all --deny-warn` 四后端 0 警告，CI 同口径。证据 `docs/evidence/2027-01-quarter-final/` 与 `docs/evidence/2027-01-01-mqtt5-connack-params/`。0.7.1–0.7.23 与 0.7.24 落地的 M5.x 显式 5.0 模块（`protocol/session_expiry.mbt`、`protocol/will_properties.mbt`、`protocol/qos2_v5.mbt`、`protocol/unsubscribe_v5.mbt`、`protocol/auth_v5.mbt`、`protocol/connack_assignment_v5.mbt`、`session/qos2_v5.mbt`、`session/auth_v5.mbt`、`session/connack_params_v5.mbt` 等）只在显式 level 5 入口使用，不接入 3.1.1 默认路径；纯计算层和 JSON 快照编解码四后端可测，`browser/` 与两个浏览器示例只编 js，`transport/`、`client/` 与原子文件存储只编 native。

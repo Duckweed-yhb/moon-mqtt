@@ -1,6 +1,6 @@
 date=2027-01-01
 repo=E:/future/yhb/01-北冥/08-竞赛/MoonBit-Hackathon/2026-10/moon-mqtt
-note=baseline/published snapshot is 0.7.23 = 951b554c65e451190d5a35acc5f2ed329c5dfffd; logs 09-mosquitto-interop and 10-websocket-interop were run with the Windows harness compatibility fix later committed in a84922e (script-only change; library code remained 951b554); all other logs (01-08 and 11-36) were run on library code 951b554 (working tree at that time had no library-code changes beyond the baseline)
+note=baseline/published snapshot is 0.7.23 = 951b554c65e451190d5a35acc5f2ed329c5dfffd; log 09-mosquitto-interop was run after the Windows harness compatibility fix later committed in a84922e (script-only change to scripts/check_mosquitto_interop.py; library code remained 951b554); log 10-websocket-interop was not affected by that fix and was rerun only with Mosquitto added to PATH; all other logs (01-08 and 11-36) were run on library code 951b554 (working tree at that time had no library-code changes beyond the baseline)
 commit=951b554c65e451190d5a35acc5f2ed329c5dfffd (v0.7.23; baseline/published snapshot)
 os=Microsoft Windows NT 10.0.22631.0
 tool.moon=0.1.20261207 (454d7df 2026-12-07)

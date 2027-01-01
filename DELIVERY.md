@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.23
+moon add Duckweed/moon-mqtt@0.7.24
 ```
 
 ## 从源码复现
@@ -247,7 +247,7 @@ python scripts/check_mqtt5_auth.py
 
 真实链路：`scripts/check_mqtt5_auth.py` 起真实 Mosquitto 2.1.4（不用桩）跑 `examples/live_mqtt5_auth`，CONNECT 携带 Authentication Method 0x15 / Data 0x16 时 broker 默认返回 CONNACK 0x8C Bad authentication method 并断连（原始帧 `2003008c00`，broker 日志 `(0, 140)` / `bad AUTH method`），示例如实打印 `MOSQUITTO_REJECT reason=0x8c bad_authentication_method`，不伪造成功。完整 AUTH 0x18→0x18→CONNACK 0x00 与 AUTH 0x19→0x18→0x18→AUTH 0x00 交换由 `scripts/stub_broker_311.py --v5-auth` 测试夹具验证（**桩不是可互操作对端**），摘要 `MQTT5_AUTH executed=38 passed=38 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-auth/`。CI `mqtt5-interop` 增加 `moon build examples/live_mqtt5_auth --target native`、运行脚本与 `grep -qF --` 摘要行 step，failure artifact 加入 `/tmp/mqtt5-auth.log`。
 
-## 验证 MQTT 5.0 Assigned Client Identifier / Server Keep Alive（M5.3 第十四段，Unreleased，建议 0.7.24）
+## 验证 MQTT 5.0 Assigned Client Identifier / Server Keep Alive（M5.3 第十四段，0.7.24）
 
 ```sh
 python scripts/check_mqtt5_connack_params.py
@@ -282,7 +282,7 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
 库代码与协议属性、编码字节未改；已发布 0.7.23 实测 Native
-503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；未发布 HEAD（建议 0.7.24）四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），为 Native 512/512、Wasm 438/438、JavaScript 429/429、Wasm-GC 427/427（0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查，0.7.22 四后端各加 12 条 core + async 重连边界白盒、js 另加 2 条 browser 白盒，0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 + session 4），未发布 HEAD 四后端各加 9 条 CONNACK 0x12/0x13 白盒（protocol 5 + session 4））；CI 的
+503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），为 Native 512/512、Wasm 438/438、JavaScript 429/429、Wasm-GC 427/427（0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查，0.7.22 四后端各加 12 条 core + async 重连边界白盒、js 另加 2 条 browser 白盒，0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 + session 4），0.7.24 四后端各加 9 条 CONNACK 0x12/0x13 白盒（protocol 5 + session 4））；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

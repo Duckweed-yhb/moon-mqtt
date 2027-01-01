@@ -2,7 +2,7 @@
 
 - 日期：2027-01-01（本机 Windows 11，`Microsoft Windows NT 10.0.22631.0`）
 - 仓库：`E:\future\yhb\01-北冥\08-竞赛\MoonBit-Hackathon\2026-10\moon-mqtt`
-- 被测提交：`v0.7.23` = `951b554c65e451190d5a35acc5f2ed329c5dfffd`（`main` 与 `v0.7.23` 同点）；本目录日志 01–36 采集时库代码为 `951b554`（已发布 0.7.23 快照），其中 09 mosquitto-interop、10 websocket-interop 使用后来提交为 `a84922e` 的 harness Windows 兼容修复后运行（仅脚本修复，库代码仍 `951b554`）；M5.3 第十四段切片在本目录采集之后落地（见 `docs/evidence/2027-01-01-mqtt5-connack-params/`），`moon.mod` 版本仍为 0.7.23；本目录表格中的 503/429/418/420 是已发布 0.7.23 快照数字，未发布 HEAD 加 9 条白盒后为 512/438/427/429
+- 被测提交：`v0.7.23` = `951b554c65e451190d5a35acc5f2ed329c5dfffd`（`main` 与 `v0.7.23` 同点）；本目录日志 01–36 采集时库代码为 `951b554`（已发布 0.7.23 快照），其中 09 mosquitto-interop 使用后来提交为 `a84922e` 的 harness Windows 兼容修复（仅 `scripts/check_mosquitto_interop.py`，库代码仍 `951b554`）后运行；10 websocket-interop 未受该修复影响，仅补 Mosquitto PATH 后重跑；M5.3 第十四段切片在本目录采集之后落地（见 `docs/evidence/2027-01-01-mqtt5-connack-params/`），采集当时 `moon.mod` 版本仍为 0.7.23，该切片已随 0.7.24 发布；本目录表格中的 503/429/418/420 是已发布 0.7.23 快照数字，0.7.24 加 9 条白盒后为 512/438/427/429
 - 工具版本：
   - MoonBit `moon 0.1.20261207 (454d7df 2026-12-07)`
   - Python `3.13.5`

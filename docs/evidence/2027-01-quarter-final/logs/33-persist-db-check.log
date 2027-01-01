@@ -1,0 +1,11 @@
+CMD: python scripts/test_persist_db_check.py
+EXIT: 0
+--- STDOUT ---
+
+--- STDERR ---
+..s....s
+----------------------------------------------------------------------
+Ran 8 tests in 0.034s
+
+OK (skipped=2)
+

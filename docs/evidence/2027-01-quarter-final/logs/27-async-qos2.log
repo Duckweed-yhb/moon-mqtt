@@ -1,0 +1,163 @@
+CMD: python scripts/check_async_qos2.py
+EXIT: 0
+--- STDOUT ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-async-qos2-ayd40lm_\moon-async-qos2-71892.conf
+PASS broker-started :: port=58046 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-async-qos2-sub-1798789493554 host=127.0.0.1:58046 level=4 clean_session=true
+WIRE_WRITE role=subscriber CONNECT
+WIRE_READ role=subscriber CONNACK
+CONNACK role=subscriber accepted=true session_present=false
+SUBSCRIBE role=subscriber filter=moon/async/qos2/# qos=2
+WIRE_WRITE role=subscriber SUBSCRIBE packet_id=1
+WIRE_READ role=subscriber SUBACK packet_id=1
+SUBACK role=subscriber accepted=true
+CONNECT role=publisher client_id=moon-async-qos2-pub-1798789493554 host=127.0.0.1:58046 level=4 clean_session=false
+WIRE_WRITE role=publisher CONNECT
+WIRE_READ role=publisher CONNACK
+CONNACK role=publisher accepted=true session_present=false
+PUBLISH_SENT role=publisher phase=normal topic=moon/async/qos2/data payload=async-qos2-ok qos=2
+WIRE_WRITE role=publisher PUBLISH qos=2 dup=false packet_id=1
+WIRE_READ role=publisher PUBREC packet_id=1
+WIRE_WRITE role=publisher PUBREL packet_id=1
+PUBREC_RECV role=publisher phase=normal
+PUBREL_SENT role=publisher phase=normal
+WIRE_READ role=publisher PUBCOMP packet_id=1
+PUBCOMP_RECV role=publisher phase=normal
+QOS2_NORMAL_PUBLISHER_COMPLETE
+WIRE_READ role=subscriber PUBLISH qos=2 dup=false packet_id=1
+WIRE_WRITE role=subscriber PUBREC packet_id=1
+PUBLISH_RECEIVED role=subscriber phase=normal topic=moon/async/qos2/data payload=async-qos2-ok qos=2
+PUBREC_SENT role=subscriber phase=normal
+WIRE_READ role=subscriber PUBREL packet_id=1
+WIRE_WRITE role=subscriber PUBCOMP packet_id=1
+PUBREL_RECV role=subscriber phase=normal
+PUBCOMP_SENT role=subscriber phase=normal
+QOS2_NORMAL_SUBSCRIBER_COMPLETE
+PUBLISH_SENT role=publisher phase=replay topic=moon/async/qos2/replay payload=async-qos2-replay qos=2
+WIRE_WRITE role=publisher PUBLISH qos=2 dup=false packet_id=2
+DISCONNECT_ABRUPT role=publisher phase=replay note=closed_tcp_before_pubrec
+RECONNECT role=publisher phase=replay attempt=1
+WIRE_WRITE role=publisher CONNECT
+WIRE_READ role=publisher CONNACK
+WIRE_WRITE role=publisher PUBLISH qos=2 dup=true packet_id=2
+CONNACK role=publisher phase=replay accepted=true session_present=true
+REPLAY_DUP_PUBLISH role=publisher phase=replay dup=true qos=2 packet_id=2
+WIRE_READ role=publisher PUBREC packet_id=2
+WIRE_WRITE role=publisher PUBREL packet_id=2
+PUBREC_RECV role=publisher phase=replay
+PUBREL_SENT role=publisher phase=replay
+WIRE_READ role=publisher PUBCOMP packet_id=2
+PUBCOMP_RECV role=publisher phase=replay
+QOS2_REPLAY_PUBLISHER_COMPLETE
+WIRE_READ role=subscriber PUBLISH qos=2 dup=false packet_id=2
+WIRE_WRITE role=subscriber PUBREC packet_id=2
+PUBLISH_RECEIVED role=subscriber phase=replay topic=moon/async/qos2/replay payload=async-qos2-replay qos=2
+PUBREC_SENT role=subscriber phase=replay
+WIRE_READ role=subscriber PUBREL packet_id=2
+WIRE_WRITE role=subscriber PUBCOMP packet_id=2
+PUBREL_RECV role=subscriber phase=replay
+PUBCOMP_SENT role=subscriber phase=replay
+QOS2_REPLAY_SUBSCRIBER_COMPLETE
+WIRE_WRITE role=subscriber DISCONNECT
+DISCONNECT role=subscriber
+WIRE_WRITE role=publisher DISCONNECT
+DISCONNECT role=publisher
+BOUNDARY broker_internal_qos2_state=not-observable note=only_wire_qos2_handshake_and_client_dup_replay_observed
+DONE async_qos2
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connect :: moon-async-qos2-sub-1798789493554
+PASS subscriber-connack
+PASS subscribe-qos2
+PASS suback-accepted
+PASS publisher-connect :: moon-async-qos2-pub-1798789493554
+PASS publisher-connack
+PASS normal-publish-sent
+PASS normal-publisher-pubrec
+PASS normal-publisher-pubrel
+PASS normal-publisher-pubcomp
+PASS normal-publisher-complete
+PASS normal-subscriber-received
+PASS normal-subscriber-pubrec
+PASS normal-subscriber-pubrel
+PASS normal-subscriber-pubcomp
+PASS normal-subscriber-complete
+PASS replay-publish-sent
+PASS abrupt-disconnect
+PASS publisher-reconnect
+PASS replay-connack-session-present
+PASS replay-dup-publish-line
+PASS replay-dup-wire-frame
+PASS replay-publisher-pubrec
+PASS replay-publisher-pubrel
+PASS replay-publisher-pubcomp
+PASS replay-publisher-complete
+PASS replay-subscriber-received
+PASS replay-subscriber-pubrec
+PASS replay-subscriber-pubrel
+PASS replay-subscriber-pubcomp
+PASS replay-subscriber-complete
+PASS disconnect-lines
+PASS boundary-line
+PASS done-line
+---- broker log (last 45 lines) ----
+broker: 1798789492: TLS support available.
+broker: 1798789492: TLS-PSK support available.
+broker: 1798789492: Websockets support available.
+broker: 1798789492: Opening ipv4 listen socket on port 58046.
+broker: 1798789492: mosquitto version 2.1.4 running
+broker: 1798789493: New connection from 127.0.0.1:58048 on port 58046.
+broker: 1798789493: New client connected from 127.0.0.1:58048 as moon-async-qos2-sub-1798789493554 (p4, c1, k60).
+broker: 1798789493: No will message specified.
+broker: 1798789493: Sending CONNACK to moon-async-qos2-sub-1798789493554 (0, 0)
+broker: 1798789493: Received SUBSCRIBE from moon-async-qos2-sub-1798789493554
+broker: 1798789493: 	moon/async/qos2/# (QoS 2)
+broker: 1798789493: moon-async-qos2-sub-1798789493554 2 moon/async/qos2/#
+broker: 1798789493: Sending SUBACK to moon-async-qos2-sub-1798789493554
+broker: 1798789493: New connection from 127.0.0.1:58049 on port 58046.
+broker: 1798789493: New client connected from 127.0.0.1:58049 as moon-async-qos2-pub-1798789493554 (p4, c0, k60).
+broker: 1798789493: No will message specified.
+broker: 1798789493: Sending CONNACK to moon-async-qos2-pub-1798789493554 (0, 0)
+broker: 1798789493: Received PUBLISH from moon-async-qos2-pub-1798789493554 (d0, q2, r0, m1, 'moon/async/qos2/data', ... (13 bytes))
+broker: 1798789493: Sending PUBREC to moon-async-qos2-pub-1798789493554 (m1, rc0)
+broker: 1798789493: Received PUBREL from moon-async-qos2-pub-1798789493554 (Mid: 1)
+broker: 1798789493: Sending PUBLISH to moon-async-qos2-sub-1798789493554 (d0, q2, r0, m1, 'moon/async/qos2/data', ... (13 bytes))
+broker: 1798789493: Sending PUBCOMP to moon-async-qos2-pub-1798789493554 (m1)
+broker: 1798789493: Received PUBREC from moon-async-qos2-sub-1798789493554 (Mid: 1)
+broker: 1798789493: Sending PUBREL to moon-async-qos2-sub-1798789493554 (m1)
+broker: 1798789493: Received PUBCOMP from moon-async-qos2-sub-1798789493554 (Mid: 1, RC:0)
+broker: 1798789493: Received PUBLISH from moon-async-qos2-pub-1798789493554 (d0, q2, r0, m2, 'moon/async/qos2/replay', ... (17 bytes))
+broker: 1798789493: Sending PUBREC to moon-async-qos2-pub-1798789493554 (m2, rc0)
+broker: 1798789493: Client moon-async-qos2-pub-1798789493554 [127.0.0.1:58049] disconnected: connection closed by client.
+broker: 1798789493: New connection from 127.0.0.1:58050 on port 58046.
+broker: 1798789493: Client moon-async-qos2-pub-1798789493554 [127.0.0.1:58049] disconnected: session taken over.
+broker: 1798789493: New client connected from 127.0.0.1:58050 as moon-async-qos2-pub-1798789493554 (p4, c0, k60).
+broker: 1798789493: No will message specified.
+broker: 1798789493: Sending CONNACK to moon-async-qos2-pub-1798789493554 (1, 0)
+broker: 1798789493: Received PUBLISH from moon-async-qos2-pub-1798789493554 (d1, q2, r0, m2, 'moon/async/qos2/replay', ... (17 bytes))
+broker: 1798789493: Sending PUBREC to moon-async-qos2-pub-1798789493554 (m2, rc0)
+broker: 1798789493: Received PUBREL from moon-async-qos2-pub-1798789493554 (Mid: 2)
+broker: 1798789493: Sending PUBLISH to moon-async-qos2-sub-1798789493554 (d0, q2, r0, m2, 'moon/async/qos2/replay', ... (17 bytes))
+broker: 1798789493: Sending PUBCOMP to moon-async-qos2-pub-1798789493554 (m2)
+broker: 1798789493: Received PUBREC from moon-async-qos2-sub-1798789493554 (Mid: 2)
+broker: 1798789493: Sending PUBREL to moon-async-qos2-sub-1798789493554 (m2)
+broker: 1798789493: Received PUBCOMP from moon-async-qos2-sub-1798789493554 (Mid: 2, RC:0)
+broker: 1798789493: Received DISCONNECT from moon-async-qos2-sub-1798789493554
+broker: 1798789493: Client moon-async-qos2-sub-1798789493554 [127.0.0.1:58048] disconnected.
+broker: 1798789493: Received DISCONNECT from moon-async-qos2-pub-1798789493554
+broker: 1798789493: Client moon-async-qos2-pub-1798789493554 [127.0.0.1:58050] disconnected.
+PASS broker-saw-subscriber :: moon-async-qos2-sub-1798789493554
+PASS broker-saw-publisher-reconnect :: moon-async-qos2-pub-1798789493554
+PASS broker-saw-subscribe-qos2
+PASS broker-saw-normal-publish
+PASS broker-saw-dup-replay-publish
+PASS broker-saw-subscriber-two-qos2-deliveries
+ASYNC_QOS2 executed=43 passed=43 failed=0
+
+--- STDERR ---
+

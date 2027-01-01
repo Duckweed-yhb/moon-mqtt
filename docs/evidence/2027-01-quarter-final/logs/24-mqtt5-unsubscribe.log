@@ -1,0 +1,90 @@
+CMD: python scripts/check_mqtt5_unsubscribe.py
+EXIT: 0
+--- STDOUT ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-unsub-vlj489i3\moon-mqtt5-unsub-83964.conf
+PASS broker-started :: port=50484 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-unsub-sub-1798789486996 host=127.0.0.1:50484 level=5
+CONNACK role=subscriber accepted=true props_bytes=11 props_hex=22000a27001e8480210014
+SUBSCRIBE filter=moon/mqtt5/unsubscribe/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-unsub-pub-1798789486996 host=127.0.0.1:50484 level=5
+CONNACK role=publisher accepted=true props_bytes=11 props_hex=22000a27001e8480210014
+PUBLISH_SENT phase=before topic=moon/mqtt5/unsubscribe/data payload=before-unsub qos=1 packet_id=1
+PUBACK_RECV role=publisher phase=before packet_id=1 reason=0x00 props_bytes=0
+RECV phase=before topic=moon/mqtt5/unsubscribe/data payload=before-unsub qos=1 props_bytes=0
+PUBACK_SENT role=subscriber phase=before packet_id=1
+UNSUBSCRIBE_SENT role=subscriber packet_id=2 filter=moon/mqtt5/unsubscribe/# user_properties=1
+UNSUBACK_RECV role=subscriber packet_id=2 reason=0x00 reason_codes=1 reason_string=absent user_properties=0
+PUBLISH_SENT phase=after topic=moon/mqtt5/unsubscribe/data payload=after-unsub qos=1 packet_id=2
+PUBACK_RECV role=publisher phase=after packet_id=2 reason=0x10 props_bytes=0
+NO_DELIVERY_AFTER_UNSUBSCRIBE timeout_ms=500 received=false
+UNSUBSCRIBE_SENT role=subscriber packet_id=3 filter=moon/mqtt5/unsubscribe/never-subscribed user_properties=0
+UNSUBACK_RECV role=subscriber packet_id=3 reason=0x11 reason_codes=1 reason_string=absent user_properties=0
+DISCONNECT level=5 reason=0x00
+BOUNDARY broker_internal_subscription_state=not-observable note=only_unsuback_reason_properties_and_post_unsubscribe_no_delivery_observed
+DONE mqtt5_unsubscribe
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connect-level5
+PASS publisher-connect-level5
+PASS subscriber-connack-accepted
+PASS publisher-connack-accepted
+PASS subscribe-qos1
+PASS before-publish-sent
+PASS before-publish-received
+PASS before-subscriber-puback-sent
+PASS before-publisher-puback-received
+PASS unsubscribe-success-sent
+PASS unsubscribe-success-unsuback-0x00
+PASS after-publish-sent
+PASS after-publisher-puback-received
+PASS no-delivery-after-unsubscribe
+PASS unsubscribe-missing-filter-sent
+PASS unsubscribe-missing-filter-unsuback-observed :: observed reason=0x11
+PASS disconnect-line
+PASS boundary-not-observable-declared
+PASS done-line
+---- broker log (last 30 lines) ----
+broker: 1798789487: New connection from 127.0.0.1:50486 on port 50484.
+broker: 1798789487: New client connected from 127.0.0.1:50486 as moon-mqtt5-unsub-sub-1798789486996 (p5, c1, k60).
+broker: 1798789487: No will message specified.
+broker: 1798789487: Sending CONNACK to moon-mqtt5-unsub-sub-1798789486996 (0, 0)
+broker: 1798789487: Received SUBSCRIBE from moon-mqtt5-unsub-sub-1798789486996
+broker: 1798789487: 	moon/mqtt5/unsubscribe/# (QoS 1)
+broker: 1798789487: moon-mqtt5-unsub-sub-1798789486996 1 moon/mqtt5/unsubscribe/#
+broker: 1798789487: Sending SUBACK to moon-mqtt5-unsub-sub-1798789486996
+broker: 1798789487: New connection from 127.0.0.1:50487 on port 50484.
+broker: 1798789487: New client connected from 127.0.0.1:50487 as moon-mqtt5-unsub-pub-1798789486996 (p5, c1, k60).
+broker: 1798789487: No will message specified.
+broker: 1798789487: Sending CONNACK to moon-mqtt5-unsub-pub-1798789486996 (0, 0)
+broker: 1798789487: Received PUBLISH from moon-mqtt5-unsub-pub-1798789486996 (d0, q1, r0, m1, 'moon/mqtt5/unsubscribe/data', ... (12 bytes))
+broker: 1798789487: Sending PUBLISH to moon-mqtt5-unsub-sub-1798789486996 (d0, q1, r0, m1, 'moon/mqtt5/unsubscribe/data', ... (12 bytes))
+broker: 1798789487: Sending PUBACK to moon-mqtt5-unsub-pub-1798789486996 (m1, rc0)
+broker: 1798789487: Received PUBACK from moon-mqtt5-unsub-sub-1798789486996 (Mid: 1, RC:0)
+broker: 1798789487: Received UNSUBSCRIBE from moon-mqtt5-unsub-sub-1798789486996
+broker: 1798789487: 	moon/mqtt5/unsubscribe/#
+broker: 1798789487: moon-mqtt5-unsub-sub-1798789486996 moon/mqtt5/unsubscribe/#
+broker: 1798789487: Sending UNSUBACK to moon-mqtt5-unsub-sub-1798789486996
+broker: 1798789487: Received PUBLISH from moon-mqtt5-unsub-pub-1798789486996 (d0, q1, r0, m2, 'moon/mqtt5/unsubscribe/data', ... (11 bytes))
+broker: 1798789487: Sending PUBACK to moon-mqtt5-unsub-pub-1798789486996 (m2, rc16)
+broker: 1798789487: Received UNSUBSCRIBE from moon-mqtt5-unsub-sub-1798789486996
+broker: 1798789487: 	moon/mqtt5/unsubscribe/never-subscribed
+broker: 1798789487: moon-mqtt5-unsub-sub-1798789486996 moon/mqtt5/unsubscribe/never-subscribed
+broker: 1798789487: Sending UNSUBACK to moon-mqtt5-unsub-sub-1798789486996
+broker: 1798789487: Received DISCONNECT from moon-mqtt5-unsub-pub-1798789486996
+broker: 1798789487: Client moon-mqtt5-unsub-pub-1798789486996 [127.0.0.1:50487] disconnected.
+broker: 1798789487: Received DISCONNECT from moon-mqtt5-unsub-sub-1798789486996
+broker: 1798789487: Client moon-mqtt5-unsub-sub-1798789486996 [127.0.0.1:50486] disconnected.
+PASS broker-saw-subscriber-p5 :: moon-mqtt5-unsub-sub-1798789486996
+PASS broker-saw-publisher-p5 :: moon-mqtt5-unsub-pub-1798789486996
+PASS broker-saw-two-qos1-publishes
+PASS broker-saw-unsubscribe
+PASS broker-saw-unsuback
+MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0
+
+--- STDERR ---
+

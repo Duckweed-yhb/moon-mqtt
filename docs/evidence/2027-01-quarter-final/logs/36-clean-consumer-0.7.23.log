@@ -1,0 +1,23 @@
+CMD: moon add Duckweed/moon-mqtt@0.7.23
+EXIT: 0
+
+Registry index updated successfully
+Using cached moonbitstack/moonzip@0.4.2
+Using cached moonbitstack/moonucd@0.2.2
+Using cached moonbitstack/moondate@0.2.2
+Using cached moonbitstack/moonseed@0.2.2
+Using cached moonbitstack/moonjson@0.5.2
+Using cached moonbitstack/moonvar@0.3.2
+Using cached moonbitstack/mooncrypt@0.5.3
+Using cached moonbitstack/moontls@0.10.5
+Using cached moonbitstack/moonknob@0.2.2
+Using cached moonbitstack/mooncred@0.8.2
+Using cached moonbitstack/moonbase@0.5.2
+Using cached moonbitlang/x@0.5.7
+Using cached Duckweed/moon-mqtt@0.7.23
+
+CMD: moon check
+EXIT: 0
+
+Finished. moon: no work to do
+

@@ -1,0 +1,23 @@
+CMD: python scripts/tls/run_mtls_probe.py
+EXIT: 0
+--- STDOUT ---
+[harness] mTLS broker ready on 127.0.0.1:18901
+[harness] moon run examples/mtls-probe --target native
+PASS good-client-cert :: handshake TLSv1.3 + CONNECT/CONNACK + SUBSCRIBE/SUBACK + PUBLISH/PUBACK + echo
+REJECT missing-client-cert :: mtls: 读取失败: certificate_required :: missing-client-cert rejected
+REJECT untrusted-client-cert :: mtls: 读取失败: unknown_ca :: untrusted-client-cert rejected
+REJECT mismatched-key :: mtls: 私钥与证书不匹配 :: mismatched-key rejected
+REJECT untrusted-server-ca :: mtls: 握手失败: unknown_ca :: untrusted-server-ca rejected
+mtls-probe: 5/5 scenarios passed
+
+[harness] probe rc=0 473 chars
+[harness] broker: 1 completed handshake(s), 3 rejection line(s)
+[harness]   handshake ok: version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384 client=commonName=moon-mqtt-client
+[harness]   handshake rejected: SSLError: [SSL: PEER_DID_NOT_RETURN_A_CERTIFICATE] peer did not return a certificate (_ssl.c:1028)
+[harness]   handshake rejected: SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1028)
+[harness]   handshake rejected: SSLError: [SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1028)
+MTLS_PROBE executed=5 passed=5
+[harness] mTLS acceptance passed
+
+--- STDERR ---
+

@@ -318,6 +318,17 @@ def drop_config(path: pathlib.Path, needs_sudo: bool) -> None:
         )
 
 
+def _process_uid() -> int:
+    """Current process uid; 0 on platforms without os.getuid (Windows)."""
+    getuid = getattr(os, "getuid", None)
+    return int(getuid()) if getuid is not None else 0
+
+
+def _process_gid() -> int:
+    getgid = getattr(os, "getgid", None)
+    return int(getgid()) if getgid is not None else 0
+
+
 def current_user() -> str:
     """broker 持久化目录的属主。runner 的 run step 不保证设置 USER，
     回落到真实 uid 的用户名，别把目录留成 root:700 让 broker 写不进去。"""
@@ -328,9 +339,9 @@ def current_user() -> str:
     try:
         import pwd
 
-        return pwd.getpwuid(os.getuid()).pw_name
+        return pwd.getpwuid(_process_uid()).pw_name
     except (ImportError, KeyError):
-        return str(os.getuid())
+        return str(_process_uid())
 
 
 TRAVERSAL_RESTORES: list[tuple[str, int]] = []
@@ -388,13 +399,13 @@ def verify_writable(path: pathlib.Path) -> bool:
             f"{p} {p.stat().st_mode & 0o777:03o}" for p in path.parents if p.exists()
         )
         print(
-            f"persist-probe writable=false uid={os.getuid()} dir={path} "
+            f"persist-probe writable=false uid={_process_uid()} dir={path} "
             f"error={errno_text(error)} ancestors: {parents}",
             flush=True,
         )
         return False
     print(
-        f"persist-probe writable=true uid={os.getuid()} dir={path}",
+        f"persist-probe writable=true uid={_process_uid()} dir={path}",
         flush=True,
     )
     return True
@@ -608,7 +619,7 @@ def _proc_uid_gid(pid: int) -> tuple[str, str]:
                 gid = parts[1] if len(parts) > 1 else "?"
         return uid, gid
     except OSError:
-        return str(os.getuid()), str(os.getgid())
+        return str(_process_uid()), str(_process_gid())
 
 
 def _path_access(path: pathlib.Path) -> str:

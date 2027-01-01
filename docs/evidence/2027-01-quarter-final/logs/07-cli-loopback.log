@@ -1,0 +1,13 @@
+CMD: python scripts/check_cli_loopback.py
+EXIT: 0
+--- STDOUT ---
+pub (127.0.0.1): verified CLI output and wire acknowledgements
+sub (127.0.0.1): verified CLI output and wire acknowledgements
+sub: reported EOF when peer closed after SUBACK
+pub (localhost): verified CLI output and wire acknowledgements
+pub (::1): verified CLI output and wire acknowledgements
+QoS2 reconnect: session_present=1 verified
+QoS2 reconnect: session_present=0 verified
+
+--- STDERR ---
+

@@ -170,4 +170,4 @@ broker ──WebSocket──► JS onmessage
 | `examples/browser-demo` | - | - | ✅ | - |
 | `examples/ws-spike` | - | - | ✅ | - |
 
-四后端测试全绿（2026-12-08）：wasm 223/223、wasm-gc 223/223、js 223/223、native 285/285；`moon check --deny-warn` 四个后端 0 警告，CI 同口径。纯计算层和 JSON 快照编解码四后端可测，`browser/` 与两个浏览器示例只编 js，`transport/`、`client/` 与原子文件存储只编 native。
+四后端测试全绿（2027-01-01 季度验收复跑，0.7.23 快照）：native 503/503、wasm 429/429、wasm-gc 418/418、js 420/420；`moon fmt --check` 与 `moon check --target all --deny-warn` 四后端 0 警告，CI 同口径。证据 `docs/evidence/2027-01-quarter-final/`。0.7.1–0.7.23 落地的 M5.x 显式 5.0 模块（`protocol/session_expiry.mbt`、`protocol/will_properties.mbt`、`protocol/qos2_v5.mbt`、`protocol/unsubscribe_v5.mbt`、`protocol/auth_v5.mbt`、`session/qos2_v5.mbt`、`session/auth_v5.mbt` 等）只在显式 level 5 入口使用，不接入 3.1.1 默认路径；纯计算层和 JSON 快照编解码四后端可测，`browser/` 与两个浏览器示例只编 js，`transport/`、`client/` 与原子文件存储只编 native。

@@ -1,0 +1,11 @@
+CMD: python scripts/check_codec_baseline.py
+EXIT: 0
+--- STDOUT ---
+Artifacts:
+  Duckweed/moon-mqtt/examples/codec_bench  native  E:\future\yhb\01-北冥\08-竞赛\MoonBit-Hackathon\2026-10\moon-mqtt\_build\native\debug\build\examples\codec_bench\codec_bench.exe
+codec baseline: PASS (20000 x 1KiB round trips, 1.922s, 10407 roundtrips/s)
+
+--- STDERR ---
+   Creating library E:\future\yhb\01-北冥\08-竞赛\MoonBit-Hackathon\2026-10\moon-mqtt\_build\native\debug\build\examples\codec_bench\codec_bench.lib and object E:\future\yhb\01-北冥\08-竞赛\MoonBit-Hackathon\2026-10\moon-mqtt\_build\native\debug\build\examples\codec_bench\codec_bench.exp
+Finished. moon: ran 4 tasks, now up to date
+

@@ -1,0 +1,47 @@
+date=2027-01-01
+repo=E:/future/yhb/01-北冥/08-竞赛/MoonBit-Hackathon/2026-10/moon-mqtt
+commit=951b554c65e451190d5a35acc5f2ed329c5dfffd (v0.7.23)
+os=Microsoft Windows NT 10.0.22631.0
+tool.moon=0.1.20261207 (454d7df 2026-12-07)
+tool.python=3.13.5
+tool.node=v22.23.2
+tool.mosquitto=2.1.4
+tool.powershell=5.1.22621.2506
+tool.git=2.51.1.windows.1
+01-fmt exit=0 PASS
+02-check-all exit=0 PASS
+03-test-native exit=0 Total tests: 503, passed: 503, failed: 0.
+04-test-wasm exit=0 Total tests: 429, passed: 429, failed: 0.
+05-test-wasm-gc exit=0 Total tests: 418, passed: 418, failed: 0.
+06-test-js exit=0 Total tests: 420, passed: 420, failed: 0.
+07-cli-loopback exit=0 PASS
+08-codec-baseline exit=0 PASS codec baseline: PASS (20000 x 1KiB round trips, 1.922s, 10407 roundtrips/s)
+09-mosquitto-interop exit=0 MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4 skipped=0
+10-websocket-interop exit=0 WEBSOCKET_INTEROP executed=1 ws=1
+11-mqtt5-interop exit=0 MQTT5_INTEROP executed=23 passed=23 failed=0
+12-mqtt5-fallback exit=0 MQTT5_FALLBACK executed=19 passed=19 failed=0
+13-mqtt5-session-expiry exit=0 MQTT5_SESSION_EXPIRY executed=17 passed=17 failed=0
+14-mqtt5-subscribe-options exit=0 MQTT5_SUBSCRIBE_OPTIONS executed=30 passed=30 failed=0
+15-mqtt5-subscription-identifier exit=0 MQTT5_SUBSCRIPTION_IDENTIFIER executed=28 passed=28 failed=0
+16-mqtt5-will-delay exit=0 MQTT5_WILL_DELAY executed=18 passed=18 failed=0
+17-mqtt5-message-expiry exit=0 MQTT5_MESSAGE_EXPIRY executed=15 passed=15 failed=0
+18-mqtt5-request-response exit=0 MQTT5_REQUEST_RESPONSE executed=17 passed=17 failed=0
+19-mqtt5-publish-properties exit=0 MQTT5_PUBLISH_PROPS executed=14 passed=14 failed=0
+20-mqtt5-topic-alias exit=0 MQTT5_TOPIC_ALIAS executed=20 passed=20 failed=0
+21-mqtt5-flow-control exit=0 MQTT5_FLOW_CONTROL executed=29 passed=29 skipped=0 failed=0
+22-mqtt5-request-problem-information exit=0 MQTT5_REQUEST_PROBLEM_INFO executed=18 passed=18 failed=0
+23-mqtt5-qos2 exit=0 MQTT5_QOS2 executed=37 passed=37 failed=0
+24-mqtt5-unsubscribe exit=0 MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0
+25-mqtt5-auth exit=0 MQTT5_AUTH executed=38 passed=38 failed=0
+26-async-pubsub exit=0 ASYNC_PUBSUB executed=17 passed=17 failed=0
+27-async-qos2 exit=0 ASYNC_QOS2 executed=43 passed=43 failed=0
+28-tls-probe exit=0 PASS tls-probe: 7/7 scenarios passed; negotiated TLSv1.3 / TLS_AES_256_GCM_SHA384
+29-mtls-probe exit=0 PASS MTLS_PROBE executed=5 passed=5; mtls-probe: 5/5 scenarios passed
+30-mosquitto-tls-interop exit=0 MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1
+31-browser-e2e exit=0 PASS browser E2E: PASS (local 127.0.0.1:58120; connect, subscribe, publish, reconnect, resubscribe, manual publish input)
+32-signal-graceful exit=0 SKIP SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-console-ctrlc
+33-persist-db-check exit=0 PASS (skipped=2) Ran 8 tests OK (skipped=2)
+34-windows-console-ctrlc exit=0 SKIP WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s
+35-check-release exit=0 release consistency OK: Duckweed/moon-mqtt@0.7.23 [README.md, README_EN.md]
+36-clean-consumer-0.7.23 exit=0 PASS moon add Duckweed/moon-mqtt@0.7.23 exit=0; moon check exit=0
+notes=09 and 10 first run failed only because mosquitto was not on PATH; rerun with C:/Program Files/mosquitto on PATH passed. 09 also required the Unreleased harness compatibility fix for absent os.getuid() on Windows; after it, 19/19 scenarios pass.

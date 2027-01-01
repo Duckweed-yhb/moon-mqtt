@@ -1,0 +1,9 @@
+CMD: moon test --target native
+EXIT: 0
+--- STDOUT ---
+[async] publish rejected: publish topic must not contain wildcards
+[async] subscribe rejected: '#' must be the last level of a filter
+Total tests: 503, passed: 503, failed: 0.
+
+--- STDERR ---
+

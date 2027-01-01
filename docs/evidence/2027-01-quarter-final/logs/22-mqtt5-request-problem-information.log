@@ -1,0 +1,69 @@
+CMD: python scripts/check_mqtt5_request_problem_information.py
+EXIT: 0
+--- STDOUT ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+broker config: C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-rpi-5dwjsy91\moon-mqtt5-rpi-81208.conf
+PASS broker-started :: port=50377 exit=None
+broker version: 2.1.4
+PASS broker-is-real-mosquitto :: version=2.1.4 (no stub broker is used)
+---- client stdout ----
+CONNECT role=subscriber client_id=moon-mqtt5-rpi-sub-1798789484105 host=127.0.0.1:50377 level=5 request_problem_information=0
+CONNACK role=subscriber accepted=true props_bytes=11 props_hex=22000a27001e8480210014
+SUBSCRIBE filter=moon/mqtt5/rpi/# packet_id=1 accepted=true
+CONNECT role=publisher client_id=moon-mqtt5-rpi-pub-1798789484105 host=127.0.0.1:50377 level=5 request_problem_information=1
+CONNACK role=publisher accepted=true props_bytes=11 props_hex=22000a27001e8480210014
+PUBLISH_SENT topic=moon/mqtt5/rpi/data payload=rpi-qos1 qos=1 packet_id=1
+PUBACK_SENT role=subscriber packet_id=1
+RECV topic=moon/mqtt5/rpi/data payload=rpi-qos1 qos=1 props_bytes=0
+PUBACK_RECEIVED role=publisher packet_id=1 reason=0x00 props_bytes=0
+DISCONNECT level=5 reason=0x00
+BOUNDARY broker_problem_info_suppression=not-observable note=only_connect_0x17_acceptance_and_qos1_roundtrip_verified
+DONE request_problem_information
+
+PASS client-exit-0 :: exit=0
+PASS subscriber-connect-0x17-0
+PASS publisher-connect-0x17-1
+PASS subscriber-connack-accepted
+PASS publisher-connack-accepted
+PASS subscriber-suback
+PASS publish-qos1-sent
+PASS recv-forwarded-qos1
+PASS subscriber-puback-sent
+PASS publisher-puback-received
+PASS disconnect-line
+PASS boundary-not-observable-declared
+PASS done-line
+---- broker log (last 25 lines) ----
+broker: 1798789483: TLS support available.
+broker: 1798789483: TLS-PSK support available.
+broker: 1798789483: Websockets support available.
+broker: 1798789483: Opening ipv4 listen socket on port 50377.
+broker: 1798789483: mosquitto version 2.1.4 running
+broker: 1798789484: New connection from 127.0.0.1:50379 on port 50377.
+broker: 1798789484: New client connected from 127.0.0.1:50379 as moon-mqtt5-rpi-sub-1798789484105 (p5, c1, k60).
+broker: 1798789484: No will message specified.
+broker: 1798789484: Sending CONNACK to moon-mqtt5-rpi-sub-1798789484105 (0, 0)
+broker: 1798789484: Received SUBSCRIBE from moon-mqtt5-rpi-sub-1798789484105
+broker: 1798789484: 	moon/mqtt5/rpi/# (QoS 1)
+broker: 1798789484: moon-mqtt5-rpi-sub-1798789484105 1 moon/mqtt5/rpi/#
+broker: 1798789484: Sending SUBACK to moon-mqtt5-rpi-sub-1798789484105
+broker: 1798789484: New connection from 127.0.0.1:50380 on port 50377.
+broker: 1798789484: New client connected from 127.0.0.1:50380 as moon-mqtt5-rpi-pub-1798789484105 (p5, c1, k60).
+broker: 1798789484: No will message specified.
+broker: 1798789484: Sending CONNACK to moon-mqtt5-rpi-pub-1798789484105 (0, 0)
+broker: 1798789484: Received PUBLISH from moon-mqtt5-rpi-pub-1798789484105 (d0, q1, r0, m1, 'moon/mqtt5/rpi/data', ... (8 bytes))
+broker: 1798789484: Sending PUBLISH to moon-mqtt5-rpi-sub-1798789484105 (d0, q1, r0, m1, 'moon/mqtt5/rpi/data', ... (8 bytes))
+broker: 1798789484: Sending PUBACK to moon-mqtt5-rpi-pub-1798789484105 (m1, rc0)
+broker: 1798789484: Received PUBACK from moon-mqtt5-rpi-sub-1798789484105 (Mid: 1, RC:0)
+broker: 1798789484: Received DISCONNECT from moon-mqtt5-rpi-pub-1798789484105
+broker: 1798789484: Client moon-mqtt5-rpi-pub-1798789484105 [127.0.0.1:50380] disconnected.
+broker: 1798789484: Received DISCONNECT from moon-mqtt5-rpi-sub-1798789484105
+broker: 1798789484: Client moon-mqtt5-rpi-sub-1798789484105 [127.0.0.1:50379] disconnected.
+PASS broker-saw-subscriber-p5 :: moon-mqtt5-rpi-sub-1798789484105
+PASS broker-saw-publisher-p5 :: moon-mqtt5-rpi-pub-1798789484105
+PASS broker-saw-topic
+MQTT5_REQUEST_PROBLEM_INFO executed=18 passed=18 failed=0
+
+--- STDERR ---
+

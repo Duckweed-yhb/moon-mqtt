@@ -1,0 +1,10 @@
+CMD: python scripts/check_windows_console_ctrlc.py
+EXIT: 0
+--- STDOUT ---
+[ctrlc] probe: attached-console CTRL_C_EVENT delivered=True
+[ctrlc] probe: 15 秒内未观察到取消（进程仍在运行，随后回收）——运行时没有把控制台事件映射到 is_being_cancelled()
+已知限制：Windows 真实控制台 Ctrl+C 未映射到运行时全局取消，Ctrl+C 后 CLI 不会自己退出（触发条件：Windows + native + 真实控制台）。
+WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped reason=runtime-no-cancellation-in-15s
+
+--- STDERR ---
+

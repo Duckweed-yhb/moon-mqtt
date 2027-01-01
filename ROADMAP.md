@@ -167,9 +167,9 @@
 
 ## 下一阶段（12 月起）
 
-### MQTT 5.0：分阶段 M5.1 → M5.3（M5.1/M5.2 已落地，M5.3 第三、四、五、六、七、八、九、十、十一、十二段已落地、其余待补，逐项状态见 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)）
+### MQTT 5.0：分阶段 M5.1 → M5.3（M5.1/M5.2 已落地，M5.3 第一至第十三段已落地、其余待补，逐项状态见 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)）
 
-下列仍未落地的 M5.3 条目在仓库里**没有实现代码**，对外不声明支持，状态一律是**待补（M5.3）**——分阶段里程碑，不是永久不做；M 号定义见上「里程碑编号」。已落地的 M5.1/M5.2 与 M5.3 第一、二、三、四、五、六、七、八、九、十、十一段覆盖版本协商、属性长度跳读/透传、0x11、订阅选项、0x0B / 14 条 reason code 白名单、Will Properties 六项白名单、PUBLISH 0x02 Message Expiry Interval、请求/响应属性（0x19/0x1A/0x08/0x09）、PUBLISH 侧 0x01/0x03/0x26、Topic Alias Maximum / Topic Alias（0x22/0x23）、Receive Maximum / Maximum Packet Size（0x21/0x27）、Request Problem Information（0x17）、5.0 路径 QoS 2（PUBREC/PUBREL/PUBCOMP 与 Qos2V5Session 状态机）与 UNSUBSCRIBE / UNSUBACK（M5.3 第十二段，0.7.18），其余 5.0 属性语义与原因码**仍未支持**。对接顺序与判据见
+下列仍未落地的 M5.3 条目在仓库里**没有实现代码**，对外不声明支持，状态一律是**待补（M5.3）**——分阶段里程碑，不是永久不做；M 号定义见上「里程碑编号」。已落地的 M5.1/M5.2 与 M5.3 第一至第十三段覆盖版本协商、属性长度跳读/透传、0x11、订阅选项、0x0B / 14 条 reason code 白名单、Will Properties 六项白名单、PUBLISH 0x02 Message Expiry Interval、请求/响应属性（0x19/0x1A/0x08/0x09）、PUBLISH 侧 0x01/0x03/0x26、Topic Alias Maximum / Topic Alias（0x22/0x23）、Receive Maximum / Maximum Packet Size（0x21/0x27）、Request Problem Information（0x17）、5.0 路径 QoS 2（PUBREC/PUBREL/PUBCOMP 与 Qos2V5Session 状态机）、UNSUBSCRIBE / UNSUBACK（M5.3 第十二段，0.7.18）与 AUTH / 增强认证（M5.3 第十三段，0.7.23，含 CONNECT/CONNACK 0x15/0x16），其余 5.0 属性语义与原因码**仍未支持**。对接顺序与判据见
 [`docs/MQTT5_SCOPE.md`](docs/MQTT5_SCOPE.md)，逐属性清单（含“为什么能说未支持”的证据位置）见
 [`docs/MQTT5_COVERAGE.md`](docs/MQTT5_COVERAGE.md)。
 
@@ -183,7 +183,7 @@
 - [x] 待补（M5.3）：Will Properties 六项白名单（Will Delay Interval 0x18、Payload Format Indicator 0x01、Content Type 0x03、Response Topic 0x08、Correlation Data 0x09、User Property 0x26）与 Will Delay 真实 Mosquitto 2.1.4 验证——2026-12-16 随 0.7.6 完成（白名单外原样不猜；Mosquitto 2.1.4 整秒量化现象见证据 README）
 - [x] 待补（M5.3）：Request Problem Information（CONNECT 0x17）——2026-12-31 随 0.7.16 完成（白盒 6 条 + 真实 Mosquitto 2.1.4 CONNECT 0x17=0/1 接受与 QoS1 往返；broker 抑制行为不可观测，如实记录）
 - 待补（M5.3）：其余报文的 Reason String 与 User Property（CONNECT/CONNACK/SUBSCRIBE/PUBACK 等；UNSUBSCRIBE 的 0x26 与 UNSUBACK 的 0x1F/0x26 已于 0.7.18 落地，QoS 2 握手报文的 0x1F/0x26 已于 0.7.17 落地）
-- 待补（M5.3）：Assigned Client Identifier、Server Keep Alive、Authentication Method / Data 等认证类属性、AUTH 报文
+- 待补（M5.3）：Assigned Client Identifier（0x12）、Server Keep Alive（0x13）等服务端分配/下发的连接参数（AUTH 报文与 CONNECT/CONNACK Authentication Method / Data 已随 0.7.23 第十三段完成）
 - [x] 待补（M5.3）：Message Expiry Interval（0x02，PUBLISH 侧）——2026-12-17 随 0.7.7 完成（PUBLISH 属性写入/读取暴露、本地过期判定辅助；真实 Mosquitto 2.1.4 属性读写，broker 端过期丢弃未构造）
 - [x] 待补（M5.3）：请求/响应属性（CONNECT 0x19 Request Response Information、CONNACK 0x1A Response Information、PUBLISH 0x08 Response Topic 与 0x09 Correlation Data）——2026-12-17 随 0.7.8 完成（白盒 18 条 + 真实 Mosquitto 2.1.4 转发 0x08/0x09 原样到达；broker 不下发 0x1A 已如实记录）
 - [x] 待补（M5.3）：PUBLISH 侧 Payload Format Indicator（0x01）、Content Type（0x03）与 User Property（0x26，可重复保序）——2026-12-18 随 0.7.9 完成（白盒 13 条 + 真实 Mosquitto 2.1.4 转发三项原样到达与 5 条 User Property 顺序保持；Will Properties 侧已于 0.7.6 完成）
@@ -192,6 +192,7 @@
 - 待补（M5.3）：Shared Subscription（`$share/<group>/<topic>`）
 - [x] 待补（M5.3）：5.0 路径的 QoS2（3.1.1 既有 QoS2 保持不变）——2026-12-31 随 0.7.17 完成（`protocol/qos2_v5.mbt` PUBREC/PUBREL/PUBCOMP 编解码 + `session/qos2_v5.mbt` Qos2V5Session 状态机；白盒 9+8 条 + 真实 Mosquitto 2.1.4 两次 QoS 2 往返含重复 PUBREL 与 packet_id 复用，`MQTT5_QOS2 executed=37 passed=37 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-qos2/`；broker 内部去重/状态不可观测如实记录）
 - [x] 待补（M5.3）：MQTT 5.0 UNSUBSCRIBE / UNSUBACK（3.1.1 既有 UNSUBSCRIBE/UNSUBACK 保持不变）——2026-12-31 随 0.7.18 完成（`protocol/unsubscribe_v5.mbt` UNSUBSCRIBE/UNSUBACK 5.0 编解码与按级别入口，UNSUBSCRIBE 只允许 0x26/拒绝 0x0B，UNSUBACK 表 3-9 原因码与 0x1F/0x26 属性；白盒 9 条 + 真实 Mosquitto 2.1.4 链路，`MQTT5_UNSUBSCRIBE executed=27 passed=27 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-unsubscribe/`；broker 内部订阅状态不可观测如实记录）
+- [x] 待补（M5.3）：MQTT 5.0 AUTH（0xF0）与增强认证（Authentication Method 0x15 / Authentication Data 0x16）——2026-12-31 随 0.7.23 完成（`protocol/auth_v5.mbt` 白盒 7 条 + `session/auth_v5.mbt` 的 `AuthV5Session` 白盒 4 条 + `protocol/connect.mbt` 增量字段；真实 Mosquitto 2.1.4 默认拒绝 CONNACK 0x8C，完整 0x18/0x19/0x00 交换由测试夹具验证，`MQTT5_AUTH executed=38 passed=38 failed=0`，证据 `docs/evidence/2026-12-31-mqtt5-auth/`；桩不是可互操作对端）
 
 - [x] TLS 收尾：CLI `--tls` / `--mtls` 开关已补（**M6 完成**，2026-12-14 真链路 `CLI_TLS executed=8 passed=8 failed=0`，证据 `docs/evidence/2026-12-14-cli-tls/`；握手失败只报错、不回落明文，harness 用首字节 0x16 断言）；双向 TLS 库 API 已随 0.5.0 发布（**M7 完成**）；与 Mosquitto 的 `mqtts://` 互操作已在 `main` 跑通（`scripts/check_mosquitto_tls_interop.py` 四个用例中 **3 个是真实服务端互操作**，私钥不匹配那支是本地即拒、不计入；证据 `docs/evidence/mosquitto-tls-interop.md`）。剩余：OCSP 与 TLS 会话复用本仓无实现、也未排期；CLI 层的 `--snapshot` 与 TLS 互斥（没有快照接缝）。
 - [x] Will message 的端到端测试（异常断链 QoS1/QoS0 retained/QoS2 均由真实 broker 投递给独立订阅者）。

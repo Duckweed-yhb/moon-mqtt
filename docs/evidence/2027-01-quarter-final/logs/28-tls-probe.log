@@ -1,0 +1,20 @@
+CMD: python scripts/tls/run_tls_probe.py
+EXIT: 0
+--- STDOUT ---
+[harness] 4 brokers ready
+[harness] moon run examples/tls-probe --target native
+PASS good-cert-with-ca :: handshake + CONNECT/CONNACK + SUBSCRIBE/SUBACK + PUBLISH/PUBACK + echo
+PASS good-cert-no-verify :: handshake + CONNECT/CONNACK + SUBSCRIBE/SUBACK + PUBLISH/PUBACK + echo
+PASS good-cert-system-root :: rejected (tls: handshake failed: TlsError("The certificate chain was issued by an authority that is not trusted."))
+PASS self-signed-untrusted :: rejected (tls: handshake failed: TlsError("A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider."))
+PASS hostname-mismatch :: rejected (tls: handshake failed: TlsError("The certificate's CN name does not match the passed value."))
+PASS sni-mismatch :: rejected (tls: handshake failed: TlsError("The certificate's CN name does not match the passed value."))
+PASS expired-cert :: rejected (tls: handshake failed: TlsError("A required certificate is not within its validity period when verifying against the current system clock or the timestamp in the signed file."))
+tls-probe: 7/7 scenarios passed
+
+[harness] probe rc=0 stdout=1028 stderr=0 chars
+[harness] negotiated TLSv1.3 / TLS_AES_256_GCM_SHA384
+[harness] TLS acceptance passed
+
+--- STDERR ---
+

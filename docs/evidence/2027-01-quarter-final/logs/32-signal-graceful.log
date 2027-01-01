@@ -1,0 +1,8 @@
+CMD: python scripts/check_signal_graceful_exit.py
+EXIT: 0
+--- STDOUT ---
+POSIX �ź�����·δִ�У���ǰƽ̨�� POSIX SIGTERM/SIGINT��Windows ��ʵ����̨ Ctrl+C δ��֤������/CI �����޸��ӿ���̨���޷��ȶ�ע�� CTRL_C_EVENT������ POSIX SIGTERM/SIGINT ����·���ǡ�
+SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-console-ctrlc
+
+--- STDERR ---
+

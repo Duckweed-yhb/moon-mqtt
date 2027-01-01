@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模为 Native 480/480，Wasm 406/406，JavaScript 与 Wasm-GC 各 395/395。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模（0.7.23，2027-01-01 复跑）为 Native 503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418。
 
 ## 验证本地 WebSocket 链路
 

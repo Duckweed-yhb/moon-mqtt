@@ -1,0 +1,108 @@
+CMD: python scripts/check_mqtt5_auth.py
+EXIT: 0
+--- STDOUT ---
+broker: C:\Program Files\mosquitto\mosquitto.exe
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+PASS mosquitto-started :: port=50490 exit=None
+PASS mosquitto-is-real :: version=2.1.4 (no stub broker is used for this part)
+---- real Mosquitto client stdout ----
+CONNECT_SENT client_id=moon-mqtt5-auth-1798789488904 host=127.0.0.1:50490 level=5 method=moon-auth-v1 data=client-hello
+CONNACK_RAW hex=2003008c00
+MOSQUITTO_REJECT reason=0x8c bad_authentication_method
+BOUNDARY real_broker_auth_method=rejected_0x8c broker_closes_connection=true
+DONE auth=rejected
+
+PASS real-client-exit-0 :: exit=0
+PASS real-connect-sent-auth-props
+PASS real-connack-raw-0x8c
+PASS real-mosquitto-reject-line
+PASS real-boundary-line
+PASS real-done-rejected
+---- real Mosquitto broker log (last 20 lines) ----
+broker: 1798789488: mosquitto version 2.1.4 starting
+broker: 1798789488: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-auth-mosq-6k8er018\moon-mqtt5-auth-82496.conf.
+broker: 1798789488: Bridge support available.
+broker: 1798789488: Persistence support available.
+broker: 1798789488: TLS support available.
+broker: 1798789488: TLS-PSK support available.
+broker: 1798789488: Websockets support available.
+broker: 1798789488: Opening ipv4 listen socket on port 50490.
+broker: 1798789488: mosquitto version 2.1.4 running
+broker: 1798789488: New connection from 127.0.0.1:50492 on port 50490.
+broker: 1798789488: Sending CONNACK to moon-mqtt5-auth-1798789488904 (0, 140)
+broker: 1798789488: Client 127.0.0.1 [127.0.0.1:50492] disconnected: used disallowed feature (QoS too high, retain not supported, or bad AUTH method).
+PASS real-broker-saw-connack-0x8c
+PASS real-broker-bad-auth-method-log
+PASS stub-started :: port=50501 mode=v5-auth (fixture, not an interoperable peer)
+---- stub fixture client stdout ----
+CONNECT_SENT client_id=moon-mqtt5-auth-1798789489620 host=127.0.0.1:50501 level=5 method=moon-auth-v1 data=client-hello
+AUTH_RECV reason=0x18 name=Continue authentication method=moon-auth-v1 data=server-challenge
+AUTH_SENT reason=0x18 name=Continue authentication method=moon-auth-v1 data=client-proof
+CONNACK_ACCEPTED accepted=true props_bytes=30 props_hex=15000c6d6f6f6e2d617574682d763116000c7365727665722d66696e616c
+CONNACK_AUTH method=moon-auth-v1 data=server-final
+AUTH_STATE phase=Authenticated normal_flow=true
+PINGRESP_OK normal_flow=true
+AUTH_SENT reason=0x19 name=Re-authenticate method=moon-auth-v1 data=reauth-start
+AUTH_RECV reason=0x18 name=Continue authentication method=moon-auth-v1 data=reauth-challenge
+AUTH_SENT reason=0x18 name=Continue authentication method=moon-auth-v1 data=reauth-proof
+AUTH_RECV reason=0x00 name=Success method=moon-auth-v1 data=reauth-done
+AUTH_SUCCESS reason=0x00 name=Success
+REAUTH_SUCCESS phase=Authenticated normal_flow=true
+PINGRESP_AFTER_REAUTH_OK normal_flow=true
+DISCONNECT level=5 reason=0x00
+BOUNDARY real_mosquitto_rejects_auth_method=0x8c stub_peer=not-interoperable-peer
+DONE auth=enhanced
+
+PASS stub-client-exit-0 :: exit=0
+PASS stub-auth-recv-challenge
+PASS stub-auth-sent-client-proof
+PASS stub-connack-accepted
+PASS stub-connack-auth-props
+PASS stub-auth-state-authenticated
+PASS stub-pingresp
+PASS stub-auth-sent-reauth
+PASS stub-auth-recv-reauth-challenge
+PASS stub-auth-sent-reauth-proof
+PASS stub-auth-recv-success
+PASS stub-auth-success
+PASS stub-reauth-success
+PASS stub-pingresp-after-reauth
+PASS stub-disconnect
+PASS stub-boundary-line
+PASS stub-done-enhanced
+---- stub fixture log ----
+stub broker ready: 127.0.0.1:50501 mode=v5-auth (stub broker (mqtt311-only))
+stub: accept from 127.0.0.1:50503
+stub: recv CONNECT protocol_level=5 client_id=moon-mqtt5-auth-1798789489620 auth_method=moon-auth-v1 auth_data=636c69656e742d68656c6c6f bytes=74
+stub: sent AUTH 0x18 Continue authentication method=moon-auth-v1 data=server-challenge bytes=38 hex=f024182215000c6d6f6f6e2d617574682d76311600107365727665722d6368616c6c656e6765
+stub: recv frame type=15 level=5 bytes=34
+stub: recv AUTH reason=0x18 method=moon-auth-v1 data=client-proof
+stub: sent CONNACK 0x00 Success auth_method=moon-auth-v1 auth_data=server-final (5.0 layout: ack_flags=0 reason=0x00) bytes=35 hex=202100001e15000c6d6f6f6e2d617574682d763116000c7365727665722d66696e616c
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=15 level=5 bytes=34
+stub: recv AUTH reason=0x19 method=moon-auth-v1 data=reauth-start
+stub: sent AUTH 0x18 Continue authentication method=moon-auth-v1 data=reauth-challenge bytes=38 hex=f024182215000c6d6f6f6e2d617574682d76311600107265617574682d6368616c6c656e6765
+stub: recv frame type=15 level=5 bytes=34
+stub: recv AUTH reason=0x18 method=moon-auth-v1 data=reauth-proof
+stub: sent AUTH 0x00 Success method=moon-auth-v1 data=reauth-done bytes=33 hex=f01f001d15000c6d6f6f6e2d617574682d763116000b7265617574682d646f6e65
+stub: recv frame type=12 level=5 bytes=2
+stub: sent PINGRESP bytes=2 hex=d000
+stub: recv frame type=14 level=5 bytes=2
+stub: recv DISCONNECT level=5 reason=0
+
+PASS stub-log-connect-auth-props
+PASS stub-log-sent-challenge
+PASS stub-log-recv-client-proof
+PASS stub-log-sent-connack-auth
+PASS stub-log-recv-reauth-start
+PASS stub-log-sent-reauth-challenge
+PASS stub-log-recv-reauth-proof
+PASS stub-log-sent-auth-success
+PASS stub-log-recv-disconnect
+PASS stub-log-pingresp-twice
+MQTT5_AUTH executed=38 passed=38 failed=0
+BOUNDARY mosquitto_default=rejected_0x8c stub_fixture=not-an-interoperable-peer
+
+--- STDERR ---
+

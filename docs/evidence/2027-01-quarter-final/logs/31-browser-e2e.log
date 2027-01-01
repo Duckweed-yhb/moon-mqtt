@@ -1,0 +1,7 @@
+CMD: python scripts/check_browser_e2e.py
+EXIT: 0
+--- STDOUT ---
+browser E2E: PASS (local 127.0.0.1:58120; connect, subscribe, publish, reconnect, resubscribe, manual publish input)
+
+--- STDERR ---
+

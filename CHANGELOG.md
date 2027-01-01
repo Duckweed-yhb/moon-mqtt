@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+**季度收口与文档定稿（2027-01-01，未发布；建议下一版号 0.7.24）**：不改变已发布 0.7.23 的代码路径与协议字节，只做季度收口文档、验收证据与 harness 跨平台兼容修复。
+
+### 新增与修复
+
+- 新增季度最终验收证据 `docs/evidence/2027-01-quarter-final/`（`README.md`、`00-summary.txt`、`logs/01–36`）：2027-01-01 本机复跑 `moon fmt --check`、`moon check --target all --deny-warn`、四后端 `moon test`（503/429/418/420）、3.1.1 真实互操作（`MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4 skipped=0`、`WEBSOCKET_INTEROP executed=1 ws=1`、CLI loopback、codec baseline）、15 个 MQTT 5.0 harness、async 两项、TLS/mTLS 探针与 Mosquitto mqtts 互操作、browser E2E、`check-release.ps1` 与干净目录 `moon add Duckweed/moon-mqtt@0.7.23` + `moon check`；Windows 上 `SIGNAL_GRACEFUL_EXIT` 与真实控制台 Ctrl+C 如实记为 SKIP/已知限制。
+- `scripts/check_mosquitto_interop.py`：`current_user()` / `verify_writable()` / `_proc_uid_gid()` 改用 `_process_uid()` / `_process_gid()` 兼容回退（无 `os.getuid()` 的平台如 Windows 返回 0，POSIX 输出与行为不变），使 3.1.1 完整 19/19 场景可在 Windows 本地复跑（修复前前 18 个 PASS 后在 R2-C 持久化目录准备阶段因 `AttributeError: os.getuid` 退出）；断言未放宽。
+- 文档校准：`docs/QUARTERLY-2026-11_2027-01.md` 以 git 实测刷新基线（`350f772`，58 提交；tag `v0.3.3`=`1520b577`，57 提交）与 0.7.23 已发布快照（`951b554`，333 提交，503/429/418/420，Release 505362091，CI run 52968329823 12/12），补齐季末验收结果、Proposal 逐项对照、建议快照与已知限制，并把 0.7.23 之后的未发布 HEAD 改动单列；`README.md` / `README_EN.md` 补齐 0.7.23 AUTH 边界与 CI 矩阵口径；`ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/INTEROPERABILITY.md`、`DELIVERY.md` 同步过时版本/测试数/MQTT 5.0 与 CLI TLS 状态。已发布版本 CHANGELOG 段未改。
+
+### 边界
+
+- 本轮未改 `moon.mod` 版本（仍 0.7.23）；未执行 push / tag / publish / Release / 远端 CI。
+- `moon publish` 未重跑（本轮外部动作约束）；以已发布 0.7.23 的干净目录消费者检查替代重新发布校验。
+- Windows 上 POSIX 信号优雅退出（`SIGNAL_GRACEFUL_EXIT skipped=1 reason=windows-no-console-ctrlc`）与真实控制台 Ctrl+C（`WINDOWS_CONSOLE_CTRLC probe=0 cli=skipped`）未验证，不计 PASS。
+
 ## [0.7.23] - 2026-12-31
 
 **为什么发这一版**：落地 **M5.3 第十三段 MQTT 5.0 AUTH（0xF0）与增强认证路径**：AUTH 报文编解码与按级别入口、CONNECT/CONNACK 的 Authentication Method 0x15 / Authentication Data 0x16、纯计算增强认证状态机 `AuthV5Session`；不改既有 3.1.1 默认路径、公开签名与协议字节。

@@ -1,0 +1,10 @@
+CMD: python scripts/check_websocket_interop.py
+EXIT: 0
+PATH_PREPEND: C:/Program Files/mosquitto
+--- STDOUT ---
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+WebSocket local round trip: connect / subscribe / publish / receive PASS
+WEBSOCKET_INTEROP executed=1 ws=1
+
+--- STDERR ---
+

@@ -1,0 +1,32 @@
+CMD: python scripts/check_mosquitto_interop.py
+EXIT: 0
+PATH_PREPEND: C:/Program Files/mosquitto
+--- STDOUT ---
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+MoonBit -> Mosquitto: QoS1 UTF-8 PASS
+Mosquitto -> MoonBit: QoS1 wildcard PASS
+Mosquitto -> MoonBit: retained QoS1 PASS
+MoonBit -> MQTT.js: QoS1 PASS
+MQTT.js -> MoonBit: QoS1 PASS
+MoonBit -> Paho: QoS1 PASS
+Paho -> MoonBit: QoS1 PASS
+MoonBit -> MQTT.js: QoS2 PASS
+MQTT.js -> MoonBit: QoS2 PASS
+Paho -> MoonBit: QoS2 PASS
+Will: abnormal drop publishes Will (topic/QoS/payload/retain) PASS
+Will: retained Will replays with retain flag PASS
+Will: clean DISCONNECT suppresses Will PASS
+Will: client without configured Will sends nothing PASS
+Will: QoS 2 Will delivered end to end PASS
+Persistent session: queued QoS1/QoS2 redelivered after reconnect PASS
+Broker restart without persistence: session_present=0 resubscribe PASS
+QoS2 inbound dedup: survives client restart via snapshot PASS
+persist-probe writable=true uid=0 dir=C:\Users\yhb\AppData\Local\Temp\moon-mqtt-persist-69200-1798789875783
+broker persistence dir: C:\Users\yhb\AppData\Local\Temp\moon-mqtt-persist-69200-1798789875783 (runner-owned)
+persist diag: uid=0 gid=0 dir=C:\Users\yhb\AppData\Local\Temp\moon-mqtt-persist-69200-1798789875783 mode=0o777 access=rwx parent=C:\Users\yhb\AppData\Local\Temp mode=0o777 access=rwx apparmor=kernel=no apparmor=unknown
+Broker persistence: session and queued messages survive restart PASS
+MOSQUITTO_INTEROP executed=19 core=10 will=5 recovery=4 skipped=0
+Mosquitto interoperability: PASS (QoS1/2 + Will + session recovery, Mosquitto CLI + MQTT.js + Paho)
+
+--- STDERR ---
+

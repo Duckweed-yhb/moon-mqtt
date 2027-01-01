@@ -1,0 +1,13 @@
+CMD: python scripts/check_mosquitto_tls_interop.py
+EXIT: 0
+--- STDOUT ---
+[case ok] exit=0 :: OK CONNECT/CONNACK+SUBSCRIBE/SUBACK+PUBLISH/echo on TLSv1.3
+[case missing-client-cert] exit=3 :: ERROR mtls: 读取失败: certificate_required
+[case mismatched-key] exit=3 :: ERROR mtls: 私钥与证书不匹配
+[case untrusted-client-cert] exit=3 :: ERROR mtls: 读取失败: unknown_ca
+[harness] broker log confirms TLSv1.3
+[harness] evidence written to docs\evidence\mosquitto-tls-interop.md
+MOSQUITTO_TLS_INTEROP executed=4 ok=1 missing=1 mismatch=1 untrusted=1
+
+--- STDERR ---
+

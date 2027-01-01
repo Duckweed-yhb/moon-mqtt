@@ -195,7 +195,8 @@ pub fn decode_maximum_packet_size(
 ///|
 /// 跳过混合属性段里本仓其它已实现属性（固定长度、不猜）：
 /// 0x11 Session Expiry Interval（4 字节）、0x19 Request Response Information
-/// （1 字节）、0x22 Topic Alias Maximum（2 字节）。`pos` 指向 id 字节。
+/// （1 字节）、0x22 Topic Alias Maximum（2 字节），以及 M5.3 第十五段能力
+/// 标志 0x24/0x25/0x28/0x29/0x2A（各 1 字节）。`pos` 指向 id 字节。
 fn skip_known_non_flow_property(
   props : Array[Int32],
   pos : Int32,
@@ -207,6 +208,8 @@ fn skip_known_non_flow_property(
     1
   } else if id == 0x22 {
     2
+  } else if id == 0x24 || id == 0x25 || id == 0x28 || id == 0x29 || id == 0x2A {
+    1
   } else {
     return Err(
       "unsupported property id 0x" +

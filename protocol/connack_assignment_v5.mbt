@@ -278,7 +278,8 @@ pub fn decode_connack_assignment_properties(
 /// 跳过混合 CONNACK 属性段里本仓已实现且长度已知的属性（不解释语义）：
 /// 0x11 Session Expiry Interval（4 字节）、0x19 Request Response Information
 /// （1 字节）、0x21 Receive Maximum（2 字节）、0x22 Topic Alias Maximum
-/// （2 字节）、0x27 Maximum Packet Size（4 字节）。`pos` 指向 id 字节。
+/// （2 字节）、0x27 Maximum Packet Size（4 字节），以及 M5.3 第十五段能力
+/// 标志的 0x24/0x25/0x28/0x29/0x2A（各 1 字节）。`pos` 指向 id 字节。
 fn skip_known_connack_property(
   props : Array[Int32],
   pos : Int32,
@@ -292,6 +293,8 @@ fn skip_known_connack_property(
     2
   } else if id == 0x27 {
     4
+  } else if id == 0x24 || id == 0x25 || id == 0x28 || id == 0x29 || id == 0x2A {
+    1
   } else {
     return Err(
       "unsupported property id 0x" +

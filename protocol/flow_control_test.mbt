@@ -302,9 +302,9 @@ test "connack 5 decodes mixed receive maximum and maximum packet size" {
       )
     Ok(_) => abort("0x27=0 must be rejected")
   }
-  match @protocol.decode_flow_control_properties([0x24, 0x01]) {
+  match @protocol.decode_flow_control_properties([0x30, 0x01]) {
     Err(msg) =>
-      assert_eq(msg, "unsupported property id 0x24 in flow control parser")
+      assert_eq(msg, "unsupported property id 0x30 in flow control parser")
     Ok(_) => abort("unknown property id must be rejected")
   }
   // 单属性解析器仍只认自身 id

@@ -1,0 +1,75 @@
+CMD: python scripts/check_mqtt5_connack_params.py
+EXIT: 0
+--- STDOUT ---
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+PASS mosquitto-started :: port=55946 exit=None
+PASS mosquitto-is-real :: version=2.1.4 (no stub broker is used)
+---- real Mosquitto client stdout ----
+CONNECT_SENT client_id=empty keep_alive=60 level=5
+CONNACK_ACCEPTED props_bytes=58 props_hex=13000a22000a1200296175746f2d34323735394139362d364637452d313542312d413544382d37353745454143304433443227001e8480210014
+CONNACK_ASSIGNMENT assigned=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 assigned_present=true server_keep_alive=10 server_keep_alive_present=true
+PARAMS_ASSIGNED requested_client_id=empty effective_client_id=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 source=assigned_0x12
+KEEPALIVE requested=60 effective=10 source=server_keep_alive_0x13 ping_due_ms=5000
+PINGRESP_OK normal_flow=true
+DISCONNECT level=5 reason=0x00
+RECONNECT_CONNECT_SENT client_id=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 keep_alive=10 level=5
+CONNACK_RECONNECT_ACCEPTED props_bytes=11 props_hex=22000a27001e8480210014
+CONNACK_RECONNECT_ASSIGNMENT assigned=- assigned_present=false server_keep_alive=- server_keep_alive_present=false
+PARAMS_RECONNECT effective_client_id=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 assigned_client_id=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 effective_keep_alive=10 source=connect_request server_keep_alive_present=false
+PINGRESP_OK reconnect_flow=true
+DISCONNECT_RECONNECT level=5 reason=0x00
+BOUNDARY broker_allocated_client_id=observed assigned_format_not_assumed=true server_keep_alive_override_layer=session.ConnectParamsV5Session high_level_client_level4_unchanged=true
+DONE connack_params=assigned+server_keep_alive
+
+PASS real-client-exit-0 :: exit=0
+PASS real-connect-empty-client-id-keepalive-60
+PASS real-connack-assigned-client-id-present :: assigned=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+PASS real-params-adopted-assigned-id
+PASS real-keepalive-overridden-by-0x13
+PASS real-pingresp-normal
+PASS real-disconnect-normal
+PASS real-reconnect-uses-assigned-id-and-effective-keepalive
+PASS real-reconnect-connack-without-0x12-or-0x13
+PASS real-reconnect-params-stable
+PASS real-pingresp-reconnect
+PASS real-disconnect-reconnect
+PASS real-boundary-line
+PASS real-done
+---- real Mosquitto broker log (last 30 lines) ----
+broker: 1798861616: mosquitto version 2.1.4 starting
+broker: 1798861616: Config loaded from C:\Users\yhb\AppData\Local\Temp\moon-mqtt5-connack-params-mosq-z_gg0ans\moon-mqtt5-connack-params-107712.conf.
+broker: 1798861616: Bridge support available.
+broker: 1798861616: Persistence support available.
+broker: 1798861616: TLS support available.
+broker: 1798861616: TLS-PSK support available.
+broker: 1798861616: Websockets support available.
+broker: 1798861616: Opening ipv4 listen socket on port 55946.
+broker: 1798861616: mosquitto version 2.1.4 running
+broker: 1798861617: New connection from 127.0.0.1:55953 on port 55946.
+broker: 1798861617: New client connected from 127.0.0.1:55953 as auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 (p5, c1, k60).
+broker: 1798861617: No will message specified.
+broker: 1798861617: Sending CONNACK to auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 (0, 0)
+broker: 1798861617: Received PINGREQ from auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+broker: 1798861617: Sending PINGRESP to auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+broker: 1798861617: Received DISCONNECT from auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+broker: 1798861617: Client auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 [127.0.0.1:55953] disconnected.
+broker: 1798861617: New connection from 127.0.0.1:55954 on port 55946.
+broker: 1798861617: New client connected from 127.0.0.1:55954 as auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 (p5, c1, k10).
+broker: 1798861617: No will message specified.
+broker: 1798861617: Sending CONNACK to auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 (0, 0)
+broker: 1798861617: Received PINGREQ from auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+broker: 1798861617: Sending PINGRESP to auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+broker: 1798861617: Received DISCONNECT from auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+broker: 1798861617: Client auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 [127.0.0.1:55954] disconnected.
+[harness] connects=[('auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2', '60'), ('auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2', '10')]
+PASS real-broker-two-connects :: connects=[('auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2', '60'), ('auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2', '10')]
+PASS real-broker-first-client-id-is-assigned :: log_id=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 assigned=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+PASS real-broker-reconnect-client-id-same-assigned :: log_id=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2 assigned=auto-42759A96-6F7E-15B1-A5D8-757EEAC0D3D2
+PASS real-broker-first-connect-keepalive-60 :: k=60
+PASS real-broker-reconnect-connect-keepalive-10 :: k=10
+PASS real-broker-no-protocol-error
+PASS real-broker-two-disconnects
+MQTT5_CONNACK_PARAMS executed=23 passed=23 failed=0
+
+--- STDERR ---
+

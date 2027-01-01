@@ -1,0 +1,15 @@
+///|
+/// examples/live_mqtt5_connack_capabilities — MQTT 5.0 CONNACK 服务器能力
+/// 标志（M5.3 第十五段）真实 Mosquitto 2.1.4 探针：解码 0x24/0x25/0x28/0x29/
+/// 0x2A 并演示 ConnectCapabilitiesV5 策略允许 / 拒绝结果。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/session",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

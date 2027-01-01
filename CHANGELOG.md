@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+**M5.3 第十五段 MQTT 5.0 CONNACK 服务器能力/限制标志（建议下一版 0.7.25）**：0.7.24 已发布快照与 3.1.1 默认路径/协议字节不变；在显式 5.0 层新增 CONNACK 五个能力/限制属性（Maximum QoS 0x24、Retain Available 0x25、Wildcard Subscription Available 0x28、Subscription Identifiers Available 0x29、Shared Subscription Available 0x2A）。
+
+### 新增
+
+- 新增 M5.3 第十五段 MQTT 5.0 CONNACK 服务器能力/限制标志（未发布 HEAD，建议 0.7.25）：
+  - `protocol/connack_capabilities_v5.mbt`：按 §3.2.2.3.4 / §3.2.2.3.5 / §3.2.2.3.11 / §3.2.2.3.12 / §3.2.2.3.13 实现五个 Byte 属性（0x24/0x25/0x28/0x29/0x2A）的编解码与精确错误文本（Maximum QoS 只允许 0/1，重复/截断/越界/非 0-1/未知 id 拒绝）；`ConnackCapabilitiesV5Properties`、`encode_connack_capabilities_properties`（固定输出顺序 0x24→0x25→0x28→0x29→0x2A）、严格与混合属性段解码（混合段额外跳过既有 0x11/0x19/0x21/0x22/0x27 与 0x12/0x13，不猜其它 id）、整帧 `decode_connack_capabilities_frame`；`protocol/connack_assignment_v5.mbt` 与 `protocol/flow_control.mbt` 的混合跳过表同步加入五项（`protocol/flow_control_test.mbt` 的未知 id 断言改用真正未知的 0x30，语义未放宽）。
+  - `session/connack_capabilities_v5.mbt`：`ConnackCapabilitiesV5` 把属性落成出站策略（默认 Maximum QoS 2、四个 Available=true；缺席按规范折算）；`from_properties` 拒绝非法值；`check_publish_qos` / `check_publish_retain` / `check_publish`、`check_wildcard_subscription`、`check_shared_subscription`、`check_subscription_identifier`、`check_subscribe` 给出精确拒绝原因；纯策略判定，调用方在发送前执行，不改编码器与 `decode_packet`。
+  - 白盒 10 条（四后端）：`protocol/connack_capabilities_v5_test.mbt` 6 条 + `session/connack_capabilities_v5_test.mbt` 4 条；四后端测试数 native 522 / wasm 448 / wasm-gc 437 / js 439（0.7.24 已发布快照仍为 512/438/427/429）。
+  - 真实链路：新增 `examples/live_mqtt5_connack_capabilities` 与 `scripts/check_mqtt5_connack_capabilities.py`（真实 **Mosquitto 2.1.4**，不使用桩）：`default`、`max_qos 1 + retain_available false`、`max_qos 0 + retain_available false` 三个 profile 解码 CONNACK 原始能力属性并输出策略判定（`MQTT5_CONNACK_CAPABILITIES executed=60 passed=57 skipped=3 failed=0`）；0x28/0x29/0x2A 的 0 值在 Mosquitto 2.1.4 无配置项（候选键均报 `Unknown configuration variable`），如实记 SKIP 并由白盒覆盖；证据 `docs/evidence/2027-01-01-mqtt5-connack-capabilities/`；CI `mqtt5-interop` 增加 build/run/grep step 与 failure artifact `/tmp/mqtt5-connack-capabilities.log`。
+
+### 边界
+
+- 本轮未改 `moon.mod` 版本（仍 0.7.24）；未执行 push / tag / publish / Release / 远端 CI；只在显式 5.0 层承载，未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径，不改 `decode_packet` 与已发布 0.7.24 段落。
+
 ## [0.7.24] - 2027-01-01
 
 **季度收口与 M5.3 第十四段小切片（2027-01-01）**：0.7.23 已发布快照与 3.1.1 默认路径/协议字节不变；在季度收口文档、验收证据与 harness 跨平台兼容修复之外，新增 MQTT 5.0 CONNACK 服务端分配/下发连接参数（Assigned Client Identifier 0x12 / Server Keep Alive 0x13）垂直切片。

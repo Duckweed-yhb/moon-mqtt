@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模（0.7.23，2027-01-01 复跑）为 Native 503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模（0.7.23，2027-01-01 复跑）为 Native 503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 为 Native 512/512，Wasm 438/438，JavaScript 429/429，Wasm-GC 427/427；未发布 HEAD（建议 0.7.25）为 Native 522/522，Wasm 448/448，JavaScript 439/439，Wasm-GC 437/437。
 
 ## 验证本地 WebSocket 链路
 
@@ -255,6 +255,18 @@ python scripts/check_mqtt5_connack_params.py
 
 脚本自己起真实 **Mosquitto 2.1.4**（不使用桩 broker，配置 `max_keepalive 10`、`allow_anonymous true`、`persistence false`），跑 `examples/live_mqtt5_connack_params`：以空 ClientID（Clean Start=1）+ Keep Alive=60 发 5.0 CONNECT，核对 CONNACK 带 Assigned Client Identifier（0x12，非空、由 broker 分配，不假设格式）与 Server Keep Alive（0x13=10），`session.ConnectParamsV5Session` 采纳分配值并把生效 Keep Alive 覆盖为 10（PING 阈值 5000ms）；正常 PINGREQ/PINGRESP 后断开，用会话构造的重连 CONNECT（ClientID=分配值、Keep Alive=10）重连，核对第二次 CONNACK 不再带 0x12/0x13、生效值保持 10；broker `-v` 日志核对两次连接使用同一个 broker 分配 ClientID，且 `(p5, c1, k60)` → `(p5, c1, k10)`。本机摘要行 `MQTT5_CONNACK_PARAMS executed=23 passed=23 failed=0`，退出码 0，证据 `docs/evidence/2027-01-01-mqtt5-connack-params/`。协议按 §3.2.2.3.7 / §3.2.2.3.14 原文核对：0x12 为 UTF-8 string（空/重复/截断/非法 UTF-8/NUL 精确错误），0x13 为 Two Byte Integer 0..65535（重复/截断/越界精确错误），重复均为 Protocol Error；混合属性段只跳过既有 0x11/0x19/0x21/0x22/0x27，不猜其它 id。边界：只在显式 5.0 层（`protocol/connack_assignment_v5.mbt` + `session/connack_params_v5.mbt` 的 `ConnectParamsV5Session`）承载，未接入 3.1.1 `client/` / `core/` / `browser/` / `async/` 高层默认路径；真实链路只验证接受路径，非法/重复/拒绝/阶段错误由白盒 `protocol/connack_assignment_v5_test.mbt`（5 条）与 `session/connack_params_v5_test.mbt`（4 条）覆盖。
 
+## 验证 MQTT 5.0 CONNACK 服务器能力/限制标志（M5.3 第十五段，未发布 HEAD，建议 0.7.25）
+
+```sh
+python scripts/check_mqtt5_connack_capabilities.py
+```
+
+`protocol/connack_capabilities_v5.mbt` 按 §3.2.2.3.4 / §3.2.2.3.5 / §3.2.2.3.11 / §3.2.2.3.12 / §3.2.2.3.13 实现五个 CONNACK Byte 属性：Maximum QoS（0x24，只允许 0/1，缺席默认 2）、Retain Available（0x25）、Wildcard Subscription Available（0x28）、Subscription Identifiers Available（0x29）、Shared Subscription Available（0x2A，缺席默认支持；重复或非 0/1 为 Protocol Error）；`ConnackCapabilitiesV5Properties`、`encode_connack_capabilities_properties`（固定顺序 0x24→0x25→0x28→0x29→0x2A）、严格解析 `decode_connack_capabilities_properties`、混合段 `decode_connack_capabilities_mixed`（额外跳过既有 0x11/0x19/0x21/0x22/0x27 与 0x12/0x13，不猜其它 id）与整帧 `decode_connack_capabilities_frame`；`protocol/connack_assignment_v5.mbt` 与 `protocol/flow_control.mbt` 的混合跳过表同步加入五项。`session/connack_capabilities_v5.mbt` 的 `ConnackCapabilitiesV5` 把属性落成出站策略（默认 Maximum QoS 2、四个 Available=true；`from_properties` 拒绝非法值；`check_publish_qos` / `check_publish_retain` / `check_publish`、`check_wildcard_subscription`、`check_shared_subscription`、`check_subscription_identifier`、`check_subscribe` 返回精确拒绝原因），是纯策略判定，需调用方在发送前调用。
+
+白盒 10 条（protocol 6 条 `protocol/connack_capabilities_v5_test.mbt` + session 4 条 `session/connack_capabilities_v5_test.mbt`），四后端测试数 522/448/437/439。
+
+真实链路：`scripts/check_mqtt5_connack_capabilities.py` 起真实 **Mosquitto 2.1.4**（不使用桩）跑 `examples/live_mqtt5_connack_capabilities`，三个 profile 均以显式 5.0 CONNECT 建连并解码 CONNACK 属性帧：`default` 原始帧 `22000a27001e8480210014`（能力属性缺席，默认 Maximum QoS=2、四项 Available=true）；`max_qos 1 + retain_available false` 原始帧 `22000a250027001e84802100142401`（0x24=1、0x25=0，QoS2/retain=1 策略拒绝）；`max_qos 0 + retain_available false` 原始帧 `22000a250027001e84802100142400`（0x24=0、0x25=0，QoS1/2 与 retain=1 策略拒绝）。0x28/0x29/0x2A 的 0 值在 Mosquitto 2.1.4 无法通过配置构造（候选键 `wildcard_subscriptions`、`subscription_identifier_available`、`shared_subscription_available` 均报 `Unknown configuration variable`），harness 如实记 3 项 SKIP（不计 PASS），由白盒覆盖。本机摘要行 `MQTT5_CONNACK_CAPABILITIES executed=60 passed=57 skipped=3 failed=0`，退出码 0，证据 `docs/evidence/2027-01-01-mqtt5-connack-capabilities/`。CI `mqtt5-interop` 增加 `moon build examples/live_mqtt5_connack_capabilities --target native`、运行脚本与 `grep -qF --` 摘要行 step，failure artifact 加入 `/tmp/mqtt5-connack-capabilities.log`。边界：只在显式 5.0 层承载，未接入 3.1.1 `client/` / `core/` / `browser/` / `async/` 高层默认路径，不改 `decode_packet` 与既有编码器；策略由调用方执行；真实链路只验证 0x24/0x25 的出现/取值与缺席默认语义，重复/截断/越界/非 0-1/未知 id/混合属性链与全部策略拒绝分支由白盒覆盖。
+
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
 ```sh
@@ -282,7 +294,7 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
 库代码与协议属性、编码字节未改；已发布 0.7.23 实测 Native
-503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），为 Native 512/512、Wasm 438/438、JavaScript 429/429、Wasm-GC 427/427（0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查，0.7.22 四后端各加 12 条 core + async 重连边界白盒、js 另加 2 条 browser 白盒，0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 + session 4），0.7.24 四后端各加 9 条 CONNACK 0x12/0x13 白盒（protocol 5 + session 4））；CI 的
+503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），为 Native 512/512、Wasm 438/438、JavaScript 429/429、Wasm-GC 427/427（0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查，0.7.22 四后端各加 12 条 core + async 重连边界白盒、js 另加 2 条 browser 白盒，0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 + session 4），0.7.24 四后端各加 9 条 CONNACK 0x12/0x13 白盒（protocol 5 + session 4）；未发布 HEAD（建议 0.7.25）四后端各加 10 条 M5.3 第十五段 CONNACK 能力标志白盒（protocol 6 + session 4），为 Native 522/522、Wasm 448/448、JavaScript 439/439、Wasm-GC 437/437）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

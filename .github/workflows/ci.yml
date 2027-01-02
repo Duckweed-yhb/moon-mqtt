@@ -688,6 +688,7 @@ jobs:
           moon build examples/live_mqtt5_auth --target native
           moon build examples/live_mqtt5_connack_params --target native
           moon build examples/live_mqtt5_connack_capabilities --target native
+          moon build examples/live_mqtt5_disconnect --target native
           moon build examples/async-pubsub --target native
           moon build examples/async-qos2 --target native
       # 铁律：这一步必须真跑。装不上就显式打 SKIP 并让步骤红——不许 || true 或吞错。
@@ -805,6 +806,11 @@ jobs:
           set -o pipefail
           python3 scripts/check_mqtt5_connack_capabilities.py 2>&1 | tee /tmp/mqtt5-connack-capabilities.log
           grep -qF -- "MQTT5_CONNACK_CAPABILITIES executed=60 passed=57 skipped=3 failed=0" /tmp/mqtt5-connack-capabilities.log
+      - name: Run MQTT 5.0 DISCONNECT harness against Mosquitto
+        run: |
+          set -o pipefail
+          python3 scripts/check_mqtt5_disconnect.py 2>&1 | tee /tmp/mqtt5-disconnect.log
+          grep -qF -- "MQTT5_DISCONNECT executed=65 passed=65 skipped=0 failed=0" /tmp/mqtt5-disconnect.log
       - name: Run async pubsub harness against Mosquitto
         run: |
           set -o pipefail
@@ -838,6 +844,7 @@ jobs:
             /tmp/mqtt5-auth.log
             /tmp/mqtt5-connack-params.log
             /tmp/mqtt5-connack-capabilities.log
+            /tmp/mqtt5-disconnect.log
             /tmp/async-pubsub.log
             /tmp/async-qos2.log
           if-no-files-found: warn

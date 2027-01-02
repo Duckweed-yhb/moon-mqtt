@@ -1,0 +1,14 @@
+///|
+/// examples/live_mqtt5_disconnect — MQTT 5.0 DISCONNECT（0xE0）完整语义
+/// （M5.3 第十六段）真实 Mosquitto 2.1.4 探针：发送带原因码 / 属性的 5.0
+/// DISCONNECT 并验证 broker 接受后正常关闭连接。
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "Duckweed/moon-mqtt/protocol",
+  "Duckweed/moon-mqtt/transport",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}

@@ -1,0 +1,7 @@
+CMD: moon fmt --check
+EXIT: 0
+--- STDOUT ---
+
+--- STDERR ---
+Finished. moon: ran 197 tasks, now up to date
+

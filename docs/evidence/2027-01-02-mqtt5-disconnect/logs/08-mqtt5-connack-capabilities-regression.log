@@ -1,0 +1,122 @@
+CMD: python scripts/check_mqtt5_connack_capabilities.py
+EXIT: 0
+--- STDOUT ---
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+PASS default-broker-started :: port=58226 exit=None (no stub broker is used)
+PASS default-broker-is-real :: version=2.1.4
+---- default client stdout ----
+CONNECT_SENT client_id=moon-mqtt5-cap-probe level=5
+CONNACK_ACCEPTED props_bytes=11 props_hex=22000a27001e8480210014
+CONNACK_CAPABILITIES_PRESENT maximum_qos=false retain_available=false wildcard_subscription_available=false subscription_identifier_available=false shared_subscription_available=false
+CAPABILITIES maximum_qos=2 retain_available=true wildcard_subscription_available=true subscription_identifier_available=true shared_subscription_available=true
+POLICY publish_qos0_retain0 allowed
+POLICY publish_qos1_retain0 allowed
+POLICY publish_qos2_retain0 allowed
+POLICY publish_qos1_retain1 allowed
+POLICY subscribe_wildcard_subid7 allowed
+POLICY subscribe_shared allowed
+POLICY subscribe_plain allowed
+PINGRESP_OK
+DISCONNECT level=5 reason=0x00
+BOUNDARY mosquitto_2_1_4_constructible_capabilities=0x24,0x25 real_0x28_0x29_0x2A_zero_constructed=false covered_by=whitebox
+DONE connack_capabilities
+
+PASS default-client-exit-0 :: exit=0
+PASS default-connect-sent
+PASS default-connack-raw-props :: props_hex=22000a27001e8480210014
+PASS default-presence
+PASS default-capabilities
+PASS default-policy-publish_qos0_retain0
+PASS default-policy-publish_qos1_retain0
+PASS default-policy-publish_qos2_retain0
+PASS default-policy-publish_qos1_retain1
+PASS default-policy-subscribe_wildcard_subid7
+PASS default-policy-subscribe_shared
+PASS default-policy-subscribe_plain
+PASS default-pingresp
+PASS default-disconnect
+PASS default-boundary
+PASS default-done
+PASS default-broker-no-protocol-error
+PASS restricted-broker-started :: port=58228 exit=None (no stub broker is used)
+PASS restricted-broker-is-real :: version=2.1.4
+---- restricted client stdout ----
+CONNECT_SENT client_id=moon-mqtt5-cap-probe level=5
+CONNACK_ACCEPTED props_bytes=15 props_hex=22000a250027001e84802100142401
+CONNACK_CAPABILITIES_PRESENT maximum_qos=true retain_available=true wildcard_subscription_available=false subscription_identifier_available=false shared_subscription_available=false
+CAPABILITIES maximum_qos=1 retain_available=false wildcard_subscription_available=true subscription_identifier_available=true shared_subscription_available=true
+POLICY publish_qos0_retain0 allowed
+POLICY publish_qos1_retain0 allowed
+POLICY publish_qos2_retain0 rejected error="publish qos 2 exceeds server maximum qos 1"
+POLICY publish_qos1_retain1 rejected error="retain not supported: server retain available=0"
+POLICY subscribe_wildcard_subid7 allowed
+POLICY subscribe_shared allowed
+POLICY subscribe_plain allowed
+PINGRESP_OK
+DISCONNECT level=5 reason=0x00
+BOUNDARY mosquitto_2_1_4_constructible_capabilities=0x24,0x25 real_0x28_0x29_0x2A_zero_constructed=false covered_by=whitebox
+DONE connack_capabilities
+
+PASS restricted-client-exit-0 :: exit=0
+PASS restricted-connect-sent
+PASS restricted-connack-raw-props :: props_hex=22000a250027001e84802100142401
+PASS restricted-presence
+PASS restricted-capabilities
+PASS restricted-policy-publish_qos0_retain0
+PASS restricted-policy-publish_qos1_retain0
+PASS restricted-policy-publish_qos2_retain0
+PASS restricted-policy-publish_qos1_retain1
+PASS restricted-policy-subscribe_wildcard_subid7
+PASS restricted-policy-subscribe_shared
+PASS restricted-policy-subscribe_plain
+PASS restricted-pingresp
+PASS restricted-disconnect
+PASS restricted-boundary
+PASS restricted-done
+PASS restricted-broker-no-protocol-error
+PASS qos0-broker-started :: port=58230 exit=None (no stub broker is used)
+PASS qos0-broker-is-real :: version=2.1.4
+---- qos0 client stdout ----
+CONNECT_SENT client_id=moon-mqtt5-cap-probe level=5
+CONNACK_ACCEPTED props_bytes=15 props_hex=22000a250027001e84802100142400
+CONNACK_CAPABILITIES_PRESENT maximum_qos=true retain_available=true wildcard_subscription_available=false subscription_identifier_available=false shared_subscription_available=false
+CAPABILITIES maximum_qos=0 retain_available=false wildcard_subscription_available=true subscription_identifier_available=true shared_subscription_available=true
+POLICY publish_qos0_retain0 allowed
+POLICY publish_qos1_retain0 rejected error="publish qos 1 exceeds server maximum qos 0"
+POLICY publish_qos2_retain0 rejected error="publish qos 2 exceeds server maximum qos 0"
+POLICY publish_qos1_retain1 rejected error="publish qos 1 exceeds server maximum qos 0"
+POLICY subscribe_wildcard_subid7 allowed
+POLICY subscribe_shared allowed
+POLICY subscribe_plain allowed
+PINGRESP_OK
+DISCONNECT level=5 reason=0x00
+BOUNDARY mosquitto_2_1_4_constructible_capabilities=0x24,0x25 real_0x28_0x29_0x2A_zero_constructed=false covered_by=whitebox
+DONE connack_capabilities
+
+PASS qos0-client-exit-0 :: exit=0
+PASS qos0-connect-sent
+PASS qos0-connack-raw-props :: props_hex=22000a250027001e84802100142400
+PASS qos0-presence
+PASS qos0-capabilities
+PASS qos0-policy-publish_qos0_retain0
+PASS qos0-policy-publish_qos1_retain0
+PASS qos0-policy-publish_qos2_retain0
+PASS qos0-policy-publish_qos1_retain1
+PASS qos0-policy-subscribe_wildcard_subid7
+PASS qos0-policy-subscribe_shared
+PASS qos0-policy-subscribe_plain
+PASS qos0-pingresp
+PASS qos0-disconnect
+PASS qos0-boundary
+PASS qos0-done
+PASS qos0-broker-no-protocol-error
+OBSERVE unknown_config_variable=wildcard_subscriptions
+SKIP real-wildcard_subscriptions-not-constructible :: mosquitto 2.1.4 rejects config variable 'wildcard_subscriptions' as unknown (0x28 wildcard subscription available=0 not constructed on real broker; covered by white-box protocol/session tests)
+OBSERVE unknown_config_variable=subscription_identifier_available
+SKIP real-subscription_identifier_available-not-constructible :: mosquitto 2.1.4 rejects config variable 'subscription_identifier_available' as unknown (0x29 subscription identifier available=0 not constructed on real broker; covered by white-box protocol/session tests)
+OBSERVE unknown_config_variable=shared_subscription_available
+SKIP real-shared_subscription_available-not-constructible :: mosquitto 2.1.4 rejects config variable 'shared_subscription_available' as unknown (0x2A shared subscription available=0 not constructed on real broker; covered by white-box protocol/session tests)
+MQTT5_CONNACK_CAPABILITIES executed=60 passed=57 skipped=3 failed=0
+
+--- STDERR ---
+

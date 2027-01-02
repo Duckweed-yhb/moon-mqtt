@@ -1,0 +1,184 @@
+CMD: python scripts/check_mqtt5_disconnect.py
+EXIT: 0
+--- STDOUT ---
+broker config path: temp dir (sudo=no, apparmor profiles=none)
+PASS broker-started :: port=58212 exit=None (no stub broker is used)
+PASS broker-is-real :: version=2.1.4
+---- minimal client stdout ----
+PROFILE minimal CONNECT_SENT client_id=moon-mqtt5-disc-minimal level=5 session_expiry=-
+CONNACK_ACCEPTED profile=minimal
+DISCONNECT_REASON code=0x00 name="Normal disconnection" sender=client_or_server
+DISCONNECT_FRAME profile=minimal bytes=2 hex=e000
+DISCONNECT_DECODED profile=minimal reason=0x00 session_expiry=- reason_string=- user_properties=-
+DISCONNECT_SENT profile=minimal bytes=2 hex=e000
+BROKER_CLOSED profile=minimal eof=true
+DIRECTION reason_0x04_from_server rejected error="disconnect reason code 0x04 is client-only"
+DIRECTION reason_0x8b_from_client rejected error="disconnect reason code 0x8b is server-only"
+DIRECTION session_expiry_from_server rejected error="session expiry interval must not be sent on a disconnect by the server"
+DIRECTION server_reference_from_client rejected error="server reference can only be sent by the server"
+DIRECTION server_reference_wrong_reason rejected error="server reference requires disconnect reason code 0x9C or 0x9D"
+DIRECTION client_session_expiry_after_zero_connect rejected error="session expiry interval on disconnect must be 0 when connect session expiry interval was 0"
+DIRECTION server_reference_use_another_server allowed
+DIRECTION client_session_expiry_with_matching_connect allowed
+SERVER_REDIRECT_FRAME hex=e0089c061c000362616b covered_by=whitebox sandbox_only=true
+BOUNDARY real_broker_records_disconnect_reason_or_properties=false server_redirect_frame_sent_to_broker=false covered_by=whitebox
+DONE disconnect profile=minimal
+
+PASS minimal-client-exit-0 :: exit=0
+PASS minimal-connect-sent
+PASS minimal-connack-accepted
+PASS minimal-disconnect-reason
+PASS minimal-disconnect-frame
+PASS minimal-disconnect-sent
+PASS minimal-disconnect-decoded
+PASS minimal-broker-closed
+PASS minimal-wire-capture-exact :: frames=2 disconnect_wire=e000 expected=e000
+PASS minimal-done
+PASS minimal-broker-log-connected-level5 :: client_id=moon-mqtt5-disc-minimal
+PASS minimal-broker-log-received-disconnect :: client_id=moon-mqtt5-disc-minimal
+PASS minimal-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-minimal
+---- reason_only_will client stdout ----
+PROFILE reason_only_will CONNECT_SENT client_id=moon-mqtt5-disc-reason_only_will level=5 session_expiry=-
+CONNACK_ACCEPTED profile=reason_only_will
+DISCONNECT_REASON code=0x04 name="Disconnect with Will Message" sender=client_only
+DISCONNECT_FRAME profile=reason_only_will bytes=3 hex=e00104
+DISCONNECT_DECODED profile=reason_only_will reason=0x04 session_expiry=- reason_string=- user_properties=-
+DISCONNECT_SENT profile=reason_only_will bytes=3 hex=e00104
+BROKER_CLOSED profile=reason_only_will eof=true
+DIRECTION reason_0x04_from_server rejected error="disconnect reason code 0x04 is client-only"
+DIRECTION reason_0x8b_from_client rejected error="disconnect reason code 0x8b is server-only"
+DIRECTION session_expiry_from_server rejected error="session expiry interval must not be sent on a disconnect by the server"
+DIRECTION server_reference_from_client rejected error="server reference can only be sent by the server"
+DIRECTION server_reference_wrong_reason rejected error="server reference requires disconnect reason code 0x9C or 0x9D"
+DIRECTION client_session_expiry_after_zero_connect rejected error="session expiry interval on disconnect must be 0 when connect session expiry interval was 0"
+DIRECTION server_reference_use_another_server allowed
+DIRECTION client_session_expiry_with_matching_connect allowed
+SERVER_REDIRECT_FRAME hex=e0089c061c000362616b covered_by=whitebox sandbox_only=true
+BOUNDARY real_broker_records_disconnect_reason_or_properties=false server_redirect_frame_sent_to_broker=false covered_by=whitebox
+DONE disconnect profile=reason_only_will
+
+PASS reason_only_will-client-exit-0 :: exit=0
+PASS reason_only_will-connect-sent
+PASS reason_only_will-connack-accepted
+PASS reason_only_will-disconnect-reason
+PASS reason_only_will-disconnect-frame
+PASS reason_only_will-disconnect-sent
+PASS reason_only_will-disconnect-decoded
+PASS reason_only_will-broker-closed
+PASS reason_only_will-wire-capture-exact :: frames=2 disconnect_wire=e00104 expected=e00104
+PASS reason_only_will-done
+PASS reason_only_will-broker-log-connected-level5 :: client_id=moon-mqtt5-disc-reason_only_will
+PASS reason_only_will-broker-log-received-disconnect :: client_id=moon-mqtt5-disc-reason_only_will
+PASS reason_only_will-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-reason_only_will
+---- session_expiry client stdout ----
+PROFILE session_expiry CONNECT_SENT client_id=moon-mqtt5-disc-session_expiry level=5 session_expiry=60
+CONNACK_ACCEPTED profile=session_expiry
+DISCONNECT_REASON code=0x00 name="Normal disconnection" sender=client_or_server
+DISCONNECT_FRAME profile=session_expiry bytes=9 hex=e0070005110000001e
+DISCONNECT_DECODED profile=session_expiry reason=0x00 session_expiry=30 reason_string=- user_properties=-
+DISCONNECT_SENT profile=session_expiry bytes=9 hex=e0070005110000001e
+BROKER_CLOSED profile=session_expiry eof=true
+DIRECTION reason_0x04_from_server rejected error="disconnect reason code 0x04 is client-only"
+DIRECTION reason_0x8b_from_client rejected error="disconnect reason code 0x8b is server-only"
+DIRECTION session_expiry_from_server rejected error="session expiry interval must not be sent on a disconnect by the server"
+DIRECTION server_reference_from_client rejected error="server reference can only be sent by the server"
+DIRECTION server_reference_wrong_reason rejected error="server reference requires disconnect reason code 0x9C or 0x9D"
+DIRECTION client_session_expiry_after_zero_connect rejected error="session expiry interval on disconnect must be 0 when connect session expiry interval was 0"
+DIRECTION server_reference_use_another_server allowed
+DIRECTION client_session_expiry_with_matching_connect allowed
+SERVER_REDIRECT_FRAME hex=e0089c061c000362616b covered_by=whitebox sandbox_only=true
+BOUNDARY real_broker_records_disconnect_reason_or_properties=false server_redirect_frame_sent_to_broker=false covered_by=whitebox
+DONE disconnect profile=session_expiry
+
+PASS session_expiry-client-exit-0 :: exit=0
+PASS session_expiry-connect-sent
+PASS session_expiry-connack-accepted
+PASS session_expiry-disconnect-reason
+PASS session_expiry-disconnect-frame
+PASS session_expiry-disconnect-sent
+PASS session_expiry-disconnect-decoded
+PASS session_expiry-broker-closed
+PASS session_expiry-wire-capture-exact :: frames=2 disconnect_wire=e0070005110000001e expected=e0070005110000001e
+PASS session_expiry-done
+PASS session_expiry-broker-log-connected-level5 :: client_id=moon-mqtt5-disc-session_expiry
+PASS session_expiry-broker-log-received-disconnect :: client_id=moon-mqtt5-disc-session_expiry
+PASS session_expiry-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-session_expiry
+---- full_props client stdout ----
+PROFILE full_props CONNECT_SENT client_id=moon-mqtt5-disc-full_props level=5 session_expiry=60
+CONNACK_ACCEPTED profile=full_props
+DISCONNECT_REASON code=0x00 name="Normal disconnection" sender=client_or_server
+DISCONNECT_FRAME profile=full_props bytes=29 hex=e01b0019110000001e1f00036279652600016b0001312600016b000132
+DISCONNECT_DECODED profile=full_props reason=0x00 session_expiry=30 reason_string=bye user_properties=k:1,k:2
+DISCONNECT_SENT profile=full_props bytes=29 hex=e01b0019110000001e1f00036279652600016b0001312600016b000132
+BROKER_CLOSED profile=full_props eof=true
+DIRECTION reason_0x04_from_server rejected error="disconnect reason code 0x04 is client-only"
+DIRECTION reason_0x8b_from_client rejected error="disconnect reason code 0x8b is server-only"
+DIRECTION session_expiry_from_server rejected error="session expiry interval must not be sent on a disconnect by the server"
+DIRECTION server_reference_from_client rejected error="server reference can only be sent by the server"
+DIRECTION server_reference_wrong_reason rejected error="server reference requires disconnect reason code 0x9C or 0x9D"
+DIRECTION client_session_expiry_after_zero_connect rejected error="session expiry interval on disconnect must be 0 when connect session expiry interval was 0"
+DIRECTION server_reference_use_another_server allowed
+DIRECTION client_session_expiry_with_matching_connect allowed
+SERVER_REDIRECT_FRAME hex=e0089c061c000362616b covered_by=whitebox sandbox_only=true
+BOUNDARY real_broker_records_disconnect_reason_or_properties=false server_redirect_frame_sent_to_broker=false covered_by=whitebox
+DONE disconnect profile=full_props
+
+PASS full_props-client-exit-0 :: exit=0
+PASS full_props-connect-sent
+PASS full_props-connack-accepted
+PASS full_props-disconnect-reason
+PASS full_props-disconnect-frame
+PASS full_props-disconnect-sent
+PASS full_props-disconnect-decoded
+PASS full_props-broker-closed
+PASS full_props-wire-capture-exact :: frames=2 disconnect_wire=e01b0019110000001e1f00036279652600016b0001312600016b000132 expected=e01b0019110000001e1f00036279652600016b0001312600016b000132
+PASS full_props-done
+PASS full_props-broker-log-connected-level5 :: client_id=moon-mqtt5-disc-full_props
+PASS full_props-broker-log-received-disconnect :: client_id=moon-mqtt5-disc-full_props
+PASS full_props-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-full_props
+PASS broker-no-protocol-error
+PASS direction-policy-0 :: DIRECTION reason_0x04_from_server rejected error="disconnect reason code 0x04 is client-on
+PASS direction-policy-1 :: DIRECTION reason_0x8b_from_client rejected error="disconnect reason code 0x8b is server-on
+PASS direction-policy-2 :: DIRECTION session_expiry_from_server rejected error="session expiry interval must not be s
+PASS direction-policy-3 :: DIRECTION server_reference_from_client rejected error="server reference can only be sent b
+PASS direction-policy-4 :: DIRECTION server_reference_wrong_reason rejected error="server reference requires disconne
+PASS direction-policy-5 :: DIRECTION client_session_expiry_after_zero_connect rejected error="session expiry interval
+PASS direction-policy-6 :: DIRECTION server_reference_use_another_server allowed
+PASS direction-policy-7 :: DIRECTION client_session_expiry_with_matching_connect allowed
+PASS direction-policy-8 :: SERVER_REDIRECT_FRAME hex=e0089c061c000362616b covered_by=whitebox sandbox_only=true
+PASS boundary-line :: broker-internal effect is unobservable and not claimed
+---- broker log (last 30 lines) ----
+1798888388: Persistence support available.
+1798888388: TLS support available.
+1798888388: TLS-PSK support available.
+1798888388: Websockets support available.
+1798888388: Opening ipv4 listen socket on port 58212.
+1798888388: mosquitto version 2.1.4 running
+1798888388: New connection from 127.0.0.1:58215 on port 58212.
+1798888388: New client connected from 127.0.0.1:58215 as moon-mqtt5-disc-minimal (p5, c1, k30).
+1798888388: No will message specified.
+1798888388: Sending CONNACK to moon-mqtt5-disc-minimal (0, 0)
+1798888388: Received DISCONNECT from moon-mqtt5-disc-minimal
+1798888388: Client moon-mqtt5-disc-minimal [127.0.0.1:58215] disconnected.
+1798888388: New connection from 127.0.0.1:58218 on port 58212.
+1798888388: New client connected from 127.0.0.1:58218 as moon-mqtt5-disc-reason_only_will (p5, c1, k30).
+1798888388: No will message specified.
+1798888388: Sending CONNACK to moon-mqtt5-disc-reason_only_will (0, 0)
+1798888388: Received DISCONNECT from moon-mqtt5-disc-reason_only_will
+1798888388: Client moon-mqtt5-disc-reason_only_will [127.0.0.1:58218] disconnected.
+1798888389: New connection from 127.0.0.1:58221 on port 58212.
+1798888389: New client connected from 127.0.0.1:58221 as moon-mqtt5-disc-session_expiry (p5, c1, k30).
+1798888389: No will message specified.
+1798888389: Sending CONNACK to moon-mqtt5-disc-session_expiry (0, 0)
+1798888389: Received DISCONNECT from moon-mqtt5-disc-session_expiry
+1798888389: Client moon-mqtt5-disc-session_expiry [127.0.0.1:58221] disconnected.
+1798888389: New connection from 127.0.0.1:58224 on port 58212.
+1798888389: New client connected from 127.0.0.1:58224 as moon-mqtt5-disc-full_props (p5, c1, k30).
+1798888389: No will message specified.
+1798888389: Sending CONNACK to moon-mqtt5-disc-full_props (0, 0)
+1798888389: Received DISCONNECT from moon-mqtt5-disc-full_props
+1798888389: Client moon-mqtt5-disc-full_props [127.0.0.1:58224] disconnected.
+MQTT5_DISCONNECT executed=65 passed=65 skipped=0 failed=0
+
+--- STDERR ---
+

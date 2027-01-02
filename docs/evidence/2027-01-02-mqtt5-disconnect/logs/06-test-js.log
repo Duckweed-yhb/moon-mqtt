@@ -1,0 +1,9 @@
+CMD: moon test --target js
+EXIT: 0
+--- STDOUT ---
+[async] publish rejected: publish topic must not contain wildcards
+[async] subscribe rejected: '#' must be the last level of a filter
+Total tests: 446, passed: 446, failed: 0.
+
+--- STDERR ---
+

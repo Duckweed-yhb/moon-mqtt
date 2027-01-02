@@ -2,13 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.7.25] - 2027-01-02
 
-**M5.3 第十五段 MQTT 5.0 CONNACK 服务器能力/限制标志（建议下一版 0.7.25）**：0.7.24 已发布快照与 3.1.1 默认路径/协议字节不变；在显式 5.0 层新增 CONNACK 五个能力/限制属性（Maximum QoS 0x24、Retain Available 0x25、Wildcard Subscription Available 0x28、Subscription Identifiers Available 0x29、Shared Subscription Available 0x2A）。
+**M5.3 第十五段 MQTT 5.0 CONNACK 服务器能力/限制标志**：0.7.24 已发布快照与 3.1.1 默认路径/协议字节不变；在显式 5.0 层新增 CONNACK 五个能力/限制属性（Maximum QoS 0x24、Retain Available 0x25、Wildcard Subscription Available 0x28、Subscription Identifiers Available 0x29、Shared Subscription Available 0x2A）。
 
 ### 新增
 
-- 新增 M5.3 第十五段 MQTT 5.0 CONNACK 服务器能力/限制标志（未发布 HEAD，建议 0.7.25）：
+- 新增 M5.3 第十五段 MQTT 5.0 CONNACK 服务器能力/限制标志（0.7.25）：
   - `protocol/connack_capabilities_v5.mbt`：按 §3.2.2.3.4 / §3.2.2.3.5 / §3.2.2.3.11 / §3.2.2.3.12 / §3.2.2.3.13 实现五个 Byte 属性（0x24/0x25/0x28/0x29/0x2A）的编解码与精确错误文本（Maximum QoS 只允许 0/1，重复/截断/越界/非 0-1/未知 id 拒绝）；`ConnackCapabilitiesV5Properties`、`encode_connack_capabilities_properties`（固定输出顺序 0x24→0x25→0x28→0x29→0x2A）、严格与混合属性段解码（混合段额外跳过既有 0x11/0x19/0x21/0x22/0x27 与 0x12/0x13，不猜其它 id）、整帧 `decode_connack_capabilities_frame`；`protocol/connack_assignment_v5.mbt` 与 `protocol/flow_control.mbt` 的混合跳过表同步加入五项（`protocol/flow_control_test.mbt` 的未知 id 断言改用真正未知的 0x30，语义未放宽）。
   - `session/connack_capabilities_v5.mbt`：`ConnackCapabilitiesV5` 把属性落成出站策略（默认 Maximum QoS 2、四个 Available=true；缺席按规范折算）；`from_properties` 拒绝非法值；`check_publish_qos` / `check_publish_retain` / `check_publish`、`check_wildcard_subscription`、`check_shared_subscription`、`check_subscription_identifier`、`check_subscribe` 给出精确拒绝原因；纯策略判定，调用方在发送前执行，不改编码器与 `decode_packet`。
   - 白盒 10 条（四后端）：`protocol/connack_capabilities_v5_test.mbt` 6 条 + `session/connack_capabilities_v5_test.mbt` 4 条；四后端测试数 native 522 / wasm 448 / wasm-gc 437 / js 439（0.7.24 已发布快照仍为 512/438/427/429）。
@@ -16,7 +16,7 @@
 
 ### 边界
 
-- 本轮未改 `moon.mod` 版本（仍 0.7.24）；未执行 push / tag / publish / Release / 远端 CI；只在显式 5.0 层承载，未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径，不改 `decode_packet` 与已发布 0.7.24 段落。
+- `moon.mod` 版本更新为 0.7.25；只在显式 5.0 层承载，未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径，不改 `decode_packet` 与已发布 0.7.24 段落。
 
 ## [0.7.24] - 2027-01-01
 
@@ -1055,7 +1055,7 @@
 ### 从 0.3.20 升级必读（破坏性）
 
 - 删除 `transport` 包里的同步 TLS 占位骨架：`transport.TlsConfig`、`transport.TlsClient`、`transport.connect_tls` 及其 `write` / `read_some` / `wait_read` / `close` 全部移除。这些入口从未工作过，一律返回 `Err("TLS transport skeleton: ... not implemented")`，删除它们不会让任何原本能跑的程序跑不起来，但引用过这些类型的代码需要改指到新的 `transport/tls` 子包。
-- 原骨架预留的 `cert_file` / `key_file`（双向 TLS）字段一并删除，不留假装支持的配置项。双向 TLS 在 0.4.0 时仍未实现（`main` 上的 `transport/mtls` 要等下一版，见 [Unreleased]）。
+- 原骨架预留的 `cert_file` / `key_file`（双向 TLS）字段一并删除，不留假装支持的配置项。双向 TLS 在 0.4.0 时仍未实现（`main` 上的 `transport/mtls` 要等下一版，见后续发布记录）。
 - 明文 TCP 路径（`transport.TcpClient`、`client/`、`cmd/moon-mqtt`）的公开签名与行为完全不变。
 
 ### 新增

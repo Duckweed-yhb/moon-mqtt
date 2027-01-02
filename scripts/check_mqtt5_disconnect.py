@@ -18,7 +18,12 @@
 （wire tap，只逐字节转发，不解析/不改写，不是桩对端），对客户端→broker 方向的
 线上字节做逐帧解析与精确断言：CONNECT 帧 + DISCONNECT 帧，最后一条必须与期望
 十六进制逐字节相等。broker `-v` 日志核对 `p=5` 客户端、`Received DISCONNECT from`
-与正常 `disconnected.`，且没有 protocol error。
+与正常 `disconnected.`，且没有 protocol error。正常断开日志行同时兼容
+Mosquitto 2.1.4（`Client <id> [127.0.0.1:12345] disconnected.`）与 Ubuntu
+runner 的 Mosquitto 2.0.22（`Client <id> disconnected.`，无地址段），client_id
+仍逐字精确锚定；输出打印检测到的 `mosquitto version`。
+`python scripts/check_mqtt5_disconnect.py --self-test-log-format` 运行合成日志行
+的轻量自检（不启动 broker）。
 
 Server Reference（0x1C）按规范只能由 Server 在 Reason Code 0x9C / 0x9D 时发送，
 Client 探针不向真实 broker 发送；其方向/原因码适用限制与精确帧
@@ -263,6 +268,81 @@ DIRECTION_EXPECTATIONS = [
 ]
 
 
+def disconnected_log_regex(client_id: str) -> re.Pattern[str]:
+    """匹配指定 client_id 的正常断开日志行。
+
+    Mosquitto 2.1.4: `Client <id> [127.0.0.1:12345] disconnected.`
+    Mosquitto 2.0.22: `Client <id> disconnected.`（没有地址段）
+    client_id 仍逐字精确锚定，不匹配其它客户端或缺少 `disconnected.` 的行。
+    """
+    return re.compile(
+        rf"Client {re.escape(client_id)}(?: \[[^\]]+\])? disconnected\."
+    )
+
+
+def run_log_format_self_test() -> int:
+    """合成日志行的轻量自检，兼容 2.1.4 与 2.0.22 两种断开格式。"""
+    client_id = "moon-mqtt5-disc-minimal"
+    rx = disconnected_log_regex(client_id)
+    cases = [
+        (
+            "mosquitto-2.1.4-with-address",
+            f"1798887553: Client {client_id} [127.0.0.1:12345] disconnected.",
+            True,
+        ),
+        (
+            "mosquitto-2.0.22-without-address",
+            f"1798887553: Client {client_id} disconnected.",
+            True,
+        ),
+        (
+            "other-client-id",
+            "1798887553: Client moon-mqtt5-disc-full_props "
+            "[127.0.0.1:12345] disconnected.",
+            False,
+        ),
+        (
+            "other-client-id-prefix",
+            f"1798887553: Client {client_id}-extra "
+            "[127.0.0.1:12345] disconnected.",
+            False,
+        ),
+        (
+            "missing-disconnected-suffix",
+            f"1798887553: Client {client_id} [127.0.0.1:12345] connection closed.",
+            False,
+        ),
+        (
+            "missing-period",
+            f"1798887553: Client {client_id} disconnected",
+            False,
+        ),
+        (
+            "received-disconnect-only",
+            f"1798887553: Received DISCONNECT from {client_id}",
+            False,
+        ),
+    ]
+    failures = 0
+    for name, line, expected in cases:
+        actual = bool(rx.search(line))
+        ok = actual == expected
+        if not ok:
+            failures += 1
+        print(
+            f"{'PASS' if ok else 'FAIL'} log-format-self-test-{name} "
+            f":: expected={str(expected).lower()} "
+            f"actual={str(actual).lower()} line={line!r}",
+            flush=True,
+        )
+    print(
+        f"MQTT5_DISCONNECT_LOG_FORMAT_SELF_TEST executed={len(cases)} "
+        f"passed={len(cases) - failures} failed={failures}",
+        flush=True,
+    )
+    return 0 if failures == 0 else 1
+
+
 def run_example(port: int, profile: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
@@ -355,6 +435,7 @@ def main() -> int:
             bool(version_match) and version.startswith("2."),
             f"version={version}",
         )
+        print(f"mosquitto version {version}", flush=True)
 
         first_out = ""
         for profile in PROFILES:
@@ -442,9 +523,7 @@ def main() -> int:
             broker_text = ""
             connected = False
             received = False
-            disconnected_re = re.compile(
-                rf"Client {re.escape(client_id)} \[[^\]]+\] disconnected\."
-            )
+            disconnected_re = disconnected_log_regex(client_id)
             disconnected = False
             while time.time() < log_deadline:
                 broker_text = open(
@@ -508,6 +587,7 @@ def main() -> int:
         drop_config(conf, conf_sudo)
         shutil.rmtree(tmp, ignore_errors=True)
 
+    print(f"MQTT5_DISCONNECT_BROKER mosquitto_version={version}", flush=True)
     print(
         f"MQTT5_DISCONNECT executed={checker.executed} "
         f"passed={checker.passed} skipped={checker.skipped} "
@@ -518,4 +598,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if "--self-test-log-format" in sys.argv[1:]:
+        raise SystemExit(run_log_format_self_test())
     raise SystemExit(main())

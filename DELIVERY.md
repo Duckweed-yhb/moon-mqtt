@@ -3,7 +3,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.26
+moon add Duckweed/moon-mqtt@0.7.27
 ```
 
 ## 从源码复现
@@ -26,7 +26,7 @@ python scripts/check_cli_loopback.py
 
 ## 验证会话持久化
 
-版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模（0.7.23，2027-01-01 复跑）为 Native 503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 为 Native 512/512，Wasm 438/438，JavaScript 429/429，Wasm-GC 427/427；0.7.25为 Native 522/522，Wasm 448/448，JavaScript 439/439，Wasm-GC 437/437；0.7.26 为 Native 529/529，Wasm 455/455，JavaScript 446/446，Wasm-GC 444/444。
+版本化 JSON 编解码位于 `persistence/`，Native 原子文件存储位于 `persistence/native/`。完整设计、恢复顺序和断电边界见 [docs/SESSION_PERSISTENCE.md](docs/SESSION_PERSISTENCE.md)。当前测试规模（0.7.23，2027-01-01 复跑）为 Native 503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 为 Native 512/512，Wasm 438/438，JavaScript 429/429，Wasm-GC 427/427；0.7.25为 Native 522/522，Wasm 448/448，JavaScript 439/439，Wasm-GC 437/437；0.7.26 为 Native 529/529，Wasm 455/455，JavaScript 446/446，Wasm-GC 444/444；0.7.27 为 0.7.26 的 CI harness 兼容性修复版，协议/API/MoonBit 测试与 0.7.26 一致，四后端仍为 Native 529/529，Wasm 455/455，JavaScript 446/446，Wasm-GC 444/444。
 
 ## 验证本地 WebSocket 链路
 
@@ -279,6 +279,15 @@ python scripts/check_mqtt5_disconnect.py
 
 真实链路：`scripts/check_mqtt5_disconnect.py` 起真实 **Mosquitto 2.1.4**（不使用桩 broker），跑 `examples/live_mqtt5_disconnect` 四个 profile：`minimal` 发 `E0 00`、`reason_only_will` 发 `E0 01 04`（Client only 的 0x04）、`session_expiry` 在 CONNECT SEI=60 后发 `E0 07 00 05 11 0000001E`、`full_props` 在 CONNECT SEI=60 后发 `E0 1B 00 19 ...`（0x11=30 + 0x1F="bye" + 两条 0x26 User Property `k=1`,`k=2`）。每个 profile 在客户端与 broker 之间插入本地 TCP 透明抓包转发器（只逐字节转发，不是桩对端），逐帧断言客户端→broker 只有 CONNECT 和 DISCONNECT 两帧且 DISCONNECT 线上字节与期望十六进制逐字节相等；broker `-v` 日志核对 `p5` 连接、`Received DISCONNECT from`、正常 `disconnected.` 且无 protocol error，客户端观察到 broker EOF。本机摘要行 `MQTT5_DISCONNECT executed=65 passed=65 skipped=0 failed=0`，退出码 0，证据 `docs/evidence/2027-01-02-mqtt5-disconnect/`。CI `mqtt5-interop` 增加 `moon build examples/live_mqtt5_disconnect --target native`、运行脚本与 `grep -qF --` 摘要行 step，failure artifact 加入 `/tmp/mqtt5-disconnect.log`。边界：只在显式 5.0 层承载，未接入 3.1.1 `client/` / `core/` / `browser/` / `async/` 高层默认路径，不改 `decode_packet` 与既有编码器；broker 内部是否记录/执行原因码或属性不可观测（示例打印 BOUNDARY 行）；0x1C Server Reference 按规范仅 Server 在 0x9C/0x9D 时发送，Client 探针不向真实 broker 发送，精确帧 `E0 08 9C 06 1C 00 03 62 61 6B` 与方向限制由白盒与本机编码断言覆盖。
 
+## 验证 MQTT 5.0 DISCONNECT harness 的 Mosquitto 2.0.22 兼容性修复（0.7.27）
+
+```sh
+python scripts/check_mqtt5_disconnect.py --self-test-log-format
+python scripts/check_mqtt5_disconnect.py
+```
+
+0.7.26 已发布并推送 tag `v0.7.26` 与 Mooncakes 0.7.26，但 GitHub Actions CI run `53289622107` 的 `mqtt5-interop` job 因 Ubuntu runner 的 Mosquitto 2.0.22 正常断开日志行 `Client <id> disconnected.`（无 `[addr]` 地址段）与旧正则 `Client <id> \[[^\]]+\] disconnected\.` 不兼容而失败（`MQTT5_DISCONNECT executed=65 passed=61 failed=4`），因此未创建 GitHub Release。0.7.27 仅修复 `scripts/check_mqtt5_disconnect.py`：正则改为 `Client <id>(?: \[[^\]]+\])? disconnected\.`，仍精确锚定 client_id，不放宽 `Received DISCONNECT from`、线上逐字节抓包或 protocol error 断言；新增 `--self-test-log-format` 合成日志自检（2.1.4/2.0.22 两种格式匹配，其它 client_id/前缀/缺 `disconnected.`/缺句点/仅 Received DISCONNECT 不误匹配），并在输出中打印检测到的 `mosquitto version` 与 `MQTT5_DISCONNECT_BROKER mosquitto_version=...`。本版不改任何 `.mbt` 源文件、不增删 MoonBit 测试；四后端保持 529/455/444/446；本机 Mosquitto 2.1.4 harness `MQTT5_DISCONNECT executed=65 passed=65 skipped=0 failed=0`，日志格式自检 `MQTT5_DISCONNECT_LOG_FORMAT_SELF_TEST executed=7 passed=7 failed=0`，证据 `docs/evidence/2027-01-02-mqtt5-disconnect-ci-fix/`。
+
 ## 验证真实 broker 吞吐与端到端时延基线（0.7.15）
 
 ```sh
@@ -306,7 +315,7 @@ publish 输入框由 `scripts/check_browser_e2e.py` 在真实无头 Chrome 里�
 `autotest-dom.html` / `01-browser-e2e.log`）。说明与前后对照见
 `docs/PERFORMANCE_BASELINE.md` 与 `docs/evidence/2026-12-19-throughput/README.md`。
 库代码与协议属性、编码字节未改；已发布 0.7.23 实测 Native
-503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），为 Native 512/512、Wasm 438/438、JavaScript 429/429、Wasm-GC 427/427（0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查，0.7.22 四后端各加 12 条 core + async 重连边界白盒、js 另加 2 条 browser 白盒，0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 + session 4），0.7.24 四后端各加 9 条 CONNACK 0x12/0x13 白盒（protocol 5 + session 4）；0.7.25 四后端各加 10 条 M5.3 第十五段 CONNACK 能力标志白盒（protocol 6 + session 4），为 Native 522/522、Wasm 448/448、JavaScript 439/439、Wasm-GC 437/437；0.7.26 四后端各加 7 条 M5.3 第十六段 DISCONNECT 白盒（`protocol/disconnect_v5_test.mbt`），为 Native 529/529、Wasm 455/455、JavaScript 446/446、Wasm-GC 444/444）；CI 的
+503/503，Wasm 429/429，JavaScript 420/420，Wasm-GC 418/418；0.7.24 四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），为 Native 512/512、Wasm 438/438、JavaScript 429/429、Wasm-GC 427/427（0.7.19 为纯文档版本未改测试数，0.7.20 四后端各加 3 条 async QoS2 白盒，0.7.21 未新增白盒、新增 async 真实 QoS2 链路与 43 项检查，0.7.22 四后端各加 12 条 core + async 重连边界白盒、js 另加 2 条 browser 白盒，0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 + session 4），0.7.24 四后端各加 9 条 CONNACK 0x12/0x13 白盒（protocol 5 + session 4）；0.7.25 四后端各加 10 条 M5.3 第十五段 CONNACK 能力标志白盒（protocol 6 + session 4），为 Native 522/522、Wasm 448/448、JavaScript 439/439、Wasm-GC 437/437；0.7.26 四后端各加 7 条 M5.3 第十六段 DISCONNECT 白盒（`protocol/disconnect_v5_test.mbt`），为 Native 529/529、Wasm 455/455、JavaScript 446/446、Wasm-GC 444/444；0.7.27 为 CI harness 兼容性修复版，不改 MoonBit 源文件/测试，保持 Native 529/529、Wasm 455/455、JavaScript 446/446、Wasm-GC 444/444）；CI 的
 `mosquitto-interop` job 2000 条 QoS 1 轻量冒烟保持（只断言退出码 0 且吞吐 > 0，
 不做绝对门槛比较）。
 

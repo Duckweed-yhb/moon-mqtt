@@ -21,7 +21,9 @@
 
 > **0.7.26**：新增 **M5.3 第十六段 MQTT 5.0 DISCONNECT 完整语义**（0xE0；表 3-10 全部 29 个 Reason Code、RL=0/1/≥2 形态与属性长度省略、0x11 Session Expiry Interval / 0x1C Server Reference / 0x1F Reason String / 0x26 User Property 可重复保序、发送方方向与原因码适用限制）：`protocol/disconnect_v5.mbt`；白盒 7 条（四后端 529/455/444/446）；真实 Mosquitto 2.1.4 四个 profile + 本地 TCP 抓包逐字节断言 `MQTT5_DISCONNECT executed=65 passed=65 skipped=0 failed=0`（证据 `docs/evidence/2027-01-02-mqtt5-disconnect/`）。详见 `CHANGELOG.md` `[0.7.26]`。
 
-当前测试规模：已发布 0.7.23 为 Native `503/503`，Wasm `429/429`，JS `420/420`，Wasm-GC `418/418`；0.7.24（含 M5.3 第十四段 9 条白盒）为 Native `512/512`，Wasm `438/438`，JS `429/429`，Wasm-GC `427/427`；0.7.25（含 M5.3 第十五段 10 条白盒）为 Native `522/522`，Wasm `448/448`，JS `439/439`，Wasm-GC `437/437`；0.7.26（含 M5.3 第十六段 7 条白盒）为 Native `529/529`，Wasm `455/455`，JS `446/446`，Wasm-GC `444/444`。完整逐版变更、历史细节、各版本测试数与证据索引见 [`CHANGELOG.md`](./CHANGELOG.md)；MQTT 5.0 与 TLS 的边界声明见下文对应小节。
+> **0.7.27**：**0.7.26 的 CI harness 兼容性修复版**。`scripts/check_mqtt5_disconnect.py` 的正常断开日志匹配改为兼容 Mosquitto 2.1.4（`Client <id> [addr] disconnected.`）与 Ubuntu runner 的 Mosquitto 2.0.22（`Client <id> disconnected.`），仍精确锚定 client_id 且不放宽其它断言；新增 `--self-test-log-format` 合成日志自检并打印 `mosquitto version`。协议实现、公开 API、MoonBit 源文件与白盒测试期望与 0.7.26 完全一致（四后端仍 529/455/444/446）；不改写 `[0.7.26]` 历史段。证据 `docs/evidence/2027-01-02-mqtt5-disconnect-ci-fix/`。
+
+当前测试规模：已发布 0.7.23 为 Native `503/503`，Wasm `429/429`，JS `420/420`，Wasm-GC `418/418`；0.7.24（含 M5.3 第十四段 9 条白盒）为 Native `512/512`，Wasm `438/438`，JS `429/429`，Wasm-GC `427/427`；0.7.25（含 M5.3 第十五段 10 条白盒）为 Native `522/522`，Wasm `448/448`，JS `439/439`，Wasm-GC `437/437`；0.7.26（含 M5.3 第十六段 7 条白盒）为 Native `529/529`，Wasm `455/455`，JS `446/446`，Wasm-GC `444/444`；0.7.27 为 0.7.26 的 CI harness 兼容性修复版，协议/API/MoonBit 测试与 0.7.26 相同，四后端仍 Native `529/529`，Wasm `455/455`，JS `446/446`，Wasm-GC `444/444`。完整逐版变更、历史细节、各版本测试数与证据索引见 [`CHANGELOG.md`](./CHANGELOG.md)；MQTT 5.0 与 TLS 的边界声明见下文对应小节。
 
 ## 能力概览
 
@@ -70,7 +72,7 @@
 ## 安装
 
 ```sh
-moon add Duckweed/moon-mqtt@0.7.26
+moon add Duckweed/moon-mqtt@0.7.27
 ```
 
 ## 快速开始
@@ -85,7 +87,7 @@ moon add Duckweed/moon-mqtt@0.7.26
 
 对外受支持的协议版本是 **3.1.1**；5.0 只在协议层按里程碑分段开放（见下文「协议与会话范围」）。
 
-`moon add Duckweed/moon-mqtt@0.7.26` 之后，一个能跑的文件只要十几行：连上 broker、
+`moon add Duckweed/moon-mqtt@0.7.27` 之后，一个能跑的文件只要十几行：连上 broker、
 订阅 `demo/hello`、发一条 QoS1、收自己的回声。先起一个本地 broker
 （`mosquitto -p 1883`），然后：
 
@@ -315,7 +317,7 @@ moon test --target wasm
 pwsh scripts/check-release.ps1
 ```
 
-当前测试规模：Native `503/503`，Wasm `429/429`，JS `420/420`，Wasm-GC `418/418`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒，0.7.3 四后端各加 10 条 Session Expiry 白盒，0.7.4 四后端各加 13 条订阅选项白盒，0.7.5 四后端各加 12 条 0x0B/reason code 白盒，0.7.6 四后端各加 16 条 Will Properties 白盒，0.7.7 四后端各加 11 条 Message Expiry 白盒，0.7.8 四后端各加 18 条请求/响应属性白盒，0.7.9 四后端各加 13 条 PUBLISH 属性白盒，0.7.10 四后端各加 13 条 Topic Alias 白盒，0.7.11 四后端各加 9 条流控白盒；0.7.16 四后端各加 6 条 Request Problem Information 白盒；0.7.17 四后端各加 17 条 QoS2 编解码与状态机白盒；0.7.18 四后端各加 9 条 UNSUBSCRIBE/UNSUBACK 白盒；0.7.19 为纯文档版本未改测试数；0.7.20 四后端各加 3 条 async QoS2 白盒；0.7.21 无新增白盒（新增 async 真实 QoS2 链路示例与 43 项检查）；0.7.22 四后端各加 12 条重连边界与重连计数白盒（core 7 条 + async 5 条），js 另加 2 条 browser 重连计数白盒，共 492/418/407/409（js 因 browser 专属白盒多 2 条）；0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 条 + session 4 条），共 503/429/418/420；0.7.24 四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），共 512/438/427/429；0.7.25 四后端各加 10 条 M5.3 第十五段白盒（protocol 6 + session 4），共 522/448/437/439；0.7.26 四后端各加 7 条 M5.3 第十六段白盒（`protocol/disconnect_v5_test.mbt`），共 529/455/444/446。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、MQTT 5.0 互操作/降级/Session Expiry/订阅选项/Subscription Identifier/Will Delay/Message Expiry/请求响应/PUBLISH 属性/Topic Alias/流控与尺寸/Request Problem Information/QoS2/UNSUBSCRIBE/AUTH/CONNACK 参数/CONNACK 能力标志/DISCONNECT（ubuntu）、真实 broker QoS 吞吐冒烟（2000 条 QoS1）、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
+当前测试规模：Native `503/503`，Wasm `429/429`，JS `420/420`，Wasm-GC `418/418`（0.4.0 发布时是 293/234/230/230；0.5.0 加 `transport/mtls` 白盒，0.6.0 加 15 条只在 native 跑的 CLI TLS 参数白盒，0.7.0 四后端各加 13 条 M5.1/M5.2 白盒，0.7.2 四后端各加 2 条降级白盒，0.7.3 四后端各加 10 条 Session Expiry 白盒，0.7.4 四后端各加 13 条订阅选项白盒，0.7.5 四后端各加 12 条 0x0B/reason code 白盒，0.7.6 四后端各加 16 条 Will Properties 白盒，0.7.7 四后端各加 11 条 Message Expiry 白盒，0.7.8 四后端各加 18 条请求/响应属性白盒，0.7.9 四后端各加 13 条 PUBLISH 属性白盒，0.7.10 四后端各加 13 条 Topic Alias 白盒，0.7.11 四后端各加 9 条流控白盒；0.7.16 四后端各加 6 条 Request Problem Information 白盒；0.7.17 四后端各加 17 条 QoS2 编解码与状态机白盒；0.7.18 四后端各加 9 条 UNSUBSCRIBE/UNSUBACK 白盒；0.7.19 为纯文档版本未改测试数；0.7.20 四后端各加 3 条 async QoS2 白盒；0.7.21 无新增白盒（新增 async 真实 QoS2 链路示例与 43 项检查）；0.7.22 四后端各加 12 条重连边界与重连计数白盒（core 7 条 + async 5 条），js 另加 2 条 browser 重连计数白盒，共 492/418/407/409（js 因 browser 专属白盒多 2 条）；0.7.23 四后端各加 11 条 AUTH 白盒（protocol 7 条 + session 4 条），共 503/429/418/420；0.7.24 四后端各加 9 条 M5.3 第十四段白盒（protocol 5 + session 4），共 512/438/427/429；0.7.25 四后端各加 10 条 M5.3 第十五段白盒（protocol 6 + session 4），共 522/448/437/439；0.7.26 四后端各加 7 条 M5.3 第十六段白盒（`protocol/disconnect_v5_test.mbt`），共 529/455/444/446；0.7.27 为 CI harness 兼容性修复版，不改 MoonBit 源文件/测试，四后端保持 529/455/444/446。CI 还会运行浏览器 E2E、本地 Mosquitto 互操作、本机 WebSocket 互操作、MQTT 5.0 互操作/降级/Session Expiry/订阅选项/Subscription Identifier/Will Delay/Message Expiry/请求响应/PUBLISH 属性/Topic Alias/流控与尺寸/Request Problem Information/QoS2/UNSUBSCRIBE/AUTH/CONNACK 参数/CONNACK 能力标志/DISCONNECT（ubuntu）、真实 broker QoS 吞吐冒烟（2000 条 QoS1）、TLS 握手验收（Ubuntu/Windows 双后端）、双向 TLS 验收（双后端）、真实 broker 的 mqtts 互操作（ubuntu）和发布元数据检查。TLS 真实握手另有 `python scripts/tls/run_tls_probe.py`，mTLS 另有 `python scripts/tls/run_mtls_probe.py`，本机实测 7/7 与 5/5。
 
 首次在干净环境（或 CI）里构建前先跑 `moon update` 同步注册表索引：本仓自 `0.4.0` 起有注册表依赖（`moonbitstack/moontls` 等），索引是旧快照时 `moon check` / `moon run` 会在依赖解析阶段失败。
 
@@ -329,7 +331,7 @@ pwsh scripts/check-release.ps1
 - MQTT 5.0 AUTH 增强认证（0.7.23）：AUTH 报文只在显式 5.0 编解码与状态机入口（`protocol/auth_v5.mbt`、`session/auth_v5.mbt`），`decode_packet` 仍只做 3.1.1 入站分发，未接入 3.1.1/core/高层路径；真实 Mosquitto 2.1.4 默认配置对 CONNECT 0x15/0x16 返回 CONNACK 0x8C Bad authentication method 并断连（原始帧 `2003008c00`），完整 AUTH 0x18/0x19/0x00 往返仅由 `scripts/stub_broker_311.py --v5-auth` 测试夹具验证（桩不是可互操作对端）；没有真实增强认证插件对端，认证算法（SCRAM/Kerberos 等）与 broker 认证插件不在本仓范围。
 - MQTT 5.0 Assigned Client Identifier / Server Keep Alive（M5.3 第十四段，0.7.24）：只在显式 5.0 路径（`protocol/connack_assignment_v5.mbt`、`session/connack_params_v5.mbt`）承载，空 ClientID 的分配值由 `ConnectParamsV5Session` 采纳并用于重连 CONNECT，Server Keep Alive 通过 `effective_keep_alive`/`ping_due_ms` 与重连包生效；未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径；broker 分配 ID 格式不假设；真实 Mosquitto 2.1.4 只验证接受路径，非法/重复/拒绝/阶段错误由白盒覆盖；未扩展其余 5.0 属性。
 - MQTT 5.0 CONNACK 服务器能力/限制标志（M5.3 第十五段，0.7.25）：只在显式 5.0 层（`protocol/connack_capabilities_v5.mbt`、`session/connack_capabilities_v5.mbt`）承载，策略判定为纯函数、需调用方在发送 PUBLISH/SUBSCRIBE 前调用；未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径，不改 `decode_packet`；真实 Mosquitto 2.1.4 只能构造 0x24/0x25 的出现与 0/1 值及缺席默认语义，0x28/0x29/0x2A 的 0 值无配置项可构造（harness 记为 SKIP），重复/截断/越界/非 0-1/未知 id 与策略拒绝分支由白盒覆盖。
-- MQTT 5.0 DISCONNECT 完整语义（M5.3 第十六段，0.7.26）：只在显式 5.0 层（`protocol/disconnect_v5.mbt`）承载，`encode_disconnect_at_level` / `decode_disconnect_at_level` 的 level 4 只接受 `E0 00` 并拒绝 5.0 属性/非默认原因码，默认 `encode_disconnect()` 与 3.1.1 既有字节/签名不变；未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径，不改 `decode_packet`；真实 Mosquitto 2.1.4 四个 profile 验证 `E0 00`、`E0 01 04`、`E0 07 00 05 11 0000001E`、`E0 1B 00 19 ...` 被接受并正常关闭连接（本地 TCP 抓包逐字节断言），broker 内部是否记录/执行原因码或属性不可观测（示例打印 BOUNDARY 行，未宣称覆盖）；Server Reference（0x1C）只由 Server 在 0x9C/0x9D 时发送，Client 探针不向真实 broker 发送该帧，方向/适用限制与 `E0 08 9C 06 1C 00 03 62 61 6B` 由白盒与本机编码断言覆盖。
+- MQTT 5.0 DISCONNECT 完整语义（M5.3 第十六段，0.7.26）：只在显式 5.0 层（`protocol/disconnect_v5.mbt`）承载，`encode_disconnect_at_level` / `decode_disconnect_at_level` 的 level 4 只接受 `E0 00` 并拒绝 5.0 属性/非默认原因码，默认 `encode_disconnect()` 与 3.1.1 既有字节/签名不变；未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径，不改 `decode_packet`；真实 Mosquitto 2.1.4 四个 profile 验证 `E0 00`、`E0 01 04`、`E0 07 00 05 11 0000001E`、`E0 1B 00 19 ...` 被接受并正常关闭连接（本地 TCP 抓包逐字节断言），broker 内部是否记录/执行原因码或属性不可观测（示例打印 BOUNDARY 行，未宣称覆盖）；Server Reference（0x1C）只由 Server 在 0x9C/0x9D 时发送，Client 探针不向真实 broker 发送该帧，方向/适用限制与 `E0 08 9C 06 1C 00 03 62 61 6B` 由白盒与本机编码断言覆盖。0.7.27 仅修复该 harness 对 Mosquitto 2.0.22 日志格式的兼容性（协议/API/白盒不变）。
 - 命令行默认明文 TCP；需要加密时加 `--tls` / `--mtls`（M6 已支持，见上面「TLS 的三层说法」）。`--snapshot` 与 TLS 互斥（TLS 会话无快照接缝），OCSP、吊销检查、会话复用与带口令的加密私钥加载仍未做；
 - 浏览器受安全模型限制，只能使用 WebSocket，不能直接建立 TCP；
 - 库提供版本化 JSON 编解码和 Native 原子文件存储；SQLite、KV、浏览器存储及设备 NVRAM 仍由应用按部署环境适配；

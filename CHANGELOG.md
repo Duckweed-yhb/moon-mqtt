@@ -2,6 +2,19 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.27] - 2027-01-02
+
+**0.7.26 的 CI harness 兼容性修复版**：0.7.26 已发布并推送 tag `v0.7.26` 与 Mooncakes 0.7.26，但 GitHub Actions CI run `53289622107` 的 `mqtt5-interop` job 因 Ubuntu runner 的 Mosquitto 2.0.22 正常断开日志行 `Client <id> disconnected.`（无 `[addr]` 地址段）与 `scripts/check_mqtt5_disconnect.py` 旧正则 `Client <id> \[[^\]]+\] disconnected\.` 不兼容而失败（`MQTT5_DISCONNECT executed=65 passed=61 failed=4`），因此未创建 GitHub Release。0.7.27 仅修复该 harness 兼容性并补建 Release；协议实现、公开 API、MoonBit 源文件、协议/字节行为与白盒测试期望与 0.7.26 完全一致（四后端测试数保持 native 529 / wasm 455 / wasm-gc 444 / js 446），不改写 `[0.7.26]` 历史段与旧证据。
+
+### 修复
+
+- `scripts/check_mqtt5_disconnect.py`：
+  - 正常断开日志匹配改为 `Client <id>(?: \[[^\]]+\])? disconnected\.`，同时兼容 Mosquitto 2.1.4（带地址段）与 Mosquitto 2.0.22（无地址段），仍精确锚定 client_id；不放宽 `Received DISCONNECT from`、线上逐字节抓包、broker 连接/`p=5` 或 protocol error 等任何其它断言。
+  - 新增 `--self-test-log-format` 合成日志自检：验证 2.1.4/2.0.22 两种格式均匹配，其它 client_id、其它 client_id 前缀、缺少 `disconnected.`、缺句点、仅 `Received DISCONNECT` 的行不会误匹配（`MQTT5_DISCONNECT_LOG_FORMAT_SELF_TEST executed=7 passed=7 failed=0`）。
+  - 摘要输出打印检测到的 `mosquitto version` 与 `MQTT5_DISCONNECT_BROKER mosquitto_version=...`，便于定位环境差异；本机 Mosquitto 2.1.4 全量 harness 仍为 `MQTT5_DISCONNECT executed=65 passed=65 skipped=0 failed=0`。
+- 新增证据 `docs/evidence/2027-01-02-mqtt5-disconnect-ci-fix/`（CI 失败摘要与 Mosquitto 2.0.22 日志格式说明、本地 2.1.4 运行输出、日志格式自检输出、四后端测试摘要、相邻 harness 回归、`check-release.ps1` 与发布后干净安装输出）。
+- `moon.mod` 版本更新为 0.7.27；README/README_EN/DELIVERY/ROADMAP 同步当前版本锚点与测试数。本版只改 harness/CI 兼容性与发布文档；不改任何 `.mbt` 源文件、不增删 MoonBit 测试、不改 3.1.1 默认路径、不改已发布 0.7.26 的 tag/提交/Mooncakes 包与历史证据。
+
 ## [0.7.26] - 2027-01-02
 
 **M5.3 第十六段 MQTT 5.0 DISCONNECT 完整语义**：0.7.25 已发布快照与 3.1.1 默认路径/协议字节不变；在显式 5.0 层按 §3.14 实现 DISCONNECT（0xE0）的 Reason Code、属性与方向/适用限制，新增白盒、真实 Mosquitto 2.1.4 链路（含本地 TCP 抓包逐字节断言）与证据。

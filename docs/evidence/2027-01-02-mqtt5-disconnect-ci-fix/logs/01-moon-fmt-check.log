@@ -1,0 +1,7 @@
+CMD: moon fmt --check
+EXIT: 0
+--- STDOUT ---
+
+--- STDERR ---
+Finished. moon: ran 1 task, now up to date
+

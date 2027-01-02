@@ -1,0 +1,30 @@
+CI run: 53289622107 (https://github.com/Duckweed-yhb/moon-mqtt/actions/runs/53289622107)
+Head: 7ad9bcc43b3dbbd2d755cc3fa14dab61e627e3f3 (tag v0.7.26)
+Conclusion: failure (12 jobs: 11 success, 1 failure)
+Failing job: 165030866263 (MQTT 5.0 M5.1/M5.2/M5.3 negotiation, properties, fallback, ...)
+Failing step 25: Run MQTT 5.0 DISCONNECT harness against Mosquitto
+
+Extracted from the failing CI job log (2027-01-02T11:17Z):
+
+PASS broker-started :: port=18830 exit=None (no stub broker is used)
+PASS broker-is-real :: version=2.0.22
+PASS minimal-wire-capture-exact :: frames=2 disconnect_wire=e000 expected=e000
+FAIL minimal-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-minimal
+PASS reason_only_will-wire-capture-exact :: frames=2 disconnect_wire=e00104 expected=e00104
+FAIL reason_only_will-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-reason_only_will
+PASS session_expiry-wire-capture-exact :: frames=2 disconnect_wire=e0070005110000001e expected=e0070005110000001e
+FAIL session_expiry-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-session_expiry
+PASS full_props-wire-capture-exact :: frames=2 disconnect_wire=e01b0019110000001e1f00036279652600016b0001312600016b000132 expected=e01b0019110000001e1f00036279652600016b0001312600016b000132
+FAIL full_props-broker-log-disconnected-normal :: client_id=moon-mqtt5-disc-full_props
+MQTT5_DISCONNECT executed=65 passed=61 skipped=0 failed=4
+##[error]Process completed with exit code 1.
+
+Root cause (log line format difference):
+- Ubuntu runner Mosquitto 2.0.22: `1798888644: Client moon-mqtt5-disc-full_props disconnected.`
+  (no `[addr]` segment)
+- Windows local Mosquitto 2.1.4: `1798887553: Client moon-mqtt5-disc-minimal [127.0.0.1:50371] disconnected.`
+  (with `[addr]` segment)
+- Old regex required the `[addr]` segment:
+  `Client <id> \[[^\]]+\] disconnected\.`
+- All four profiles' wire-capture byte assertions passed, and broker logs did contain
+  `Received DISCONNECT from <id>`, so only the normal-disconnected log regex was incompatible.

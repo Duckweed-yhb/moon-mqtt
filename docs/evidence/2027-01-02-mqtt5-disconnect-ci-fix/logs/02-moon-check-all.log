@@ -1,0 +1,7 @@
+CMD: moon check --target all --deny-warn
+EXIT: 0
+--- STDOUT ---
+
+--- STDERR ---
+Finished. moon: ran 87 tasks, now up to date
+

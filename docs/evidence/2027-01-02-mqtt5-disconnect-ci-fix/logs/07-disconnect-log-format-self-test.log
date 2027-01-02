@@ -1,0 +1,14 @@
+CMD: python scripts/check_mqtt5_disconnect.py --self-test-log-format
+EXIT: 0
+--- STDOUT ---
+PASS log-format-self-test-mosquitto-2.1.4-with-address :: expected=true actual=true line='1798887553: Client moon-mqtt5-disc-minimal [127.0.0.1:12345] disconnected.'
+PASS log-format-self-test-mosquitto-2.0.22-without-address :: expected=true actual=true line='1798887553: Client moon-mqtt5-disc-minimal disconnected.'
+PASS log-format-self-test-other-client-id :: expected=false actual=false line='1798887553: Client moon-mqtt5-disc-full_props [127.0.0.1:12345] disconnected.'
+PASS log-format-self-test-other-client-id-prefix :: expected=false actual=false line='1798887553: Client moon-mqtt5-disc-minimal-extra [127.0.0.1:12345] disconnected.'
+PASS log-format-self-test-missing-disconnected-suffix :: expected=false actual=false line='1798887553: Client moon-mqtt5-disc-minimal [127.0.0.1:12345] connection closed.'
+PASS log-format-self-test-missing-period :: expected=false actual=false line='1798887553: Client moon-mqtt5-disc-minimal disconnected'
+PASS log-format-self-test-received-disconnect-only :: expected=false actual=false line='1798887553: Received DISCONNECT from moon-mqtt5-disc-minimal'
+MQTT5_DISCONNECT_LOG_FORMAT_SELF_TEST executed=7 passed=7 failed=0
+
+--- STDERR ---
+

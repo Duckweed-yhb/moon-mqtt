@@ -1,0 +1,64 @@
+CMD: moon add Duckweed/moon-mqtt@0.7.27 (clean dir)
+EXIT: 0
+--- STDOUT ---
+
+--- STDERR ---
+Registry index updated successfully
+Using cached moonbitstack/mooncred@0.8.2
+Using cached moonbitstack/moonvar@0.3.2
+Using cached moonbitstack/moonseed@0.2.2
+Using cached moonbitstack/moonjson@0.5.2
+Using cached moonbitstack/moonucd@0.2.2
+Using cached moonbitstack/mooncrypt@0.5.3
+Using cached moonbitstack/moonknob@0.2.2
+Using cached moonbitstack/moonzip@0.4.2
+Using cached moonbitstack/moondate@0.2.2
+Using cached moonbitstack/moonbase@0.5.2
+Using cached moonbitstack/moontls@0.10.5
+Using cached moonbitlang/x@0.5.7
+Downloading Duckweed/moon-mqtt@0.7.27
+
+CMD: moon check
+EXIT: 0
+--- STDOUT ---
+
+--- STDERR ---
+Finished. moon: no work to do
+
+--- clean dir moon.mod ---
+name = "scratch/clean-check-0.7.27"
+version = "0.1.0"
+
+import {
+  "Duckweed/moon-mqtt@0.7.27",
+}
+
+CMD: moon add Duckweed/moon-mqtt (no version, clean dir)
+EXIT: 0
+--- STDOUT ---
+
+--- STDERR ---
+Registry index updated successfully
+Using cached moonbitlang/x@0.5.7
+Using cached moonbitstack/mooncrypt@0.5.3
+Using cached moonbitstack/moonbase@0.5.2
+Using cached moonbitstack/moonucd@0.2.2
+Using cached moonbitstack/moonjson@0.5.2
+Using cached moonbitstack/moonknob@0.2.2
+Using cached moonbitstack/moonvar@0.3.2
+Using cached moonbitstack/moonseed@0.2.2
+Using cached moonbitstack/moontls@0.10.5
+Using cached moonbitstack/mooncred@0.8.2
+Using cached moonbitstack/moondate@0.2.2
+Using cached moonbitstack/moonzip@0.4.2
+Using cached Duckweed/moon-mqtt@0.7.27
+
+--- default-resolution moon.mod ---
+name = "scratch/clean-check-latest-0.7.27"
+version = "0.1.0"
+
+import {
+  "Duckweed/moon-mqtt@0.7.27",
+}
+
+SUMMARY: fixed_add_exit=0 fixed_check_exit=0 fixed_resolves_0.7.27=true default_add_exit=0 default_resolves_0.7.27=true

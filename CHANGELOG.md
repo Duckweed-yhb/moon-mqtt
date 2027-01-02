@@ -2,6 +2,19 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.26] - 2027-01-02
+
+**M5.3 第十六段 MQTT 5.0 DISCONNECT 完整语义**：0.7.25 已发布快照与 3.1.1 默认路径/协议字节不变；在显式 5.0 层按 §3.14 实现 DISCONNECT（0xE0）的 Reason Code、属性与方向/适用限制，新增白盒、真实 Mosquitto 2.1.4 链路（含本地 TCP 抓包逐字节断言）与证据。
+
+### 新增
+
+- 新增 M5.3 第十六段 MQTT 5.0 DISCONNECT 完整语义（0.7.26）：
+  - `protocol/disconnect_v5.mbt`：按 §3.14 / §3.14.2.1 表 3-10 / §3.14.2.2 / §4.11 实现 0xE0 5.0 编解码——RL=0 最小形态 `E0 00`、RL=1 仅原因码（无属性长度）、RL≥2 带 Property Length + Properties；全部 29 个合法 Disconnect Reason Code 的名字与发送方分类（Client only 0x04；Server only 0x87/0x89/0x8B/0x8D/0x8E/0x8F/0x9A/0x9B/0x9C/0x9D/0x9E/0x9F/0xA0/0xA1/0xA2），越界/非法值精确错误；属性只允许 0x11 Session Expiry Interval、0x1C Server Reference、0x1F Reason String、0x26 User Property（可重复保序），拒绝重复/未知 id/截断/非法 UTF-8/NUL 并给精确错误文本；`DisconnectV5Properties`、`DisconnectSender` / `DisconnectReasonSender`、`encode_disconnect_properties` / `decode_disconnect_properties`、`encode_server_reference` / `decode_server_reference`、`encode_disconnect_v5` / `decode_disconnect_v5`、`encode_disconnect_at_level` / `decode_disconnect_at_level`（level 4 只接受 `E0 00`，拒绝 5.0 属性与非默认原因码）、`validate_disconnect_reason_for_sender` / `validate_disconnect_properties_for_sender` / `encode_disconnect_v5_for` / `decode_disconnect_v5_for`（表 3-10 发送方方向、Server MUST NOT 发 0x11 [MQTT-3.14.2-2]、0x1C 仅 Server 在 0x9C/0x9D 时携带 [§4.11]、CONNECT SEI=0 时 Client 不得设非零 [§3.14.2.2.2]）；默认 3.1.1 `encode_disconnect()` 仍逐字节输出 `E0 00`，旧 `encode_disconnect_v5_with_session_expiry` / `decode_disconnect_v5_session_expiry` 行为不变，不改 `decode_packet`。
+  - 白盒 7 条（四后端）：`protocol/disconnect_v5_test.mbt` 覆盖全部 29 个合法原因码与发送方、RL=0/1/≥2 形态、0x11/0x1C/0x1F/0x26 单独与组合、User Property 多条保序、重复/未知/截断/非法 UTF-8/NUL、level 4 拒绝、默认字节不变与方向/适用限制；四后端测试数 native 529 / wasm 455 / wasm-gc 444 / js 446（0.7.25 已发布快照仍为 522/448/437/439）。
+  - 真实链路：新增 `examples/live_mqtt5_disconnect` 与 `scripts/check_mqtt5_disconnect.py`（真实 **Mosquitto 2.1.4**，不使用桩 broker）：四个 profile（`minimal` 发 `E0 00`、`reason_only_will` 发 `E0 01 04`、`session_expiry` 在 CONNECT SEI=60 后发 `E0 07 00 05 11 0000001E`、`full_props` 发 `E0 1B 00 19 ...` 含 0x11=30 + 0x1F="bye" + 两条 0x26 User Property）均验证 broker 接受、`Received DISCONNECT from` 与正常 `disconnected.`、无 protocol error；客户端与 broker 之间插入本地 TCP 透明抓包转发器（wire tap，非桩对端），逐帧断言客户端→broker 只有 CONNECT 与 DISCONNECT 两帧且 DISCONNECT 线上字节与期望十六进制逐字节相等；`MQTT5_DISCONNECT executed=65 passed=65 skipped=0 failed=0`，证据 `docs/evidence/2027-01-02-mqtt5-disconnect/`；方向规则与 Server Reference 帧 `E0 08 9C 06 1C 00 03 62 61 6B` 由示例 DIRECTION/SERVER_REDIRECT_FRAME 行与白盒覆盖；broker 内部是否记录/执行原因码或属性不可观测（示例打印 `BOUNDARY real_broker_records_disconnect_reason_or_properties=false server_redirect_frame_sent_to_broker=false covered_by=whitebox`，未宣称覆盖）。
+  - CI：`mqtt5-interop` 增加 `moon build examples/live_mqtt5_disconnect --target native`、运行脚本与摘要行 grep step，failure artifact 增加 `/tmp/mqtt5-disconnect.log`；既有断言未改。
+  - `moon.mod` 版本更新为 0.7.26；只在显式 5.0 层承载，未接入 3.1.1 `client/`/`core/`/`browser/`/`async/` 高层默认路径，不改 `decode_packet` 与已发布 0.7.25 段落或历史证据。
+
 ## [0.7.25] - 2027-01-02
 
 **M5.3 第十五段 MQTT 5.0 CONNACK 服务器能力/限制标志**：0.7.24 已发布快照与 3.1.1 默认路径/协议字节不变；在显式 5.0 层新增 CONNACK 五个能力/限制属性（Maximum QoS 0x24、Retain Available 0x25、Wildcard Subscription Available 0x28、Subscription Identifiers Available 0x29、Shared Subscription Available 0x2A）。
